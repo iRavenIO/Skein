@@ -1,0 +1,122 @@
+# 08 · Drivers
+
+A driver is a step's way to reach the outside world. It has two parts that are kept apart on purpose.
+
+| Part | What it is | Does I/O |
+|---|---|---|
+| **Contract** | A class that lists capabilities: name, signature, flags. | no |
+| **Implementation** | A subclass of the contract. The real one, a caching one, a fake. | yes |
+
+The planner needs only contracts. That is why the core, its tests and phase 1 can exist before any real driver does.
+
+## A contract and an implementation
+
+```python
+# skein_drivers_gitlab/contract.py
+from skein import Driver, capability
+
+
+class GitLab(Driver):
+    """Read and change merge requests."""
+
+    env = ["GITLAB_URL", "GITLAB_TOKEN:secret"]
+
+    @capability(read_only=True)
+    def changed_files(self, mr: int) -> list[str]:
+        """The paths changed by a merge request."""
+
+    @capability(idempotent=True)
+    def assign_reviewers(self, mr: int, users: list[str]) -> list[str]:
+        """Set the reviewers. Setting the same reviewers twice changes nothing."""
+
+    @capability()
+    def post_note(self, mr: int, text: str) -> str:
+        """Add a comment. Calling it twice adds two comments."""
+```
+
+```python
+# skein_drivers_gitlab/http.py
+class GitLabHTTP(GitLab):
+    def changed_files(self, mr):
+        return [c["new_path"] for c in self._get(f"/merge_requests/{mr}/changes")["changes"]]
+    ...
+```
+
+`@capability()` with no flags means: changes something, and is not safe to repeat. `read_only=True` implies idempotent.
+
+## Errors
+
+A driver raises `DriverError(message, retryable=True)`. A step may catch it and return a `Result`; if it does not, the line fails with reason `error`. `retryable=False` (a missing object, a rejected request) tells the engine not to retry, even on a safe step.
+
+## From capabilities to a safe step
+
+```mermaid
+flowchart LR
+    A["Step declares<br/>drivers = gitlab: post_note"] --> B{"Every declared capability<br/>read-only or idempotent?"}
+    B -- yes --> S["Safe step<br/>3 attempts by default<br/>re-run on resume"]
+    B -- no --> U["Not safe<br/>1 attempt<br/>never re-run on resume"]
+```
+
+A step never states this itself. It follows from what the step declares, and the worker lets a step call only what it declared.
+
+## Binding
+
+A step names a driver (`"gitlab"`). `skein.toml` says which implementation that name means in this project:
+
+```toml
+[drivers.gitlab]
+use = "skein_drivers_gitlab:GitLabHTTP"
+
+[drivers.gitlab_public]                 # a second binding of the same contract
+use = "skein_drivers_gitlab:GitLabHTTP"
+env = { GITLAB_URL = "PUBLIC_GITLAB_URL", GITLAB_TOKEN = "PUBLIC_GITLAB_TOKEN" }
+
+[drivers.model]
+use = "drivers.model:CachedModel"       # a class in the project's own drivers/ folder
+```
+
+- There is no search order for drivers. A name is bound explicitly or it is a plan problem.
+- To change a driver's behaviour, subclass the implementation in the project and point `use` at the subclass.
+- `With gitlab = gitlab_public` under a line uses another binding for that one line. The planner checks that it implements the same contract.
+- A binding can be a fake: `use = "fake:fixtures/mr42.yaml"` together with `contract = "skein_sample.drivers:GitLab"`.
+- `--driver gitlab=fake:fixtures/mr42.yaml` on the command line replaces a binding for one run; the contract is taken from the binding it replaces.
+
+## State
+
+A driver object lives for one step job. It keeps nothing in memory from step to step. For anything that should last for the run, a driver has `self.store`, a small key-value store on disk under `.runs/<run-id>/driver-state/<name>/`:
+
+```python
+class CachedModel(HTTPModel):
+    def classify(self, text, labels):
+        key = self.store.key(text, labels)
+        return self.store.get_or(key, lambda: super().classify(text, labels))
+```
+
+The store holds JSON only and is masked like everything else in the run folder.
+
+## Fakes
+
+`skein.testing.fake()` builds an implementation from any contract. It answers from a script, records every call, and never touches the network:
+
+```python
+from skein.testing import fake
+from skein_drivers_gitlab import GitLab
+
+gitlab = fake(GitLab, answers={"changed_files": ["src/pay.py"]})
+gitlab = fake(GitLab, from_yaml="fixtures/mr42.yaml")
+gitlab.calls            # [("changed_files", {"mr": 42}), ...]
+```
+
+The core ships the generic `fake()` (built in `skein.sdk`, exported from `skein.testing`); it ships no fake of any particular system. A fake script is YAML with one `answers:` mapping from capability name to a value, to `{$sequence: [...]}` for successive calls, or to `{$raise: "message"}`. One contract suite (`skein.testing.contract_suite`) runs against every implementation of a contract, the real one and the fake.
+
+## What "the only way out" means in V1
+
+It is a contract, enforced in two real ways and not in a third:
+
+| Enforced | How |
+|---|---|
+| A step can call only the capabilities it declared. | `ctx.drivers` exposes nothing else. |
+| A step gets only the credentials of the drivers it declared. | The local executor passes only the declared environment variables. |
+| **Not enforced in V1:** a step's Python code opening a socket or a file by itself. | It needs a sandbox; that comes with the Docker executor and its network tags. |
+
+`skein check --strict` flags step modules that import `socket`, `subprocess`, `requests`, `httpx` or `urllib` directly, as a review aid.

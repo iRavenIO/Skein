@@ -1,0 +1,98 @@
+# Skein
+
+Skein runs AI and data pipelines written as plain-language feature files.
+
+A **feature** is one workflow made of named **scenarios**. Every line starts with a keyword (`When`, `Then`, `Wait`, `Watch`) that says how it runs, and the rest of the line is matched to a **step definition**: a small Python class that declares what it needs (drivers, environment, inputs) and what it returns (typed outputs and outcome codes). The engine checks the whole workflow before anything runs, then drives it line by line and keeps a complete record of the run.
+
+```gherkin
+Feature: Route new merge requests
+
+  Background:
+    Watch the budget before each step
+    On fail go to: Report the failure
+
+  Scenario: Main
+    When a merge request is opened in {input.repo}
+    Then collect the changed files of {input.mr_iid}
+    And classify the risk of {collect.diff} as low, medium, high
+      On high_risk go to: Ask for approval
+    Go to: Assign reviewers
+
+  Scenario: Ask for approval
+    Wait for approval from {config.owners.lead}
+      Timeout 2 h
+    Go to: Assign reviewers
+
+  Scenario: Assign reviewers
+    Then assign 2 reviewers from {config.gitlab.group}
+    And comment {classify.reason} on {input.mr_iid}
+
+  Scenario: Report the failure
+    Then notify the channel {config.team.channel}
+```
+
+```console
+$ skein check features/                 # parse and plan everything; runs nothing
+$ skein run features/route-new-mr.feature --input repo=pet-shop --input mr_iid=42
+```
+
+## Why
+
+Agentic pipelines need a fixed, inspectable skeleton around steps whose results are not fixed: classify, judge, fix, ask a person. Skein gives that skeleton three properties:
+
+- **Checked before it runs.** Unknown lines, missing drivers, missing environment variables, unreachable data and unbounded loops are plan problems. A plan problem means nothing ran.
+- **Declared, not discovered.** Every step states the capabilities it calls, the variables it may read, the outputs it returns and the codes it can end with. People and AI agents read the same catalog (`skein list steps`).
+- **Recorded.** Every run leaves a journal, the context after each step, every attempt's job and result, and masked logs.
+
+## The three ideas
+
+| Idea | Question it answers | V1 |
+|---|---|---|
+| **Kind** | When and how does a line run? Chosen by the line's keyword. | start (`When`), task (`Then`), wait (`Wait`), watch (`Watch`), scenario (`Go to`, `Run`, `Each`) |
+| **Executor** | Where does its code run? Chosen by tags: a line says what it needs, an executor instance says what it offers. | a local subprocess; in-process for tests |
+| **Driver** | How does it reach the outside world? | declared capabilities, bound in `skein.toml` |
+
+```mermaid
+flowchart LR
+    F["features/*.feature"] --> L["Language<br/>text to model"]
+    T["skein.toml, .env"] --> P
+    L --> P["Planner<br/>match, bind, check"]
+    R["Registry<br/>steps, drivers, kinds, executors"] --> P
+    P -->|"Plan"| E["Engine<br/>the run loop"]
+    E --> K["Kinds"]
+    K --> X["Executor"]
+    X --> W["Worker<br/>job.json to result.json"]
+    W --> D["Drivers"]
+    E --> S[".runs/RUN-ID/<br/>journal, context, logs"]
+```
+
+## Documentation
+
+| File | Contents |
+|---|---|
+| [01 Concepts](docs/01-concepts.md) | every term, defined once |
+| [02 Architecture](docs/02-architecture.md) | modules, layers, the import rule |
+| [03 Execution](docs/03-execution.md) | one run from the command to the exit status; failure, wait, resume |
+| [04 Feature language](docs/04-feature-language.md) | syntax, references, rules, plan checks |
+| [05 Steps](docs/05-steps.md) | writing a step: fields, hooks, results, retry |
+| [06 Kinds](docs/06-kinds.md) | keywords, base classes, the five kinds and their interface |
+| [07 Executors](docs/07-executors.md) | the step job, the worker, local and inline executors |
+| [08 Drivers](docs/08-drivers.md) | contracts, implementations, fakes, binding |
+| [09 Data and context](docs/09-data-and-context.md) | the run context, frames, the journal |
+| [10 Security](docs/10-security.md) | secrets, untrusted data, what V1 does not enforce |
+| [11 Configuration, CLI, API](docs/11-config-cli-api.md) | `skein.toml`, commands, exit statuses, run folder |
+| [12 Testing](docs/12-testing.md) | `skein.testing` and the test matrix |
+| [13 Project structure](docs/13-project-structure.md) | the repository tree, file by file |
+| [14 Roadmap](docs/14-roadmap.md) | phases and the build order of phase 1 |
+| [15 Failure modes](docs/15-failure-modes.md) | what happens when each part breaks |
+| [16 Placement](docs/16-placement.md) | tags, executor instances, the run store; how Docker, Temporal, Argo and Airflow fit |
+| [Decisions](docs/DECISIONS.md) | every problem of the first design and how this one removes it |
+| [Tasks](tasks/README.md) | the step-by-step plan to build V1; coding agents start at [AGENTS.md](AGENTS.md) |
+
+## Status
+
+Design, version 2. Nothing is implemented yet. V1 is phase 1 of the [roadmap](docs/14-roadmap.md): a local proof of concept on fake drivers. Its build plan is in [`tasks/`](tasks/README.md).
+
+## License
+
+Apache License 2.0. Skein, its step packages and its driver packages are all open source. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

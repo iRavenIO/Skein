@@ -1,0 +1,128 @@
+# 02 · Architecture
+
+Skein is one Python package, `src/skein`. Steps and drivers for real systems live in separate packages and are found through entry points.
+
+## What goes in, what comes out
+
+```mermaid
+flowchart LR
+    subgraph IN["Inputs"]
+        F["features/*.feature"]
+        C["skein.toml, .env"]
+        LS["steps/, drivers/ in the project"]
+        PK["installed step and driver packages"]
+        RI["run inputs: --input, mapped CI variables"]
+    end
+    subgraph CORE["src/skein"]
+        LANG["language"]
+        REG["registry"]
+        PLAN["planner"]
+        ENG["engine"]
+        KIND["kinds"]
+        EXE["executors"]
+        WRK["worker"]
+    end
+    subgraph OUT["Callers and results"]
+        CLI["CLI"]
+        API["Python API"]
+        RUNS[".runs/RUN-ID/"]
+    end
+    F --> LANG --> PLAN
+    C --> PLAN
+    LS --> REG
+    PK --> REG
+    REG --> PLAN
+    RI --> PLAN
+    PLAN --> ENG --> KIND --> EXE --> WRK
+    ENG --> RUNS
+    WRK --> RUNS
+    CLI --> API --> PLAN
+    API --> ENG
+```
+
+## Modules
+
+| Module | Owns | Must not |
+|---|---|---|
+| `model/` | Data classes: `Feature`, `Scenario`, `Line`, `Route`, `StepDef`, `DriverDef`, `Plan`, `Result`, `StepJob`, `Event`, `Problem`. Protocols: `Kind`, `Executor`, `Runtime`. | do I/O; import anything else from skein |
+| `language/` | Text to model: lexer, parser, syntax errors with line numbers. The keyword table is passed in. | know about steps or kinds |
+| `env/` | Load `skein.toml`; resolve environment (shell > `--env` file > `[env]`); the secret set; masking. | read features |
+| `storage/` | The run store interface and the directory store; the run-folder layout, the journal, context snapshots, the lock, logs. | decide anything |
+| `sdk/` | What authors import: the base classes `When`, `Then`, `Wait`, `Watch` and their decorators, `Result`, `Retry`, `File`, `Driver`, `capability`; the generic `fake()` builder; the folder loader shared by registry and worker. | contain real steps or drivers |
+| `registry/` | Find and load step, driver, kind and executor definitions; precedence; the catalog. | run a step; import `kinds` or `executors` statically |
+| `kinds/` | `base.py`, one file per kind, the shared attempt loop. | know executor details; import `engine` |
+| `executors/` | `base.py`, `local.py`, `inline.py`. Later: `docker.py`, `temporal.py`, `argo.py`, `airflow.py`. | contain feature logic |
+| `planner/` | Model + registry to `Plan`: match, bind, data-flow, loops, drivers, env, tags. | run a step |
+| `engine/` | `controller.py`, `frames.py`, `decide.py`, `events.py`, `runtime.py`, `resume.py`. | run step code; import `planner` |
+| `worker/` | Run one step job anywhere. | import `engine` or `planner` |
+| `testing/` | `run_feature`, `plan_feature`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
+| `api.py` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`. | parse arguments |
+| `cli.py` | Parse arguments, call the API, map run status to exit status. | contain logic |
+
+## The import rule
+
+Static imports point down only. Modules on the same layer do not import each other.
+
+```mermaid
+flowchart TB
+    L9["9 · cli.py"]
+    L8["8 · testing/"]
+    L7["7 · api.py"]
+    L6["6 · planner/, engine/"]
+    L5["5 · registry/"]
+    L4["4 · kinds/, executors/"]
+    L3["3 · worker/"]
+    L2["2 · sdk/"]
+    L1["1 · language/, env/, storage/"]
+    L0["0 · model/"]
+    L9 --> L8 --> L7 --> L6 --> L5 --> L4 --> L3 --> L2 --> L1 --> L0
+```
+
+Four places look like they break the rule and do not:
+
+1. **The planner calls `Kind.check`, and the engine calls `Kind.execute`.** Both receive kind objects from the registry and see them only through the `Kind` protocol in `model/`. Neither imports `kinds/`.
+2. **The registry loads kinds and executors.** It loads them by entry point (`skein.kinds`, `skein.executors`), the same way it loads steps. The core registers its own five kinds and two executors through those groups in its own `pyproject.toml`. There is no static import.
+3. **The parser needs the keywords, and each keyword belongs to a kind.** The API collects `Kind.keywords` from the registry and passes the table to `language.parse(text, keywords)`.
+4. **A kind needs to run a step job.** It gets a `Runtime` object (protocol in `model/`, implemented in `engine/runtime.py`) with `run_job`, `emit`, `resolve` and `pause`. The kind never imports an executor or the engine.
+
+`worker/` sits low because it is a second entry point: it imports `sdk`, `env`, `storage`, `model` and loads the step by its id. It never imports the planner, the engine, the kinds or the registry, so a worker image stays small. The `inline` executor imports the worker to call it in-process; the `local` executor starts it as a subprocess.
+
+The rule is enforced in CI with an import-linter contract (`tasks/00-setup.md`, T0.3). A function lives in the lowest layer that has all the data it needs. Tests mirror the tree: `tests/unit/<module>/`.
+
+## Who talks to whom at run time
+
+```mermaid
+sequenceDiagram
+    participant CLI
+    participant API
+    participant Planner
+    participant Engine
+    participant Kind
+    participant Executor
+    participant Worker
+    participant Storage
+
+    CLI->>API: run(feature, inputs)
+    API->>Planner: plan(feature, registry, inputs, env)
+    Planner-->>API: Plan, or problems
+    API->>Engine: run(plan)
+    Engine->>Storage: journal run.started
+    loop every line
+        Engine->>Kind: execute(line, frame, runtime)
+        Kind->>Engine: runtime.run_job(job)
+        Engine->>Storage: journal attempt.started
+        Engine->>Executor: submit(job), wait(handle)
+        Executor->>Worker: python -m skein.worker job.json
+        Worker-->>Executor: result.json
+        Executor-->>Engine: Result
+        Engine->>Storage: journal attempt.finished
+        Kind-->>Engine: Outcome
+        Engine->>Storage: commit context, journal
+    end
+    Engine-->>API: run status
+    API-->>CLI: Run
+```
+
+## One rule that shapes everything
+
+In V1 **the Skein engine always drives the run**. An executor only runs step jobs. Later phases may hand the driving to Temporal, Argo or Airflow, but only by compiling the same `Plan`; the feature language and the step contract do not change.

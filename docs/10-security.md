@@ -1,0 +1,51 @@
+# 10 · Security
+
+Skein pipelines read content that nobody on the team wrote (a diff, an issue, a model answer) and then act with real credentials. This document says what the design guarantees, and what it does not.
+
+## Secrets
+
+| Rule | How |
+|---|---|
+| A secret is an environment variable declared with `:secret` by a step or a driver. | `env = ["GITLAB_TOKEN:secret"]` |
+| Secrets come only from the environment. | shell > `--env` file > nothing. `[env]` in `skein.toml` is for non-secret defaults; a secret name there is a plan problem. |
+| A step job never holds a secret value. | `job.env` holds names only; the worker reads values where it runs. |
+| A step gets only what it declared. | The local executor builds the subprocess environment from the declared names. |
+| Secrets cannot be referenced from a feature. | There is no `{env.…}`. Run inputs are non-secret by definition. |
+| Secrets do not reach the run folder. | The worker replaces every secret value (and its base64 and URL-encoded forms) with `***` in outputs, metrics, logs and the driver store before writing them. An output that needed masking also raises a warning. |
+| Secrets do not reach the console. | The same masking is applied to streamed log lines. |
+
+Masking by value is a safety net, not a proof: a step that transforms a secret before printing it defeats it. The real control is the declaration: review what each step declares in `env`.
+
+## Untrusted data
+
+```mermaid
+flowchart LR
+    U["Untrusted content<br/>a diff, a comment, a model answer"] --> O["Step outputs<br/>typed values"]
+    O --> A["Arguments of later steps"]
+    O --> R["Routes<br/>compare one output with a fixed value"]
+    O -. "never" .-> X["Which step a line runs"]
+    O -. "never" .-> Y["Which scenario a jump goes to"]
+    O -. "never" .-> Z["The text of a line"]
+```
+
+| Guarantee | Why it holds |
+|---|---|
+| Data cannot change the workflow's shape. | Lines are matched at plan time, as written. Scenario names in jumps and calls are fixed text. |
+| Data cannot inject syntax. | A reference is passed as a typed value and never parsed again. |
+| Data can only pick between edges the author wrote. | A route compares one output of its own step with a literal. |
+| A loop driven by data ends. | Every jump back has a cap. |
+| A step cannot use a capability it did not declare. | `ctx.drivers` exposes only declared capabilities; the catalog shows them. |
+
+The engine's responsibility ends there. Skein is a workflow system: it keeps the shape of a workflow fixed. Judging the **content** of a value (is this model answer sensible, is this text safe to post) is the job of a step, written with the drivers it declares, and placed in the feature by its author like any other line.
+
+## Not enforced in V1
+
+| Gap | Planned |
+|---|---|
+| Step code can open sockets and files by itself. | Docker executor with network policy tags (phase 3). `skein check --strict` flags direct network imports now. |
+| Step packages are trusted code. | Only packages listed in `[use]` are loaded; `skein.lock` pins which step answers each line. |
+| The inline executor does not isolate the environment. | It is for tests only: it can be chosen through `skein.testing` and the Python API, never in `skein.toml` or on the command line. |
+
+## The run folder
+
+`.runs/` holds inputs, outputs and logs of real work. It contains no secrets by the rules above, but it can contain private data (a diff, a model answer). Treat it like build artifacts: do not publish it, and set an expiry where CI stores it.

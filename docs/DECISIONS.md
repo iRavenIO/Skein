@@ -1,0 +1,137 @@
+# Decisions
+
+Every problem found in the first design (the V1 whiteboard), the decision that removes it, and where the decision is written down. Numbers match the review.
+
+## A · Contradictions that broke the design
+
+| # | Problem | Decision | Where |
+|---|---|---|---|
+| 1 | Fakes subclassed real drivers, but the core may not contain real drivers and they arrive in phase 2. | A driver is split into a **contract** (capabilities, no I/O) and **implementations**. The core ships a generic `fake(Contract, …)` and no fake of any system. Phase 1 uses sample contracts in `examples/skein_sample`. | [08](08-drivers.md), [12](12-testing.md) |
+| 2 | "Imports point down only" was broken by the planner calling kinds and the registry loading kinds and executors. `env`, `storage`, `worker` had no place. | Protocols (`Kind`, `Executor`, `Runtime`) live in `model/`. Kinds and executors are loaded through entry points, never imported statically. Seven layers, every module placed, enforced by import-linter. | [02](02-architecture.md) |
+| 3 | The controller code disagreed with the flowchart: a failure without a route went on to the next line, `cleanup` was missing on success, routes were handled twice. | One loop over a frame stack. One module, `decide.py`, owns routes, loop caps and handlers. The charts and the pseudocode are written from the same rules. | [03](03-execution.md) |
+| 4 | Outputs were keyed by step name, so one step on two lines overwrote itself, and scenario results could collide with step names. | Outputs are keyed by a **reference name** that is unique per feature. `As:` sets it. Scenarios and steps share the namespace and duplicates are a plan problem. | [04](04-feature-language.md#references), [09](09-data-and-context.md) |
+
+## B · Behaviour that was undefined
+
+| # | Problem | Decision | Where |
+|---|---|---|---|
+| 5 | A jump out of a scenario that was reached through `Run`. | A jump stays in the current frame. When the scenario it lands in ends, control returns to the caller. | [03](03-execution.md#jumps-and-calls) |
+| 6 | Fan-out (`for each`): order, parallelism, a failing pass, what a pass returns. | V1 runs passes one after another, in item order. The first failure fails the line; `Keep going` runs all. A pass returns a value with `Return`. | [04](04-feature-language.md#rules-of-the-language), [09](09-data-and-context.md#branches) |
+| 7 | The run status after a handled failure, and a failure inside the handler. | Two handlers with two meanings: local `On fail go to:` is recovery and does not fail the run; the global one in Background is reporting and the run always ends failed. The global handler runs at most once. | [03](03-execution.md#4-deciding-what-is-next) |
+| 8 | Wait: "at most 2 h" against a 5 min timeout; no poll interval; nobody to call `resume`. | For a `Wait` line `Timeout` is the total deadline. `poll` and `check_timeout` are fields. A `Wait` step may declare only read-only or idempotent capabilities. `--wait block` or `exit`; exit status 3 means paused; a scheduled `skein resume --paused` continues runs until the server exists. | [03](03-execution.md#6-waiting) |
+| 9 | Resume after a crash in the middle of a step; context versions of branches. | The journal is the source of truth. Safe steps run again; steps that are not safe fail with reason `interrupted`. Frames have ids, so every branch has its own versions. | [03](03-execution.md#7-resume), [09](09-data-and-context.md#the-journal) |
+| 10 | One `{}` syntax for parameters and for references; no order between inputs, settings and outputs; references to outputs that a path did not produce. | Parameters exist only in Python patterns. In a feature `{}` always reads, from a named place: `input.`, `config.`, `each.`, `run.`, or a reference name. The planner checks data flow on the scenario graph; `?` marks a value that may be missing. Steps no longer read the context: everything is a parameter. | [04](04-feature-language.md#references), [09](09-data-and-context.md#where-a-value-comes-from) |
+| 11 | `--dry-run`, the start step's matching, sync and async watchers, hooks after a timeout kill. | Dry run executes read-only steps and uses declared `dry_outputs` for the rest. A `When` step is a normal job that returns ok or `Result.skip`. Watchers declare `events` and `blocking`. Every hook is its own job. | [03](03-execution.md#8-dry-run), [06](06-kinds.md), [05](05-steps.md#methods) |
+
+## C · Weaknesses against the project's own goal
+
+| # | Problem | Decision | Where |
+|---|---|---|---|
+| 12 | With a large step library, patterns from unrelated packages collide; precedence was by name while matching is by pattern. | Only the step sources listed in `[use] steps` are considered, in that order, and matching is by pattern only. An installed but unlisted package has no effect. `skein.lock` records which step answers each line. | [04](04-feature-language.md#how-a-line-finds-its-step) |
+| 13 | A step had no description, so neither people nor AI agents had a catalog to read. | `description` is required; `params` and `examples` are fields. `skein list`, `describe` and `catalog` print the full contract of every step. | [05](05-steps.md#fields), [11](11-config-cli-api.md#what-the-catalog-shows) |
+| 14 | "Drivers are the only way out" was not enforced; driver state did not survive a subprocess per step; one instance per driver. | Stated honestly: capabilities and credentials are enforced, raw I/O is not until the Docker executor. Drivers get a run-scoped store on disk. Drivers are bound by name in `skein.toml`, several bindings per contract, `With` picks one per line. | [08](08-drivers.md) |
+| 15 | Outputs and inputs reached the disk unmasked; nothing said that model output is data and not syntax. | The worker masks secret values in outputs, logs and the driver store. References bind by value; control positions are fixed text; routes compare with literals. | [10](10-security.md) |
+| 16 | The budget watcher had no data: metrics were in `Result` but not in the context. | Steps report metrics with `ctx.metrics.add`; the engine keeps totals in `RunContext.metrics`; watchers read them. | [09](09-data-and-context.md), [06](06-kinds.md#watch-steps) |
+
+## D · Small things
+
+| # | Problem | Decision |
+|---|---|---|
+| 17a | "Exit 2" meant both a step outcome and an invalid plan. | Two words: **step code** (0, 1, declared 2–99) and **exit status** (0–4). |
+| 17b | The start step used an undeclared code 3. | A `When` step returns ok or `Result.skip`. No special code. |
+| 17c | The "Open questions" were already answered. | They are rules now: a skipped run exits 0; hooks cannot change results; the timeout default is on the base classes. |
+
+## New problems found while redesigning
+
+| Problem | Decision | Where |
+|---|---|---|
+| A test passes fake driver **objects**, but a step ran in a subprocess. Objects cannot cross a process. | A second executor, `inline`, calls the same worker function in-process. Tests use it; smoke tests cover the subprocess. | [07](07-executors.md) |
+| A step that read `ctx.value("classify.reason")` had a dependency the feature file did not show and the planner could not check. | Removed. A step gets data only through parameters. | [05](05-steps.md#what-ctx-offers) |
+| Artifacts were a second namespace next to outputs, shared by all branches. | A file is an output of type `File`, stored in the folder of the execution that wrote it. | [05](05-steps.md#output-types) |
+| A deliberate `Result.fail` was retried like a network error. | Retry covers errors, timeouts and crashes. A returned failure is retried only on request. | [05](05-steps.md#retry) |
+| A line-level `Retry` could make a step that is not safe run twice. | A plan problem unless the step itself allows it. | [04](04-feature-language.md#plan-checks) |
+| `[packages]` in `skein.toml` duplicated the project's dependency file. | Removed. Skein installs nothing. | [11](11-config-cli-api.md) |
+| Resuming a run after the feature changed. | The plan hash is in the journal; resume refuses without `--force`. | [09](09-data-and-context.md#the-journal) |
+
+## What changed for someone who read the first design
+
+| First design | This design |
+|---|---|
+| `{repo}`, `{mr.iid}` | `{input.repo}`, `{input.mr_iid}` |
+| `{team.channel}` | `{config.team.channel}` |
+| `Run "S" for each check in {list}` and `{check}` | `Each check in {list} run "S"` and `{each.check}` |
+| a line may start with any word; `Given/When/Then` ignored | every line starts with a keyword that picks the kind |
+| `kind = "wait"` on the step | `@wait(...)`, or a class that inherits from `Wait` |
+| a class as the main form, `@step` as shorthand | the keyword decorator as the main form, a class when needed |
+| `Observe every step`, `Check the budget before each step` | `Watch every step`, `Watch the budget before each step` |
+| `On 2 go to:` | still valid; `On high_risk go to:` preferred |
+| `On 1 go to:` | `On fail go to:` under the line |
+| `On sum.total < 60 go to:` | `On total < 60 go to:` (a route tests its own step) |
+| `Wait for …, at most 2 h` | `Timeout 2 h` as a sub-line |
+| `When run by hand` | no `When` line |
+| `{s.results}`: outputs of the last step of each pass | `Return {ref}` in the scenario; `results` is the list of returned values |
+| `ctx.value("a.b")`, `ctx.artifact("x")` | parameters; `File` outputs |
+| `override = True`, lookup by name over three levels | `[use] steps` order; lookup by pattern |
+| `FakeGitLab(GitLab)` in the core | `fake(GitLab, …)` from any contract |
+| `[packages]` in `skein.toml` | the project's own dependency file |
+| `.runs/…/context/NNN.json` per version | `journal.jsonl` plus the latest snapshot per frame |
+
+## Found in the failure and portability review
+
+Asked of every part: what if it dies, and does it still work when a job runs on another machine?
+
+| Problem | Decision | Where |
+|---|---|---|
+| A scenario could call itself through `Run` and grow the frame stack without end. | Recursive calls are a plan problem. | [04](04-feature-language.md#plan-checks) |
+| "A kind never raises" was only a promise; a bug in a kind would kill the run with exit 4. | The controller guards every `execute`: an exception becomes a failed line. | [03](03-execution.md#9-the-controller), [15](15-failure-modes.md) |
+| A step's outputs had no size limit and all end up in the engine's memory. | `max_output_bytes`, default 1 MiB; larger data is a `File`. | [05](05-steps.md#results-and-codes) |
+| A permanent driver error (a 404) was retried like a network glitch. | `DriverError(retryable=False)` is never retried. | [08](08-drivers.md#errors) |
+| A gate or watcher that dies was not specified. | A gate that gives no answer vetoes the line (fail closed). An async watcher that dies is logged and ignored, and is killed at its timeout. | [06](06-kinds.md#watch-steps) |
+| Two engines could work on one run (a scheduled `resume --paused` overlapping). | A lock file per run. | [09](09-data-and-context.md#the-journal) |
+| A full disk could let the engine run a job it had not journaled. | Write-ahead journal; a failed write stops the engine. | [09](09-data-and-context.md#the-journal) |
+| After an engine crash, a job that had already finished was treated as unknown; a step that is not safe became `interrupted` for nothing. | Resume first looks for the attempt's `result.json`, then asks the executor to find the running job, and only then decides by safe or not. | [03](03-execution.md#7-resume) |
+| A job held absolute paths, so it only made sense on the engine's machine. | Every path in a job is relative to the project root or the run root; the executor tells the worker where they are. | [07](07-executors.md#the-step-job) |
+| Renaming an environment variable for a second driver binding was done by the local executor, so no other executor could do it. | `job.env` maps the name the step sees to the name to read; the worker applies it. | [07](07-executors.md#the-step-job) |
+| Temporal and Argo retry by themselves; a step that is not safe could run twice. | An executor guarantees at most one run per submitted job and never retries. Jobs have a stable `job_id`, steps get `ctx.idempotency_key`. | [07](07-executors.md#what-an-executor-must-guarantee) |
+| A container could have another version of a step than the one that was planned. | `step_hash` in the job; the worker refuses a mismatch. | [07](07-executors.md#the-step-job) |
+| Hooks, gates and wait polls are jobs: cheap as subprocesses, expensive as pods. | Stated as a cost. The executor order keeps light jobs on the local executor; heavy lines ask for a container with `@needs`. | [07](07-executors.md#the-cost-of-everything-is-a-job) |
+| Airflow as a per-job executor. | Called a poor fit. Airflow, Argo and Temporal are mainly targets for compiling a `Plan`; the fixed graph and capped loops make that possible. A spike on the target is part of phases 4 and 5. | [07](07-executors.md#handing-over-the-driving) |
+
+## Placement and data: one contract for every backend
+
+The goal: an author knows steps and features, never the infrastructure. Full text in [16](16-placement.md).
+
+| Question | Decision |
+|---|---|
+| How does an author say what a step needs? | Tags only. No numbers, images, queues or clusters in steps or features. |
+| Where do CPU, memory and GPU counts live? | In the settings of a tag on each executor instance. A `local` instance may offer a tag without enforcing it; that is a promise by the platform owner and `skein plan` says so. |
+| Two Argo clusters, internal and external? | Executor **instances**: named, configured uses of a type, each with the tags it offers. Any number per type. |
+| Default tags and changing a packaged step? | `[needs] default` for the project; a `[steps.<name>]` table for placement and limits; a subclass for behaviour. |
+| How do inputs, outputs and files move between places? | Through one run store. A job lists every file it reads and writes only in its own folder, so a worker can fetch exactly what it needs. |
+| Each backend passes data differently (Temporal payloads, Argo parameters and artifacts, Airflow XComs). | Skein uses none of them. A backend gets a job id and the store's address. Their channels are small and their own advice for large data is object storage with references. |
+| Where do watchers run on Argo, on Temporal? | Events come from whoever drives the run, not from where a step runs. A watcher is a job placed by its own tags. Watching a live process is the platform's tooling, not a watcher. |
+| Moving steps between clusters? | Two instances and a store both reach. Temporal does this natively with task queues; Argo needs one instance per cluster. |
+| One container for most steps, a separate one for a few? | Run the engine in the container with a `local` instance; a `docker` instance offers `isolated` or `gpu`. |
+| Earlier answer corrected | A Temporal job is one standalone activity started by the engine, not a one-activity workflow. |
+
+## Settled after review
+
+| Question | Decision |
+|---|---|
+| The license. | Apache License 2.0, for the core and for every step and driver package. |
+| How a line and a step relate to a kind. | Every line starts with a keyword. Each kind owns its keywords. A step belongs to a keyword (`When`, `Then`, `Wait`, `Watch`) and never names a kind. Patterns compete only inside one keyword. See [06](06-kinds.md#keyword-base-class-kind). |
+| How a step is written. | Like its line reads: a decorator named after the keyword on a function (`@then("comment {text} on {mr:int}")`). A class that inherits from the keyword's base class is used only when the step has several methods (hooks, or `begin` and `check`). Both forms build the same step. See [05](05-steps.md). |
+| Fan-out. | Passes run one after another. A parallel form is not planned for now. |
+| The whiteboard. | Retired. These Markdown files with Mermaid charts are the only design source. |
+| Tracking untrusted values in the engine. | Out of scope. Skein is a workflow system: it guarantees that data cannot change the shape of a workflow. Judging the content of a value is the job of a step, using the drivers it declares. |
+
+## Still open
+
+Nothing.
+
+## Decisions made during implementation
+
+Added while building V1. One row per decision.
+
+| Question | Decision | Task |
+|---|---|---|
