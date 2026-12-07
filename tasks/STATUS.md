@@ -27,7 +27,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T2.5 · Project configuration
 - [x] T2.6 · Registry
 - [x] T2.7 · Planner: match and bind
-- [ ] T2.8 · Planner: graph and data flow
+- [x] T2.8 · Planner: graph and data flow
 - [ ] T2.9 · Planner: the remaining checks
 - [ ] T2.10 · API and CLI for plan, check, list
 - [ ] T2.11 · Sample package and planning rows 30–40, 48–50, 58
