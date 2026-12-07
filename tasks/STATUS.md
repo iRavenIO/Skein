@@ -16,7 +16,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T1.3 · Lexer
 - [x] T1.4 · References
 - [x] T1.5 · Parser
-- [ ] T1.6 · Golden tests for the documented features
+- [x] T1.6 · Golden tests for the documented features
 
 ## Stage 2 · SDK, registry, planner
 

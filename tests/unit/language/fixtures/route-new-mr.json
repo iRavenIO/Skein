@@ -1,0 +1,344 @@
+{
+  "name": "Route new merge requests",
+  "description": "Sends each new merge request to the right reviewers.",
+  "tags": [
+    "needs:network:internal"
+  ],
+  "background": {
+    "watch_lines": [
+      {
+        "keyword": "Watch",
+        "written_keyword": "Watch",
+        "kind": "watch",
+        "text": "every step",
+        "control": null,
+        "sublines": {
+          "as_name": null,
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "on_fail": null,
+          "keep_going": false,
+          "doc_string": null
+        },
+        "tags": [],
+        "location": {
+          "file": "route-new-mr.feature",
+          "line": 7,
+          "column": 5
+        }
+      },
+      {
+        "keyword": "Watch",
+        "written_keyword": "Watch",
+        "kind": "watch",
+        "text": "the budget before each step",
+        "control": null,
+        "sublines": {
+          "as_name": null,
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "on_fail": null,
+          "keep_going": false,
+          "doc_string": null
+        },
+        "tags": [],
+        "location": {
+          "file": "route-new-mr.feature",
+          "line": 8,
+          "column": 5
+        }
+      }
+    ],
+    "on_fail": "Report the failure",
+    "location": {
+      "file": "route-new-mr.feature",
+      "line": 6,
+      "column": 3
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Main",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "When",
+          "written_keyword": "When",
+          "kind": "start",
+          "text": "a merge request is opened in {input.repo}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 12,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "collect the changed files of {input.mr_iid}",
+          "control": null,
+          "sublines": {
+            "as_name": "collect",
+            "retry": {
+              "attempts": 5,
+              "every": 10.0
+            },
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 13,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Then",
+          "written_keyword": "And",
+          "kind": "task",
+          "text": "classify the risk of {collect.diff} as low, medium, high",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "type": "CodeCondition",
+                  "code": "high_risk"
+                },
+                "target": "Ask for approval",
+                "cap": null,
+                "location": {
+                  "file": "route-new-mr.feature",
+                  "line": 17,
+                  "column": 7
+                }
+              }
+            ],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 16,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Go to:",
+          "written_keyword": "Go to:",
+          "kind": "scenario",
+          "text": "Assign reviewers",
+          "control": {
+            "type": "GoTo",
+            "target": "Assign reviewers"
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 18,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.feature",
+        "line": 11,
+        "column": 3
+      }
+    },
+    {
+      "name": "Ask for approval",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Wait",
+          "written_keyword": "Wait",
+          "kind": "wait",
+          "text": "for approval from {config.owners.lead}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": 7200.0,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 21,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Go to:",
+          "written_keyword": "Go to:",
+          "kind": "scenario",
+          "text": "Assign reviewers",
+          "control": {
+            "type": "GoTo",
+            "target": "Assign reviewers"
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 23,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.feature",
+        "line": 20,
+        "column": 3
+      }
+    },
+    {
+      "name": "Assign reviewers",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "assign 2 reviewers from {config.gitlab.group}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 26,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Then",
+          "written_keyword": "And",
+          "kind": "task",
+          "text": "comment {classify.reason} on {input.mr_iid}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 27,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.feature",
+        "line": 25,
+        "column": 3
+      }
+    },
+    {
+      "name": "Report the failure",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "notify the channel {config.team.channel} about {run.failure.step}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 30,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.feature",
+        "line": 29,
+        "column": 3
+      }
+    }
+  ],
+  "location": {
+    "file": "route-new-mr.feature",
+    "line": 3,
+    "column": 1
+  }
+}
