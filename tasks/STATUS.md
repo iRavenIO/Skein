@@ -86,5 +86,5 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 - [x] T9.1 · The whole matrix
 - [x] T9.2 · Docs in sync
-- [ ] T9.3 · Quickstart that works
+- [x] T9.3 · Quickstart that works
 - [ ] T9.4 · Version 0.1.0

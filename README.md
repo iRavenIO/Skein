@@ -66,6 +66,46 @@ flowchart LR
     E --> S[".runs/RUN-ID/<br/>journal, context, logs"]
 ```
 
+## Quickstart
+
+Skein is not on PyPI yet. In a virtual environment, run `pip install .` in a clone of this repository, then `cd examples/quickstart`.
+
+The project has three files. `skein.toml` names the step folder:
+
+```toml
+[use]
+steps = ["steps/"]
+```
+
+`steps/hello.py` defines one step:
+
+```python
+from skein import Result, then
+
+
+@then("greet {name}", outputs={"greeting": str})
+def greet(ctx, name):
+    """Say hello to someone."""
+    ctx.log.info("greeting %s", name)
+    return Result(0, outputs={"greeting": f"Hello, {name}!"})
+```
+
+`features/hello.feature` uses it:
+
+```gherkin
+Feature: Hello
+  Scenario: Main
+    Then greet {input.name}
+```
+
+Check the project, run the feature, and look at the step's result in the run folder:
+
+```console
+skein check
+skein run features/hello.feature --input name=Ada
+ls .runs/*/
+cat .runs/*/steps/0001-greet/attempt-1/result.json
+```
 ## Documentation
 
 | File | Contents |
