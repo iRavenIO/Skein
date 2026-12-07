@@ -1,0 +1,165 @@
+import json
+from dataclasses import replace
+
+import pytest
+
+from skein.model.binding import Literal, Reference, Template
+from skein.model.definitions import StepDef
+from skein.model.feature import Each, GoTo, Line, Location, Run, SubLines
+from skein.model.plan import BoundLine, Problem
+from skein.model.serialize import from_json, to_json
+from skein.planner.bind import bind_line
+from skein.planner.match import match_line
+from skein.registry.sources import StepSources
+
+
+def line(text: str, **kwargs: object) -> Line:
+    return replace(
+        Line("Then", "Then", "task", text, None, SubLines(), (), Location("test.feature", 4)),
+        **kwargs,
+    )
+
+
+def step(pattern: str, name: str = "work", keyword: str = "Then") -> StepDef:
+    return StepDef(f"steps:{name}", keyword, "task", pattern, name=name)
+
+
+def test_first_matching_source_wins() -> None:
+    local = step("work {value:int}")
+    packaged = step("work {value:int}", "packaged")
+    sources = StepSources([("local", [local]), ("package", [packaged, local])])
+    assert match_line(line("Work 42"), sources) == local
+
+
+def test_nonmatching_source_does_not_shadow_later_source() -> None:
+    packaged = step("work {value:int}")
+    sources = StepSources([("local", [step("other")]), ("package", [packaged])])
+    assert match_line(line("work 42"), sources) == packaged
+
+
+def test_ambiguity_in_winning_source() -> None:
+    sources = StepSources([("local", [step("work {value}"), step("work {number:int}", "number")])])
+    problem = match_line(line("work 42"), sources)
+    assert isinstance(problem, Problem)
+    assert problem.code == "P001"
+    assert problem.location == Location("test.feature", 4)
+    assert "local" in problem.message
+    assert "work {number:int}" in problem.hint
+
+
+def test_miss_suggests_three_patterns_of_same_keyword() -> None:
+    sources = StepSources(
+        [
+            (
+                "local",
+                [
+                    step("work {value:int}"),
+                    step("worker {value}"),
+                    step("working {value}"),
+                    step("walk {value}"),
+                    step("wrok 4", keyword="Wait"),
+                ],
+            )
+        ]
+    )
+    problem = match_line(line("wrok 4"), sources)
+    assert isinstance(problem, Problem)
+    assert problem.code == "P002"
+    assert problem.hint.startswith("Closest patterns:")
+    assert problem.hint.count(";") == 2
+    assert "{value}" in problem.hint
+    assert ":int" not in problem.hint
+    assert "wrok 4" not in problem.hint
+
+
+def test_no_candidates_gives_actionable_hint() -> None:
+    problem = match_line(line("work"), StepSources())
+    assert isinstance(problem, Problem)
+    assert "Add a Then step" in problem.hint
+
+
+@pytest.mark.parametrize(
+    ("type_name", "raw", "expected"),
+    [
+        ("str", "hello", "hello"),
+        ("int", "42", 42),
+        ("float", "4.2", 4.2),
+        ("duration", "2 h", 7200.0),
+        ("list", "a, b", ["a", "b"]),
+        ("file", "data/input.txt", "data/input.txt"),
+        ("files", "data/*.txt", "data/*.txt"),
+    ],
+)
+def test_literal_binding_is_json_safe(type_name: str, raw: str, expected: object) -> None:
+    bound = bind_line(line(f"work {raw}"), step(f"work {{value:{type_name}}}"))
+    assert isinstance(bound, BoundLine)
+    assert bound.params == {"value": Literal(expected)}
+    assert from_json(BoundLine, json.loads(json.dumps(to_json(bound)))) == bound
+
+
+@pytest.mark.parametrize(
+    ("type_name", "raw"),
+    [
+        ("int", "many"),
+        ("float", "NaN"),
+        ("duration", "forever"),
+        ("json", "literal"),
+    ],
+)
+def test_literal_type_errors(type_name: str, raw: str) -> None:
+    problems = bind_line(line(f"work {raw}"), step(f"work {{value:{type_name}}}"))
+    assert isinstance(problems, list) and len(problems) == 1
+    assert problems[0].code == "P004"
+    assert problems[0].location == Location("test.feature", 4)
+    assert "value" in problems[0].message
+
+
+def test_all_literal_errors_are_reported() -> None:
+    problems = bind_line(
+        line("work many for forever"), step("work {count:int} for {delay:duration}")
+    )
+    assert isinstance(problems, list) and len(problems) == 2
+
+
+def test_reference_and_template_are_not_converted_or_reparsed() -> None:
+    bound = bind_line(line("work {input.count}"), step("work {value:int}"))
+    assert isinstance(bound, BoundLine)
+    assert bound.params["value"] == Reference("input", ("count",))
+    bound = bind_line(line("work MR {input.count} is ready"), step("work {value}"))
+    assert isinstance(bound, BoundLine)
+    assert bound.params["value"] == Template(("MR ", Reference("input", ("count",)), " is ready"))
+
+
+def test_as_name_and_doc_string() -> None:
+    bound = bind_line(
+        line("work", sublines=SubLines(as_name="chosen", doc_string="Rubric\ntext")), step("work")
+    )
+    assert isinstance(bound, BoundLine)
+    assert bound.ref_name == "chosen"
+    assert bound.params["text"] == Literal("Rubric\ntext")
+    default = bind_line(line("work"), step("work"))
+    assert isinstance(default, BoundLine) and default.ref_name == "work"
+
+
+@pytest.mark.parametrize(
+    "control",
+    [Run("Score one check"), Each("check", Reference("input", ("checks",)), "Score one check")],
+)
+def test_call_reference_names(control: Run | Each) -> None:
+    raw = line("", control=control, kind="scenario")
+    bound = bind_line(raw, None)
+    assert isinstance(bound, BoundLine)
+    assert bound.step_id is None and bound.ref_name == "score_one_check"
+    alias = bind_line(replace(raw, sublines=SubLines(as_name="scores")), None)
+    assert isinstance(alias, BoundLine) and alias.ref_name == "scores"
+
+
+def test_jump_has_no_reference_name() -> None:
+    bound = bind_line(line("", control=GoTo("Done"), kind="scenario"), None)
+    assert isinstance(bound, BoundLine) and bound.ref_name is None
+
+
+def test_unmatched_binding_reports_problem() -> None:
+    for definition in (None, step("other"), step("work", keyword="Wait")):
+        problems = bind_line(line("work"), definition)
+        assert isinstance(problems, list) and problems[0].code == "P003"
