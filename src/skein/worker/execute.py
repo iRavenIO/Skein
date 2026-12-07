@@ -30,10 +30,16 @@ class _StoreLog(logging.Handler):
         self.store, self.path, self.mask = store, path, mask
 
     def emit(self, record: logging.LogRecord) -> None:
-        previous = self.store.read_bytes(self.path) if self.store.exists(self.path) else b""
-        self.store.write_bytes(
-            self.path, previous + (self.mask(self.format(record)) + "\n").encode()
-        )
+        line = (self.mask(self.format(record)) + "\n").encode()
+        local = self.store.local_path(self.path)
+        if local is None:
+            previous = self.store.read_bytes(self.path) if self.store.exists(self.path) else b""
+            self.store.write_bytes(self.path, previous + line)
+            return
+        # Append, so lines from the worker and its captured stdout interleave safely.
+        local.parent.mkdir(parents=True, exist_ok=True)
+        with local.open("ab") as stream:
+            stream.write(line)
 
 
 def _step(identifier: str, project: Path, job: StepJob) -> type[Step]:
@@ -159,7 +165,10 @@ def execute(
         metrics = dict(result.metrics)
         for name, value in ctx.metrics.values.items():
             metrics[name] = metrics.get(name, 0) + value
-        encoded = masking(json.dumps(data, ensure_ascii=False, allow_nan=False))
+        raw_json = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        encoded = masking(raw_json)
+        if encoded != raw_json:
+            logger.warning("an output contained a secret value; it was replaced with ***")
         return dataclasses.replace(
             result,
             outputs=json.loads(encoded),

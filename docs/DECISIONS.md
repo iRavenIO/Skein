@@ -244,3 +244,8 @@ Added while building V1. One row per decision.
 | Which plan problem covers a secret with a default in `[env]`? | New code `P027`. The check uses the name the step or driver reads, after a binding's `env` map. | T6.1 |
 | Where is a relative `--env` path resolved, and what if the file is missing? | Against the current directory, like other command-line paths. A missing file is an error, not an empty file. | T6.1 |
 | What is the "URL-encoded form" of a secret? | `urllib.parse.quote(value, safe="")`. The masker also masks dictionary keys. | T6.1 |
+| How does the worker find `job.json` from a job id alone? | It looks under `steps/<execution>-*/` for the phase folder (`attempt-N`, `on_failure`, `cleanup`) whose `job.json` has that job id. | T6.2 |
+| How does the local executor get variable values from the resolved environment? | Every executor has an `environment` mapping (the process environment by default). `Skein.run` sets it to the resolved environment (shell, `--env` file, `[env]`). | T6.2 |
+| How is the locator journaled? | As a second `attempt.started` record with the process id in `locator` (the runtime already wrote this since T3.4). `find` reads the last such record. | T6.2 |
+| How does the worker log share `step.log` with captured stdout? | Both append to the file, so lines interleave and neither overwrites the other. The worker also logs a warning when it masked an output. | T6.2 |
+| What if `skein.toml` configures an executor of type `inline`? | A project problem (`R005`): the inline executor is for tests and cannot be configured. | T6.2 |

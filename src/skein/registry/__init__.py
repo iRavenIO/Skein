@@ -25,7 +25,11 @@ class Registry:
         self.executor_types = load_executors()
         self.executors: dict[str, Executor] = {}
         for name, instance in config.executors.items():
-            if instance.type not in self.executor_types:
+            if instance.type == "inline":
+                self.problem(
+                    f"executor {name!r}: the inline executor is for tests; it cannot be configured"
+                )
+            elif instance.type not in self.executor_types:
                 self.problem(f"unknown executor type {instance.type!r}")
             else:
                 self.executors[name] = self.executor_types[instance.type](config=instance)

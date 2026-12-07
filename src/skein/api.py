@@ -18,6 +18,7 @@ from skein.engine.frames import RunState
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
 from skein.env.resolve import ResolvedEnv, resolve_env
+from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
@@ -204,6 +205,10 @@ class Skein:
         store = open_store(f"file://{Path(self.root) / runs}", run_id)
         layout = RunLayout(run_id, store)
         chosen = self._executors(executor, driver_objects)
+        environment = self.environment
+        for instance in chosen.values():
+            if isinstance(instance, BaseExecutor):
+                instance.environment = environment
         root = RunContext(
             run_id,
             inputs=self.input_values(inputs),

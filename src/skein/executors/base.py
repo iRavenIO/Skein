@@ -1,7 +1,8 @@
 """Shared executor helpers."""
 
 import json
-from collections.abc import Iterator
+import os
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from skein.env.config import ExecutorInstance
@@ -24,6 +25,8 @@ class BaseExecutor:
         self.offers = set(self.config.offers)
         self.run: RunInfo | None = None
         self.store: DirectoryStore | None = None
+        # Where the values of a job's variables come from; the API sets the resolved env.
+        self.environment: Mapping[str, str] = os.environ
 
     def prepare(self, run: RunInfo) -> None:
         self.run = run
