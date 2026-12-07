@@ -153,3 +153,6 @@ Added while building V1. One row per decision.
 | Where are step lines of Background that are not `Watch` caught? | The parser stores every Background step line in `watch_lines`; the kinds (T2.4) report the wrong placement. | T1.5 |
 | Is `Keep going` under a line that is not `Each` a syntax problem? | Yes (`S033`): the `Each` shape is fixed text, so the parser can see it. | T1.5 |
 | `parser.py` passes 300 lines. | Fixed shapes (controls, conditions, literals, durations) live in `language/keywords.py`; the parser keeps the structure walk (about 430 lines). | T1.5 |
+| How does lazy matching handle a fixed word inside text before a typed argument? | First try numeric and duration shapes so regex backtracking finds a valid later split. Keep an untyped fallback so invalid literals reach the planner's parameter checks. | T2.1 |
+| Pattern types need `File` before T2.2. | Build the small `File` value in `sdk/step.py` now; T2.2 reuses it. File literals become `File`; files literals remain glob strings until the planner checks and expands them inside the project root. | T2.1 |
+| What does `accepts` check for list types? | Check the container type here. The planner and worker check element types when they have output annotations or values. Both numeric parameters accept numeric references, but not booleans. | T2.1 |
