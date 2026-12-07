@@ -75,6 +75,7 @@ class Run:
     problems: tuple[Problem, ...] = ()
     failure: Failure | None = None
     context: RunContext | None = field(default=None, repr=False)
+    reason: str | None = None  # why the When step skipped the run
 
     def outputs(self, ref: str) -> dict[str, Any]:
         """The committed outputs of one reference name."""
@@ -127,6 +128,8 @@ class Run:
             lines.append("path: " + " > ".join(self.path))
         if self.failure is not None:
             lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
+        if self.reason is not None:
+            lines.append(f"skipped: {self.reason}")
         failing = next(
             (
                 execution
@@ -273,6 +276,7 @@ class Skein:
             tuple(state.root.path),
             failure=state.failure,
             context=state.root,
+            reason=state.skip_reason,
         )
         if console is not None:
             console.summary(
@@ -285,6 +289,7 @@ class Skein:
                     rt.metrics if rt else {},
                     str(store.root),
                     rt.warnings if rt else (),
+                    state.skip_reason,
                 )
             )
         return run

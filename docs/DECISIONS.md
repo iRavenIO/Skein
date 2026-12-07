@@ -260,3 +260,5 @@ Added while building V1. One row per decision.
 | Captured stdout of a step reached `step.log` without masking. | When the job has secrets, the worker sends its own stdout and stderr (and those of its child processes) through the masker, line by line, before they reach `step.log`. Output still in the pipe when a worker crashes can be lost. | T6.5 |
 | How does the engine learn that an output needed masking, for the summary warning? | The worker writes a fixed warning line to `step.log`. After a job with secrets, the runtime looks for that line and adds `<reference>: <warning>` to the warnings of the summary. | T6.5 |
 | Where does row 42 find "the context"? | In the context snapshots under `context/`. `run.json` does not hold outputs. | T6.5 |
+| Where does the reason of a skipped run go? | `run.json` gets a `reason` field, the summary a `skipped:` line, and `Run.reason` holds it. | T7.1 |
+| Is the `When` job retried? | No. The start kind runs one `run` job, as docs/06 says. Any code other than 0 fails the run with the job's reason. | T7.1 |

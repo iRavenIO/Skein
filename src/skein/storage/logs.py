@@ -80,10 +80,12 @@ def summary_lines(
     metrics: Mapping[str, float],
     folder: str,
     warnings: Iterable[str] = (),
+    skip_reason: str | None = None,
 ) -> list[str]:
     totals = ", ".join(f"{name} {value:g}" for name, value in sorted(metrics.items()))
     lines = [
         f"Run {status} (exit status {exit_status})",
+        *([f"  skipped: {skip_reason}"] if skip_reason is not None else []),
         f"  path: {' > '.join(path) or '-'}",
         f"  executions: {executions}, retries: {retries}",
         f"  metrics: {totals or 'none'}",

@@ -68,7 +68,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 7 · When, Watch, Wait
 
-- [ ] T7.1 · The start kind
+- [x] T7.1 · The start kind
 - [ ] T7.2 · Events, metrics, the watch kind
 - [ ] T7.3 · The wait kind, block mode
 - [ ] T7.4 · Pause: exit mode

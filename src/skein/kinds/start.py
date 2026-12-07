@@ -1,10 +1,12 @@
 """The start kind: When lines."""
 
+from skein.kinds.attempts import reason_of
 from skein.kinds.base import BaseKind, capabilities
 from skein.model.definitions import StepDef
 from skein.model.feature import Line
-from skein.model.plan import Problem
-from skein.model.protocols import PlanView
+from skein.model.plan import BoundLine, Problem
+from skein.model.protocols import FrameView, PlanView, Runtime
+from skein.model.result import Failure, Outcome
 
 
 class StartKind(BaseKind):
@@ -34,3 +36,17 @@ class StartKind(BaseKind):
                     )
                 )
         return problems
+
+    def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
+        """One `run` job before the run starts. A skip is an ok outcome with a skipped result;
+        the controller ends the run on it. Outputs of a match are committed."""
+        rt.begin_line(line, frame)
+        job = rt.build_job(line, frame)
+        result = rt.run_job(job)
+        if result.code != 0:
+            return Outcome.failed(
+                Failure(reason_of(result), result.message or "", result.code, job.attempt)
+            )
+        if not result.skipped:
+            rt.commit(frame, line, result)
+        return Outcome.ok(result)

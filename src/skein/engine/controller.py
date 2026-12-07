@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import traceback
 from collections.abc import Callable
@@ -31,9 +32,16 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
             outcome = guarded(rt.kind(plan.start).execute, plan.start, root, rt)
             state.root = root.ctx
             if outcome.is_failed:
-                state.failed, state.failure = True, outcome.failure
+                # The run never started, so no handler runs.
+                failure = outcome.failure or Failure("error", "the When step failed")
+                if failure.step is None:
+                    failure = dataclasses.replace(
+                        failure, step=plan.start.ref_name or plan.start.line.text
+                    )
+                state.failed, state.failure = True, failure
                 return finish(state, "failed", rt)
             if outcome.result is not None and outcome.result.skipped:
+                state.skip_reason = outcome.result.message or ""
                 return finish(state, "skipped", rt)
             root.index = 1
         rt.emit("run.started")
@@ -99,6 +107,8 @@ def write_run_json(rt: EngineRuntime, state: RunState, status: str, exit_status:
         "dry_run": rt.dry_run,
         "failure": to_json(state.failure) if state.failure else None,
     }
+    if state.skip_reason is not None:
+        data["reason"] = state.skip_reason
     rt.store.write_bytes(
         rt.layout.run_json, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
     )

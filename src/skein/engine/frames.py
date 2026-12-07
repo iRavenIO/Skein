@@ -62,6 +62,7 @@ class RunState:
     started: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     path: list[str] = field(default_factory=list)
     in_handler: bool = False
+    skip_reason: str | None = None
 
 
 @dataclass(frozen=True)
