@@ -5,7 +5,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 ## Stage 0 · Setup
 
 - [x] T0.1 · Repository skeleton
-- [ ] T0.2 · Tooling and `make check`
+- [x] T0.2 · Tooling and `make check`
 - [ ] T0.3 · Package tree and the import contract
 - [ ] T0.4 · Continuous integration
 

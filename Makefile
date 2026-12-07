@@ -1,5 +1,12 @@
-.PHONY: check
+.PHONY: check fmt
 
 check:
-	uv sync
-	uv run skein --version
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run mypy src
+	uv run lint-imports
+	uv run pytest -q
+
+fmt:
+	uv run ruff format .
+	uv run ruff check --fix .

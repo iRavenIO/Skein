@@ -19,3 +19,31 @@ dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/skein"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["skein", "skein.*"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["smoke: runs the real CLI and subprocesses"]
+[tool.importlinter]
+root_packages = ["skein"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Runtime code does not import test tools"
+type = "forbidden"
+source_modules = ["skein"]
+forbidden_modules = ["pytest"]

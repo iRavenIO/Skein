@@ -138,3 +138,5 @@ Added while building V1. One row per decision.
 | Is the `skein` distribution name available on PyPI? | Keep the specified name locally. Check availability before release; do not publish during V1. | T0.1 |
 | How can T0.1 run `make check` before T0.2 adds the check tooling? | Start with a bootstrap target that runs T0.1's acceptance commands. T0.2 replaces it with every required quality check. | T0.1 |
 | Which package index does `uv.lock` record? | Public PyPI (`https://pypi.org/simple`), so the lock installs on any machine. Regenerate it with `uv lock --no-config --default-index https://pypi.org/simple` if a machine-wide uv config points elsewhere. | T0.1 |
+| Ruff also formats code blocks inside Markdown, which would rewrite the spec. | Ruff excludes `*.md`; it checks and formats Python files only. | T0.2 |
+| `lint-imports` fails with no contracts before T0.3. | Add one contract that holds already: `skein` must not import `pytest`. T0.3 adds the layer contracts. | T0.2 |
