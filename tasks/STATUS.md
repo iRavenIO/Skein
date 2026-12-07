@@ -40,7 +40,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T3.4 · Runtime and the task kind, one attempt
 - [x] T3.5 · Controller for straight-line scenarios
 - [x] T3.6 · `skein.testing`
-- [ ] T3.7 · Rows 11, 23, 43, 52
+- [x] T3.7 · Rows 11, 23, 43, 52
 
 ## Stage 4 · Control flow
 
