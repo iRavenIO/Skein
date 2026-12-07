@@ -141,4 +141,7 @@ def test_decide_maps_requests_and_failures(project: Skein) -> None:
     ) == Jump("Big")  # type: ignore[arg-type]
     assert decide.next(line, Outcome.ok(None), frame, state, None) == Next()  # type: ignore[arg-type]
     failure = Failure("failed", "no")
-    assert decide.next(line, Outcome.failed(failure), frame, state, None) == End(True, failure)  # type: ignore[arg-type]
+    rt: Any = type("R", (), {"plan": planned.plan})()
+    assert decide.next(line, Outcome.failed(failure), frame, state, rt) == End(
+        True, Failure("failed", "no", step="measure")
+    )

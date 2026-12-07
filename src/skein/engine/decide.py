@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 from skein.engine.frames import (
@@ -10,6 +11,7 @@ from skein.engine.frames import (
     CallEach,
     End,
     Frame,
+    Handler,
     Jump,
     Next,
     ReturnValue,
@@ -52,9 +54,27 @@ def next(
                 outcome.result.code,
             )
         )
-    failure = outcome.failure or Failure("error", "the line failed without a reason")
+    return _failed(line, outcome.failure, frame, state, rt)
+
+
+def _failed(
+    line: BoundLine, failure: Failure | None, frame: Frame, state: RunState, rt: EngineRuntime
+) -> Action:
+    """The failure half of the chart in docs/03 §4."""
+    failure = failure or Failure("error", "the line failed without a reason")
+    if failure.step is None:
+        failure = dataclasses.replace(failure, step=line.ref_name or line.line.text)
+    local = line.line.sublines.on_fail
+    if local is not None:
+        return Jump(local, failure)
     if frame.called:
         return Unwind(failure)
+    if state.in_handler:
+        rt.log(f"the handler scenario failed: {failure.reason}: {failure.message}")
+        return End(True)
+    handler = rt.plan.feature.background.on_fail
+    if handler is not None:
+        return Handler(handler, failure)
     return End(True, failure)
 
 

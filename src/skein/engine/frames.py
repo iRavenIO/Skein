@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from skein.model.context import RunContext
 from skein.model.plan import BoundLine, Plan
 from skein.model.result import Failure, Outcome, Result
+from skein.model.serialize import to_json
 
 if TYPE_CHECKING:
     from skein.engine.runtime import EngineRuntime
@@ -70,9 +71,11 @@ class Next:
 
 @dataclass(frozen=True)
 class Jump:
-    """Continue the current frame at the first line of another scenario."""
+    """Continue the current frame at the first line of another scenario. A jump to a
+    local handler carries the failure it handles."""
 
     scenario: str
+    failure: Failure | None = None
 
 
 @dataclass(frozen=True)
@@ -153,8 +156,16 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
         frame.scenario = action.scenario
         frame.lines = scenario_lines(rt.plan)[action.scenario]
         frame.index = 0
+        record: dict[str, Any] = {}
+        if action.failure is not None:
+            frame.ctx = dataclasses.replace(frame.ctx, failure=action.failure.details())
+            record["failure"] = to_json(action.failure)
         rt.journal.append(
-            "jump", frame=frame.frame_id, scenario=action.scenario, counters=dict(state.counters)
+            "jump",
+            frame=frame.frame_id,
+            scenario=action.scenario,
+            counters=dict(state.counters),
+            **record,
         )
         _entered(state, rt, action.scenario, frame.frame_id)
     elif isinstance(action, Call):
@@ -204,11 +215,9 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
     elif isinstance(action, Handler):
         state.failed, state.failure, state.in_handler = True, action.failure, True
         ctx = state.stack[0].ctx if state.stack else state.root
-        details = {
-            "step": action.step,
-            "reason": action.failure.reason,
-            "message": action.failure.message,
-        }
+        details = action.failure.details()
+        if action.step is not None:
+            details["step"] = action.step
         state.stack[:] = [
             enter(rt.plan, action.scenario, dataclasses.replace(ctx, failure=details), "root")
         ]

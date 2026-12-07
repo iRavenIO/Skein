@@ -236,3 +236,7 @@ Added while building V1. One row per decision.
 | How do kinds write to `skein.log`? | `log(message)` is now part of the `Runtime` protocol. | T5.2 |
 | Are a hook's metrics added to the run totals? | No. A hook cannot change the line's result, and its metrics are not committed. | T5.2 |
 | How does `Run.executions` show hook jobs? | In a separate `hooks` list of each execution, so `attempts` keeps only run attempts. | T5.2 |
+| What is `{run.failure.step}` when a failure moves outward through `Run` or `Each` lines? | The line that failed first. `Failure` has a `step` field (the line's reference name, or its text when it has none); `decide.py` fills it once and keeps it. | T5.3 |
+| In what order does the chart check a failure inside a called frame? | Local `On fail go to:` on the failing line, then the frame is abandoned and the caller's `Run` or `Each` line is checked (outward), then "inside the global handler", then the Background handler. This follows the chart's first question ("under this line, or under a Run or Each line that called it"). | T5.3 |
+| Which failure does the run report when the global handler itself fails? | The failure that started the handler. The handler's failure is written to `skein.log`. | T5.3 |
+| How is a local handler's `ctx.failure` kept for resume? | The `jump` record carries the failure, and `apply` sets it on the frame's context. | T5.3 |

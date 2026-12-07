@@ -52,9 +52,14 @@ class Failure:
     message: str = ""
     code: int | None = None
     attempt: int | None = None
+    step: str | None = None  # the line that failed first, kept as the failure moves outward
 
     def __post_init__(self) -> None:
         _check_reason(self.reason)
+
+    def details(self) -> dict[str, Any]:
+        """What `{run.failure.*}` resolves from."""
+        return {"step": self.step, "reason": self.reason, "message": self.message}
 
 
 @dataclass(frozen=True)

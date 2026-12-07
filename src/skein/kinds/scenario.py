@@ -2,7 +2,7 @@
 
 from skein.kinds.base import BaseKind
 from skein.model.definitions import StepDef
-from skein.model.feature import Each, GoTo, Line, Return, Run
+from skein.model.feature import Each, Fail, GoTo, Line, Return, Run
 from skein.model.plan import BoundLine, Problem
 from skein.model.protocols import FrameView, PlanView, Runtime
 from skein.model.result import Failure, FrameRequest, Outcome, Result
@@ -53,4 +53,6 @@ class ScenarioKind(BaseKind):
                 Result(0),
                 FrameRequest("each", control.target, items=tuple(items), var=control.var),
             )
+        if isinstance(control, Fail):
+            return Outcome.failed(Failure("fail_line", control.reason))
         return super().execute(line, frame, rt)
