@@ -161,3 +161,5 @@ Added while building V1. One row per decision.
 | When is a missing main method an import error? | Validate concrete classes that have a pattern. Keyword base classes have no pattern and need no main method; subclasses may inherit the main method. | T2.2 |
 | How is a skipped start result represented? | Add a `skipped` boolean to `Result`, leaving failure reasons unchanged. `Result.skip` returns code 0 and the explanation as its message. | T2.3 |
 | How are arbitrary driver-store keys kept inside their directory? | Hash each key into a file name. Write values through an atomic replacement; cached JSON null is distinct from a missing file. | T2.3 |
+| How does `load_config` return problems while returning `ProjectConfig`? | The frozen configuration includes a `problems` tuple. Invalid settings collect problems instead of raising. | T2.5 |
+| Config examples use `2m`, while feature durations use `min`. | Configuration accepts both `m` and `min`; feature-language durations remain unchanged. | T2.5 |
