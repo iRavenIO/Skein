@@ -194,3 +194,6 @@ Added while building V1. One row per decision.
 | What marks a `check` that returns false without treating it as a success? | Add a serialisable `Result.pending` boolean, false by default. A pending check commits no outputs; the wait kind uses the marker. | T3.2 |
 | Which step fields enter the worker contract hash? | Hash the step definition except source identity and project-overridable scheduling fields. `sdk/contract.py` supplies the same hash function for planning jobs and checking workers. | T3.2 |
 | How do watchers receive a frozen snapshot? | Wrap snapshot mappings as read-only proxies, sequences as tuples, and expose fields through a read-only run view. Ordinary steps receive no run view. | T3.2 |
+| What happens when an abandoned inline thread finishes after timeout or cancellation? | Only the result reported by `wait` is persisted. A late thread result cannot replace it. Cancellation reports `interrupted`; the thread itself remains best effort. | T3.3 |
+| How does inline execution avoid a second call for one submitted job id? | Keep one handle per id and reject a second submission with different data. Use an existing saved result without rerunning the worker. | T3.3 |
+| How are relative executor store URLs resolved? | Resolve them under `RunInfo.project_root`, then open that run's directory. | T3.3 |
