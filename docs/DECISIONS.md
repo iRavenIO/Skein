@@ -143,3 +143,7 @@ Added while building V1. One row per decision.
 | How are test packages named so that `tests/unit/<module>/` does not clash between folders? | `tests/` and `tests/unit/` have `__init__.py`; every test module has a unique dotted name. | T0.3 |
 | `Each` and `Return` in the feature model need `Reference`, which T1.2 builds. | Define `Reference` in `model/plan.py` in T1.1; T1.2 adds the other plan classes. | T1.1 |
 | When does `to_json` add a `"type"` key? | Only for a value whose declared type is a union of two or more dataclasses (such as `Control` or a route condition). | T1.1 |
+| `plan.py` needs `Line`, and `feature.py` needs `Reference`: an import cycle. | `Reference`, `Literal`, `Template` and `Binding` live in `model/binding.py`; `model/plan.py` re-exports them. `Reference` moved there from `plan.py`. | T1.2 |
+| `Outcome.paused()` is a constructor, so `outcome.paused` cannot also be a flag. | `Outcome` has `status` plus `is_ok`, `is_failed`, `is_paused`; the controller tests `outcome.is_paused`. | T1.2 |
+| What does `Kind.execute` receive? | The `BoundLine` (it carries the `Line`), because the kind needs the step id and bindings. `Kind.check` still gets the `Line`. | T1.2 |
+| Which version does an `Each` branch start at? | Version 1; versions count commits within one frame. | T1.2 |

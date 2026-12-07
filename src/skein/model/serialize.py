@@ -99,7 +99,9 @@ def _load(data: Any, hint: Any) -> Any:
     if origin in (set, frozenset):
         return origin(_load(v, _item_hint(hint, 0)) for v in data)
     if origin is dict:
-        return {k: _load(v, _item_hint(hint, 1)) for k, v in data.items()}
+        kh = _item_hint(hint, 0)
+        vh = _item_hint(hint, 1)
+        return {(int(k) if kh is int else k): _load(v, vh) for k, v in data.items()}
     if origin is typing.Literal:
         return data
     if hint is float and isinstance(data, int) and not isinstance(data, bool):
