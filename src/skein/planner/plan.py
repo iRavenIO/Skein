@@ -106,7 +106,9 @@ def plan(
         step = steps.get(item.step_id or "")
         item, found_problems = resolve_drivers(item, step, registry.contracts)
         problems += found_problems
-        problems += check_environment(item, step, registry.contracts, settings.drivers, environment)
+        problems += check_environment(
+            item, step, registry.contracts, settings.drivers, environment, settings.env_defaults
+        )
         inherited = (*model.tags, *scenario_tags.get(graph.scenario_of[node], ()))
         item, found_problems = place_line(item, step, inherited, settings, registry.executors)
         problems += found_problems

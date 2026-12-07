@@ -30,6 +30,7 @@ UNSAFE_RETRY = "P020"
 NO_DESCRIPTION = "P021"
 UNKNOWN_TAG = "P022"
 BAD_ROUTE = "P026"
+SECRET_IN_DEFAULTS = "P027"
 
 RESERVED = ("input", "config", "each", "run")
 NEEDS = "needs:"
@@ -263,25 +264,46 @@ def check_environment(
     contracts: Mapping[str, DriverDef],
     bindings: Mapping[str, DriverBinding],
     environment: Mapping[str, str],
+    defaults: Mapping[str, str] | None = None,
 ) -> list[Problem]:
-    """Every variable the step and its drivers declare must have a value."""
+    """Every variable the step and its drivers declare must have a value. A secret must
+    not have a default in [env]."""
     wanted: list[str] = [_variable(name) for name in (step.env if step else ())]
+    secrets = {_variable(name) for name in (step.env if step else ()) if _is_secret(name)}
     for binding_name in bound.drivers.values():
         contract = contracts.get(binding_name)
         binding = bindings.get(binding_name)
         for declared in contract.env if contract else ():
             name = _variable(declared)
-            wanted.append(binding.env_map.get(name, name) if binding else name)
-    return [
-        Problem(
-            MISSING_VARIABLE,
-            f"environment variable {name} is not set",
-            bound.line.location,
-            f"Export {name}, put it in the file given with --env, or set it in [env].",
-        )
-        for name in dict.fromkeys(wanted)
-        if name not in environment
-    ]
+            mapped = binding.env_map.get(name, name) if binding else name
+            wanted.append(mapped)
+            if _is_secret(declared):
+                secrets.add(mapped)
+    problems = []
+    for name in dict.fromkeys(wanted):
+        if name in secrets and name in (defaults or {}):
+            problems.append(
+                Problem(
+                    SECRET_IN_DEFAULTS,
+                    f"secret {name} has a default in [env] of skein.toml",
+                    bound.line.location,
+                    f"Remove {name} from [env]; export it or put it in the file given with --env.",
+                )
+            )
+        elif name not in environment:
+            problems.append(
+                Problem(
+                    MISSING_VARIABLE,
+                    f"environment variable {name} is not set",
+                    bound.line.location,
+                    f"Export {name}, put it in the file given with --env, or set it in [env].",
+                )
+            )
+    return problems
+
+
+def _is_secret(declared: str) -> bool:
+    return declared.endswith(":secret")
 
 
 def _variable(declared: str) -> str:

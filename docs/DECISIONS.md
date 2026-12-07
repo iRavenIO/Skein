@@ -241,3 +241,6 @@ Added while building V1. One row per decision.
 | Which failure does the run report when the global handler itself fails? | The failure that started the handler. The handler's failure is written to `skein.log`. | T5.3 |
 | How is a local handler's `ctx.failure` kept for resume? | The `jump` record carries the failure, and `apply` sets it on the frame's context. | T5.3 |
 | Row 51 needs a driver that raises `DriverError(retryable=False)`, but a fake's `$raise` is always retryable. | The test subclasses the fake and overrides one capability to raise the error. The fake script format is unchanged (docs/08 lists only `$raise: "message"`). | T5.4 |
+| Which plan problem covers a secret with a default in `[env]`? | New code `P027`. The check uses the name the step or driver reads, after a binding's `env` map. | T6.1 |
+| Where is a relative `--env` path resolved, and what if the file is missing? | Against the current directory, like other command-line paths. A missing file is an error, not an empty file. | T6.1 |
+| What is the "URL-encoded form" of a secret? | `urllib.parse.quote(value, safe="")`. The masker also masks dictionary keys. | T6.1 |

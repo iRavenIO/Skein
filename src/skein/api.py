@@ -17,6 +17,7 @@ from skein.engine import controller
 from skein.engine.frames import RunState
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
+from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.executors.inline import InlineExecutor
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
@@ -147,7 +148,7 @@ class Skein:
     """A project: its configuration, its steps and drivers, and its features."""
 
     root: str | Path = "."
-    # Read from T6.1 on, together with --env; until then values come from the shell.
+    # The file given with --env; relative to the current directory.
     env_file: str | Path | None = None
     # Where run folders go; replaces the [store] url when given.
     runs: str | Path | None = None
@@ -164,8 +165,8 @@ class Skein:
         return list(self.registry.problems)
 
     @property
-    def environment(self) -> dict[str, str]:
-        return {**self.config.env_defaults, **os.environ}
+    def environment(self) -> ResolvedEnv:
+        return resolve_env(os.environ, self.env_file, self.config.env_defaults)
 
     def plan(self, path: str | Path, inputs: Mapping[str, Any] | None = None) -> PlanResult:
         return self._plan(path, inputs, self.registry)
@@ -281,10 +282,11 @@ class Skein:
         return registry
 
     def input_values(self, inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        environment = self.environment
         values = {
-            name: self.environment[variable]
+            name: environment[variable]
             for name, variable in self.config.inputs_env.items()
-            if variable in self.environment
+            if variable in environment
         }
         values.update(inputs or {})
         return values

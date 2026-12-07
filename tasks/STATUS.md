@@ -60,7 +60,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 6 · Local executor and CLI
 
-- [ ] T6.1 · Environment and masking
+- [x] T6.1 · Environment and masking
 - [ ] T6.2 · Worker entry point and the local executor
 - [ ] T6.3 · Logs and the console
 - [ ] T6.4 · `skein run` and exit statuses
