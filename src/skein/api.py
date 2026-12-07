@@ -21,6 +21,7 @@ from skein.executors.inline import InlineExecutor
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
 from skein.model.feature import Location
+from skein.model.job import HOOK_PHASES
 from skein.model.plan import BoundLine, Plan, Problem
 from skein.model.protocols import Executor
 from skein.model.result import Failure
@@ -91,11 +92,13 @@ class Run:
                     "frame": record["frame"],
                     "line": record["line"],
                     "attempts": [],
+                    "hooks": [],
                     "outputs": None,
                 }
-            elif record["type"] in ("attempt.started", "attempt.finished"):
+            elif record["type"] in ("attempt.started", "attempt.finished", "hook.finished"):
                 _, execution, phase, attempt = record["job_id"].rsplit("/", 3)
-                attempts = found[int(execution)]["attempts"]
+                group = "hooks" if phase in HOOK_PHASES else "attempts"
+                attempts = found[int(execution)][group]
                 entry = next((a for a in attempts if a["job_id"] == record["job_id"]), None)
                 if entry is None:
                     entry = {
@@ -105,7 +108,7 @@ class Run:
                         "result": None,
                     }
                     attempts.append(entry)
-                if record["type"] == "attempt.finished":
+                if record["type"] != "attempt.started":
                     entry["result"] = record["result"]
             elif record["type"] == "commit" and found:
                 found[max(found)]["outputs"] = record["outputs"]

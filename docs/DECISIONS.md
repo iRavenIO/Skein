@@ -232,3 +232,7 @@ Added while building V1. One row per decision.
 | The caller needs the job of the last attempt (for its attempt number and log folder). | `run_with_retries` returns the result and the last job together. | T5.1 |
 | Retries sleep for real, which makes tests slow. | Tests use an autouse fixture in `tests/conftest.py` that replaces `EngineRuntime.sleep` and records the delays. | T5.1 |
 | Safe steps are now retried on errors, which changed the call counts in rows 9, 10 and 43. | Those tests now raise on every attempt of a safe step (three times) and count calls with retries included. Row 43 checks that the not-safe step never ran. | T5.1 |
+| How does a kind journal `hook.finished`, and with what? | `EngineRuntime.run_job` writes `hook.finished` (job id, phase, `ok`, result) in place of `attempt.finished` for `on_failure` and `cleanup` jobs. `ok` means code 0. `attempt.started` is still written before the hook job is submitted. | T5.2 |
+| How do kinds write to `skein.log`? | `log(message)` is now part of the `Runtime` protocol. | T5.2 |
+| Are a hook's metrics added to the run totals? | No. A hook cannot change the line's result, and its metrics are not committed. | T5.2 |
+| How does `Run.executions` show hook jobs? | In a separate `hooks` list of each execution, so `attempts` keeps only run attempts. | T5.2 |

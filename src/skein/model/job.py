@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 PHASES = frozenset({"run", "begin", "check", "on_failure", "cleanup"})
+HOOK_PHASES = frozenset({"on_failure", "cleanup"})
 
 
 @dataclass(frozen=True)

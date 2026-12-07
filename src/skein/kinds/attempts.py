@@ -11,6 +11,7 @@ from skein.model.plan import BoundLine
 from skein.model.protocols import Runtime
 from skein.model.result import Result
 
+HOOK_TIMEOUT_S = 60.0
 SAFE_DEFAULT = RetryPolicy(3, 2.0, 2.0, 60.0)
 NOT_SAFE_DEFAULT = RetryPolicy(1, 2.0, 2.0, 60.0)
 
@@ -42,6 +43,48 @@ def attempt_job(base: StepJob, attempt: int) -> StepJob:
         options["logdir"] = str(PurePosixPath(options["logdir"]).parent / f"attempt-{attempt}")
     prefix = base.job_id.rsplit("/", 1)[0]
     return dataclasses.replace(base, job_id=f"{prefix}/{attempt}", attempt=attempt, options=options)
+
+
+def hook_job(job: StepJob, phase: str, error: dict[str, object] | None = None) -> StepJob:
+    """A hook job of the same line: same parameters, its own folder, the hook timeout."""
+    options = dict(job.options)
+    if "logdir" in options:
+        options["logdir"] = str(PurePosixPath(options["logdir"]).parent / phase)
+    prefix = job.job_id.rsplit("/", 2)[0]
+    return dataclasses.replace(
+        job,
+        job_id=f"{prefix}/{phase}/1",
+        attempt=1,
+        phase=phase,
+        error=error,
+        timeout_s=HOOK_TIMEOUT_S,
+        options=options,
+    )
+
+
+def run_hooks(line: BoundLine, base_job: StepJob, result: Result, rt: Runtime) -> None:
+    """After the last attempt: `on_failure` if it failed, then `cleanup`. `base_job` is the
+    last attempt. A hook's result never changes the line's result."""
+    step = rt.definition(line)
+    phases = [] if succeeded(result, step) else ["on_failure"]
+    phases.append("cleanup")
+    for phase in phases:
+        if phase not in step.methods:
+            continue
+        error = None
+        if phase == "on_failure":
+            error = {
+                "reason": reason_of(result),
+                "message": result.message or "",
+                "code": result.code,
+                "attempt": base_job.attempt,
+            }
+        outcome = rt.run_job(hook_job(base_job, phase, error))
+        if outcome.code != 0:
+            rt.log(
+                f"{phase} hook of line {line.line.location.line} failed: "
+                f"{reason_of(outcome)}: {outcome.message or ''}"
+            )
 
 
 def run_with_retries(

@@ -11,7 +11,7 @@ from typing import Any
 
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
-from skein.model.job import RunInfo, StepJob
+from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
 from skein.model.protocols import Executor, FrameView, Kind
 from skein.model.result import Result
@@ -240,7 +240,16 @@ class EngineRuntime:
                 locator=handle.locator,
             )
         result = executor.wait(handle)
-        self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
+        if job.phase in HOOK_PHASES:
+            self.journal.append(
+                "hook.finished",
+                job_id=job.job_id,
+                phase=job.phase,
+                ok=result.code == 0,
+                result=to_json(result),
+            )
+        else:
+            self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
         return result
 
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None:
