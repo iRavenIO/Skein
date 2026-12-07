@@ -249,7 +249,13 @@ class Skein:
                     (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
                 )
                 rt = EngineRuntime(
-                    built, registry, layout, chosen, console=console, mask=masker.mask
+                    built,
+                    registry,
+                    layout,
+                    chosen,
+                    console=console,
+                    mask=masker.mask,
+                    wait_mode=self.wait or self.config.wait,
                 )
                 status = controller.run(built, state, rt)
                 exit_status = controller.EXIT_STATUS[status]

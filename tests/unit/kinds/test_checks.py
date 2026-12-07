@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 
-import pytest
-
 from skein.kinds.scenario import ScenarioKind
 from skein.kinds.start import StartKind
 from skein.kinds.task import TaskKind
@@ -110,9 +108,3 @@ def test_control_target_and_background_task() -> None:
         == "K001"
     )
     assert ScenarioKind().check(plan.feature.scenarios[0].lines[0], None, plan)[0].code == "K004"
-
-
-@pytest.mark.parametrize("kind", [WaitKind()])
-def test_execute_is_not_available_yet_for_other_kinds(kind: object) -> None:
-    with pytest.raises(NotImplementedError):
-        kind.execute(None, None, None)  # type: ignore[attr-defined]

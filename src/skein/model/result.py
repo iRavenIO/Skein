@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 REASONS = frozenset(
@@ -94,6 +95,17 @@ class Outcome:
     @property
     def is_paused(self) -> bool:
         return self.status == "paused"
+
+
+@dataclass(frozen=True)
+class WaitState:
+    """Where a wait line is: its deadline, the checks so far and the failed checks in a row.
+    It is journaled in `wait.checked`, so a paused or interrupted wait can go on."""
+
+    deadline: datetime
+    checks: int = 0
+    failures: int = 0
+    next_check: datetime | None = None
 
 
 @dataclass(frozen=True)

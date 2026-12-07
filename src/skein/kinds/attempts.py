@@ -40,9 +40,25 @@ def succeeded(result: Result, step: StepDef) -> bool:
 def attempt_job(base: StepJob, attempt: int) -> StepJob:
     options = dict(base.options)
     if "logdir" in options:
-        options["logdir"] = str(PurePosixPath(options["logdir"]).parent / f"attempt-{attempt}")
+        folder = f"attempt-{attempt}" if base.phase == "run" else f"{base.phase}-{attempt}"
+        options["logdir"] = str(PurePosixPath(options["logdir"]).parent / folder)
     prefix = base.job_id.rsplit("/", 1)[0]
     return dataclasses.replace(base, job_id=f"{prefix}/{attempt}", attempt=attempt, options=options)
+
+
+def phase_job(base: StepJob, phase: str, attempt: int) -> StepJob:
+    """A `begin` or `check` job of a wait line, in its own `<phase>-<n>` folder."""
+    options = dict(base.options)
+    if "logdir" in options:
+        options["logdir"] = str(PurePosixPath(options["logdir"]).parent / f"{phase}-{attempt}")
+    prefix = base.job_id.rsplit("/", 2)[0]
+    return dataclasses.replace(
+        base,
+        job_id=f"{prefix}/{phase}/{attempt}",
+        attempt=attempt,
+        phase=phase,
+        options=options,
+    )
 
 
 def hook_job(job: StepJob, phase: str, error: dict[str, object] | None = None) -> StepJob:

@@ -1,10 +1,28 @@
 """The wait kind: Wait lines."""
 
+import dataclasses
+from datetime import timedelta
+
+from skein.kinds.attempts import (
+    effective_retry,
+    phase_job,
+    reason_of,
+    run_hooks,
+    run_with_retries,
+    succeeded,
+)
 from skein.kinds.base import BaseKind, capabilities
 from skein.model.definitions import StepDef
+from skein.model.events import STEP_AFTER, STEP_BEFORE, STEP_FAILED
 from skein.model.feature import Line
-from skein.model.plan import Problem
-from skein.model.protocols import PlanView
+from skein.model.job import StepJob
+from skein.model.plan import BoundLine, Problem
+from skein.model.protocols import FrameView, PlanView, Runtime
+from skein.model.result import Failure, Outcome, Result, WaitState
+
+CHECK_TIMEOUT_S = 60.0
+CHECK_ERRORS = ("error", "timeout", "crashed")
+MAX_CHECK_FAILURES = 3
 
 
 class WaitKind(BaseKind):
@@ -24,3 +42,71 @@ class WaitKind(BaseKind):
                     )
                 )
         return problems
+
+    def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
+        """`begin` once, then a `check` job every poll until done or the deadline."""
+        step = rt.definition(line)
+        state = rt.resumed_wait()
+        if state is None:
+            if not rt.emit(STEP_BEFORE, step=line.ref_name, line=line, at=frame):
+                return Outcome.failed(Failure("vetoed", rt.veto_message))
+            rt.begin_line(line, frame)
+        base = rt.build_job(line, frame, phase="check")
+        base = dataclasses.replace(base, timeout_s=step.check_timeout_s or CHECK_TIMEOUT_S)
+        if state is None:
+            if "begin" in step.methods:
+                retry = effective_retry(dataclasses.replace(line, safe=True), step)
+                result, job = run_with_retries(line, phase_job(base, "begin", 1), retry, rt)
+                if result.code != 0:
+                    return self._failed(line, frame, job, result, rt)
+            timeout = line.line.sublines.timeout
+            seconds = timeout.total_seconds() if timeout else step.timeout_s or 3600.0
+            state = WaitState(deadline=rt.now() + timedelta(seconds=seconds))
+            rt.wait_checked(state)
+        poll = step.poll_s or 30.0
+        while True:
+            state = dataclasses.replace(state, checks=state.checks + 1)
+            job = phase_job(base, "check", state.checks)
+            result = rt.run_job(job)
+            if result.code == 1 and reason_of(result) in CHECK_ERRORS:
+                state = dataclasses.replace(state, failures=state.failures + 1)
+                if result.metrics:
+                    rt.add_metrics(result.metrics)
+                if state.failures >= MAX_CHECK_FAILURES:
+                    rt.wait_checked(state)
+                    return self._failed(line, frame, job, result, rt)
+            elif not result.pending:
+                return self._finished(line, frame, job, result, rt)
+            else:
+                state = dataclasses.replace(state, failures=0)
+                if result.metrics:
+                    rt.add_metrics(result.metrics)
+            now = rt.now()
+            if now >= state.deadline:
+                rt.wait_checked(state)
+                waited = Result(1, reason="timeout", message="the wait deadline passed")
+                return self._failed(line, frame, job, waited, rt)
+            next_check = min(now + timedelta(seconds=poll), state.deadline)
+            state = dataclasses.replace(state, next_check=next_check)
+            rt.wait_checked(state)
+            if not rt.pause(next_check):
+                return Outcome.paused()
+
+    def _finished(
+        self, line: BoundLine, frame: FrameView, job: StepJob, result: Result, rt: Runtime
+    ) -> Outcome:
+        if not succeeded(result, rt.definition(line)):
+            return self._failed(line, frame, job, result, rt)
+        run_hooks(line, job, result, rt)
+        rt.commit(frame, line, result)
+        rt.emit(STEP_AFTER, step=line.ref_name, ok=True, line=line, at=frame)
+        return Outcome.ok(result)
+
+    def _failed(
+        self, line: BoundLine, frame: FrameView, job: StepJob, result: Result, rt: Runtime
+    ) -> Outcome:
+        run_hooks(line, job, result, rt)
+        failure = Failure(reason_of(result), result.message or "", result.code, job.attempt)
+        rt.emit(STEP_FAILED, step=line.ref_name, reason=failure.reason, line=line, at=frame)
+        rt.emit(STEP_AFTER, step=line.ref_name, ok=False, line=line, at=frame)
+        return Outcome.failed(failure)

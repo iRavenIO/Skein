@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
 from skein.model.protocols import Executor, FrameView, Handle, Kind
-from skein.model.result import Result
+from skein.model.result import Result, WaitState
 from skein.model.serialize import to_json
 from skein.registry import Registry
 from skein.sdk.contract import step_hash
@@ -39,6 +39,7 @@ class EngineRuntime:
         dry_run: bool = False,
         console: Console | None = None,
         mask: Mask | None = None,
+        wait_mode: str = "block",
     ) -> None:
         self.plan, self.registry, self.layout = plan, registry, layout
         assert layout.store is not None
@@ -50,6 +51,9 @@ class EngineRuntime:
         self.execution = 0  # the last execution number given to a line or a watcher
         self.line_execution = 0  # the execution number of the current line
         self.bus = Bus(self)
+        self.wait_mode = wait_mode
+        self.wait_state: WaitState | None = None  # the last state of the current wait line
+        self.resume_state: WaitState | None = None  # set by resume for the wait line to go on
         self.metrics: dict[str, float] = {}
         self.current: tuple[BoundLine, FrameView] | None = None
         self.console = console
@@ -371,10 +375,32 @@ class EngineRuntime:
         return self.bus.emit(event, **data)
 
     def pause(self, until: datetime) -> bool:
+        """Block mode: sleep until the next check and say so; exit mode: stop the run."""
+        seconds = max((until - self.now()).total_seconds(), 0.0)
+        if self.console and self.current:
+            line = self.current[0]
+            message = f"{line.ref_name or line.line.text}: waiting for {line.line.text}"
+            message += f", next check in {seconds:.0f} s"
+            if self.wait_state is not None:
+                left = (self.wait_state.deadline - self.now()).total_seconds()
+                message += f", {max(left, 0):.0f} s left"
+            self.console.engine(message)
+        self.sleep(seconds)
         return True
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
+
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
+    def wait_checked(self, state: WaitState) -> None:
+        self.wait_state = state
+        self.journal.append("wait.checked", execution=self.line_execution, state=to_json(state))
+
+    def resumed_wait(self) -> WaitState | None:
+        state, self.resume_state = self.resume_state, None
+        return state
 
     def wait_async_watchers(self) -> None:
         self.bus.wait_async()

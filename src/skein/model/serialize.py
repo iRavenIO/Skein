@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import types
 import typing
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -43,6 +43,8 @@ def _dump(value: Any, hint: Any) -> Any:
         return value
     if isinstance(value, timedelta):
         return value.total_seconds()
+    if isinstance(value, datetime):
+        return value.isoformat()
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         hints = _hints(type(value))
         out: dict[str, Any] = {}
@@ -81,6 +83,8 @@ def _load(data: Any, hint: Any) -> Any:
     origin = typing.get_origin(hint)
     if hint is timedelta:
         return timedelta(seconds=data)
+    if hint is datetime:
+        return datetime.fromisoformat(data)
     if dataclasses.is_dataclass(hint) and isinstance(hint, type):
         hints = _hints(hint)
         kwargs = {
@@ -125,6 +129,8 @@ def _load_union(data: Any, hint: Any) -> Any:
     for arg in args:
         if arg is timedelta and isinstance(data, int | float) and not isinstance(data, bool):
             return timedelta(seconds=data)
+        if arg is datetime and isinstance(data, str):
+            return datetime.fromisoformat(data)
         origin = typing.get_origin(arg)
         if origin in (tuple, list, dict) and isinstance(data, list | dict):
             return _load(data, arg)

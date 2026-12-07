@@ -268,3 +268,9 @@ Added while building V1. One row per decision.
 | Does a vetoed line write `line.started`? | No. The gates run before the line starts; a vetoed step never ran, so it has no execution, no hooks and no `step.failed` or `step.after` event. | T7.2 |
 | When is `run.finished` emitted to watchers? | After the last frame ends, before the engine waits for async watchers. A skipped or paused run emits none. | T7.2 |
 | Which watchers does `only` filter? | Events that belong to a line (`step.*`). Events of the run (`run.*`, `scenario.started`) reach every watcher that lists them. | T7.2 |
+| How does the wait kind read the clock and keep its state? | The `Runtime` protocol gets `now()`, `wait_checked(state)` and `resumed_wait()`. `WaitState` (deadline, checks, failures in a row, next check) is a frozen model class; `wait.checked` journals it with the line's execution number after `begin` and after every check. | T7.3 |
+| Where do `begin` and `check` jobs of a wait line keep their files? | `steps/<NNNN>-<ref>/begin-<n>/` and `check-<n>/`. The `check` number counts every poll, so `ctx.attempt` of a check is its poll number. Both use `check_timeout` as their job timeout. | T7.3 |
+| Which `check` results count as a failed check that the next poll retries? | A job that ends with reason `error`, `timeout` or `crashed`. A `Result` the step returns, code 1 included, finishes the line like a task. A pending check resets the count. | T7.3 |
+| What happens when `begin` fails after its attempts? | The line fails with that reason, after its `on_failure` and `cleanup` hooks. No check runs. | T7.3 |
+| When does the last check before the deadline run? | The next check is at the earlier of now plus `poll` and the deadline. A check that is still not done at or after the deadline fails the line with reason `timeout`. | T7.3 |
+| Model data can hold times. | `to_json` writes a `datetime` as ISO text and `from_json` reads it back. | T7.3 |
