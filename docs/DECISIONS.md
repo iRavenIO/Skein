@@ -224,3 +224,4 @@ Added while building V1. One row per decision.
 | Where does a `Return` line's value go in the entry scenario? | Nowhere: the run ends, and the root frame's value is not committed. | T4.3 |
 | How does the message of a failed `Each` pass name the item? | `pass <k>, item index <k-1>: <message of the pass>`, with the reason of the pass. | T4.4 |
 | Are the metrics of a failed pass added to the totals? | No. Nothing is committed for a failed line, so its metrics are not in the context either. | T4.4 |
+| How is a loop counter keyed, given that journal records are JSON? | `"<frame id>@<line>:<column>"` of the route. The whole counter map goes into every `jump` record. | T4.5 |

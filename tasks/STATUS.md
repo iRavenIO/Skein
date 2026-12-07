@@ -48,7 +48,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T4.2 · Routes and `Go to`
 - [x] T4.3 · `Run` and `Return`
 - [x] T4.4 · `Each`, branches, `Keep going`
-- [ ] T4.5 · Loop caps
+- [x] T4.5 · Loop caps
 - [ ] T4.6 · Rows 2–10
 
 ## Stage 5 · Failure
