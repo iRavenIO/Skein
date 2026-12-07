@@ -148,3 +148,5 @@ Added while building V1. One row per decision.
 | What does `Kind.execute` receive? | The `BoundLine` (it carries the `Line`), because the kind needs the step id and bindings. `Kind.check` still gets the `Line`. | T1.2 |
 | Which version does an `Each` branch start at? | Version 1; versions count commits within one frame. | T1.2 |
 | What happens to a line with a tab or odd indentation? | It is reported (`S001`, `S002`) and left out of the lexer output, so no wrong nesting level reaches the parser. | T1.3 |
+| How do reference syntax errors come back, when `find_references(text)` returns a list? | `find_references` returns only well-formed references; `check_references(text, location)` returns the `SyntaxProblem`s. | T1.4 |
+| Is a one-part reference such as `{input}` or `{classify}` valid? | No. A reference needs a namespace and a path, or a reference name and an output. | T1.4 |
