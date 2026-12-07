@@ -55,7 +55,7 @@ The core, the five kinds, both executors, the journal, and a sample package `ske
 | Keyword | Sample step patterns |
 |---|---|
 | `When` | a merge request is opened in {repo} |
-| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} |
+| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} about {text} |
 | `Wait` | {d:duration}; until {f} exists; for approval from {user} |
 | `Watch` | every step; the budget before each step |
 

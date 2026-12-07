@@ -70,6 +70,7 @@ Feature: Readiness score
 
   Scenario: Fix
     Then fix the failing checks
+      As: fix_patch
     And judge the fix with the rubric
       """
       Pass if every failing check passes and none was removed.

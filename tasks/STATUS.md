@@ -30,7 +30,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T2.8 · Planner: graph and data flow
 - [x] T2.9 · Planner: the remaining checks
 - [x] T2.10 · API and CLI for plan, check, list
-- [ ] T2.11 · Sample package and planning rows 30–40, 48–50, 58
+- [x] T2.11 · Sample package and planning rows 30–40, 48–50, 58
 
 ## Stage 3 · Worker, inline executor, task kind
 

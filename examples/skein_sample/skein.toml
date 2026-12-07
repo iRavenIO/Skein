@@ -1,0 +1,28 @@
+[skein]
+features = "features/"
+
+[use]
+steps = ["skein-sample"]
+
+[drivers.gitlab]
+use = "fake:fixtures/gitlab.yaml"
+contract = "skein_sample.drivers:GitLab"
+
+[drivers.model]
+use = "fake:fixtures/model.yaml"
+contract = "skein_sample.drivers:Model"
+
+[drivers.chat]
+use = "fake:fixtures/chat.yaml"
+contract = "skein_sample.drivers:Chat"
+
+[executors.local]
+type = "local"
+offers = ["network:internal"]
+
+[config]
+checks_file = "checks.yaml"
+owners.lead = "lead-reviewer"
+gitlab.group = "platform"
+team.channel = "#platform-alerts"
+budget.tokens = 200000

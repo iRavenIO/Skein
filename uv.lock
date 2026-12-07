@@ -596,6 +596,7 @@ dev = [
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "skein-sample" },
     { name = "types-pyyaml" },
 ]
 
@@ -608,8 +609,20 @@ dev = [
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "skein-sample", editable = "examples/skein_sample" },
     { name = "types-pyyaml" },
 ]
+
+[[package]]
+name = "skein-sample"
+version = "0.0.1"
+source = { editable = "examples/skein_sample" }
+dependencies = [
+    { name = "skein" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "skein" }]
 
 [[package]]
 name = "types-pyyaml"

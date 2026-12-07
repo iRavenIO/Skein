@@ -26,7 +26,10 @@ local = "skein.executors.local:LocalExecutor"
 inline = "skein.executors.inline:InlineExecutor"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML"]
+dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML", "skein-sample"]
+
+[tool.uv.sources]
+skein-sample = { path = "examples/skein_sample", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/skein"]
