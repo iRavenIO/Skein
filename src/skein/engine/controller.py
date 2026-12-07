@@ -1,1 +1,99 @@
 """The run loop over the frame stack."""
+
+from __future__ import annotations
+
+import json
+import traceback
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Literal
+
+from skein.engine import decide, frames
+from skein.engine.frames import Frame, RunState
+from skein.engine.runtime import EngineRuntime
+from skein.model.plan import BoundLine, Plan
+from skein.model.protocols import FrameView, Runtime
+from skein.model.result import Failure, Outcome
+from skein.model.serialize import to_json
+from skein.storage.journal import JournalError
+
+RunStatus = Literal["passed", "failed", "skipped", "paused"]
+
+EXIT_STATUS = {"passed": 0, "skipped": 0, "failed": 1, "invalid": 2, "paused": 3}
+
+
+def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
+    if state.is_new:
+        state.is_new = False
+        rt.journal.append("run.started", plan_hash=plan.hash)
+        root = frames.enter(plan, plan.entry, state.root, "root")
+        if plan.start is not None:
+            outcome = guarded(rt.kind(plan.start).execute, plan.start, root, rt)
+            state.root = root.ctx
+            if outcome.is_failed:
+                state.failed, state.failure = True, outcome.failure
+                return finish(state, "failed", rt)
+            if outcome.result is not None and outcome.result.skipped:
+                return finish(state, "skipped", rt)
+            root.index = 1
+        rt.emit("run.started")
+        state.stack = [root]
+
+    while state.stack:
+        frame = state.stack[-1]
+        line = frame.next_line()
+        if line is None:
+            frames.end(state)
+            continue
+
+        outcome = guarded(rt.kind(line).execute, line, frame, rt)
+        if outcome.is_paused:
+            return finish(state, "paused", rt)
+
+        action = decide.next(line, outcome, frame, state)
+        frames.apply(action, state)
+
+    rt.wait_async_watchers()
+    return finish(state, "failed" if state.failed else "passed", rt)
+
+
+def guarded(
+    execute: Callable[[BoundLine, FrameView, Runtime], Outcome],
+    line: BoundLine,
+    frame: Frame,
+    rt: EngineRuntime,
+) -> Outcome:
+    try:
+        return execute(line, frame, rt)
+    except JournalError:
+        raise
+    except Exception as error:
+        rt.log(f"line {line.line.location.line} raised:\n{traceback.format_exc()}")
+        return Outcome.failed(Failure("error", f"{type(error).__name__}: {error}"))
+
+
+def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
+    if state.stack:
+        state.root = state.stack[0].ctx
+    exit_status = EXIT_STATUS[status]
+    write_run_json(rt, state, status, exit_status)
+    rt.journal.append("run.finished", status=status, exit_status=exit_status)
+    return status
+
+
+def write_run_json(rt: EngineRuntime, state: RunState, status: str, exit_status: int) -> None:
+    data = {
+        "id": rt.layout.run_id,
+        "feature": rt.plan.feature.location.file,
+        "status": status,
+        "exit_status": exit_status,
+        "path": list(state.root.path),
+        "started": state.started,
+        "finished": datetime.now(UTC).isoformat(),
+        "metrics": dict(rt.metrics),
+        "dry_run": rt.dry_run,
+        "failure": to_json(state.failure) if state.failure else None,
+    }
+    rt.store.write_bytes(
+        rt.layout.run_json, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
+    )

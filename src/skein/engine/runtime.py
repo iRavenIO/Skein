@@ -20,6 +20,7 @@ from skein.sdk.contract import step_hash
 from skein.sdk.patterns import convert_literal
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout
+from skein.storage.logs import append_log
 from skein.storage.snapshots import write_snapshot
 
 
@@ -46,7 +47,7 @@ class EngineRuntime:
         if root is None:
             raise ValueError("V1 requires a local run store")
         info = RunInfo(layout.run_id, str(registry.root), f"file://{root.parent}")
-        for executor in self.executors.values():
+        for executor in {id(e): e for e in self.executors.values()}.values():
             executor.prepare(info)
 
     def definition(self, line: BoundLine) -> StepDef:
@@ -261,6 +262,12 @@ class EngineRuntime:
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
+
+    def wait_async_watchers(self) -> None:
+        """Async watchers arrive in T7.2; until then there is nothing to wait for."""
+
+    def log(self, message: str) -> None:
+        append_log(self.store, self.layout.core_log, message)
 
     def add_metrics(self, metrics: dict[str, float]) -> None:
         for name, value in metrics.items():

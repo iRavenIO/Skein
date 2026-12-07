@@ -202,3 +202,8 @@ Added while building V1. One row per decision.
 | Can step timeouts be fractional? | Yes. `StepJob.timeout_s` is a float, so short test timeouts work. | T3.4 |
 | Where do file parameters resolve? | A literal path resolves under the project root. A reference to an earlier output resolves under the run directory. | T3.4 |
 | What does a built job carry besides parameters? | Driver state, run-root file paths, the run view for watchers, and options for executor, log folder, output limit and step source. | T3.4 |
+| What advances a frame's position? | `Frame.next_line` returns the current line without moving. Applying the `Next` action moves the position, so a resumed frame points at the line that has not finished. | T3.5 |
+| When is `run.started` journaled for a feature with a `When` line? | The journal record comes first, with the plan hash, so a skipped run still has a journal. The `run.started` event for watchers follows only when the `When` step matched. | T3.5 |
+| `JournalError` is an exception from inside a kind; does `guarded` turn it into a failed line? | No. `guarded` re-raises it. `Skein.run` catches it with every other engine exception: status `failed`, exit status 4, traceback in `skein.log`, `run.json` written when possible. | T3.5 |
+| What does the `executor` argument of `Skein.run` accept? | An executor object or a type name. It replaces every configured executor for that run. `driver_objects` without an executor selects the inline executor. | T3.5 |
+| Does `run.json` say why a run failed? | Yes. Besides the documented fields it has `id`, `feature` and `failure` (reason, message, code, attempt), and `Run.failure` exposes the same. | T3.5 |
