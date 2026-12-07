@@ -11,7 +11,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 1 · Model and language
 
-- [ ] T1.1 · Feature model
+- [x] T1.1 · Feature model
 - [ ] T1.2 · Results, jobs, context, events, plan, protocols
 - [ ] T1.3 · Lexer
 - [ ] T1.4 · References

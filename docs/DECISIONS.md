@@ -141,3 +141,5 @@ Added while building V1. One row per decision.
 | Ruff also formats code blocks inside Markdown, which would rewrite the spec. | Ruff excludes `*.md`; it checks and formats Python files only. | T0.2 |
 | `lint-imports` fails with no contracts before T0.3. | Add one contract that holds already: `skein` must not import `pytest`. T0.3 adds the layer contracts. | T0.2 |
 | How are test packages named so that `tests/unit/<module>/` does not clash between folders? | `tests/` and `tests/unit/` have `__init__.py`; every test module has a unique dotted name. | T0.3 |
+| `Each` and `Return` in the feature model need `Reference`, which T1.2 builds. | Define `Reference` in `model/plan.py` in T1.1; T1.2 adds the other plan classes. | T1.1 |
+| When does `to_json` add a `"type"` key? | Only for a value whose declared type is a union of two or more dataclasses (such as `Control` or a route condition). | T1.1 |
