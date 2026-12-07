@@ -14,6 +14,13 @@ dependencies = ["PyYAML>=6"]
 [project.scripts]
 skein = "skein.cli:main"
 
+[project.entry-points."skein.kinds"]
+start = "skein.kinds.start:StartKind"
+task = "skein.kinds.task:TaskKind"
+scenario = "skein.kinds.scenario:ScenarioKind"
+wait = "skein.kinds.wait:WaitKind"
+watch = "skein.kinds.watch:WatchKind"
+
 [dependency-groups]
 dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML"]
 
