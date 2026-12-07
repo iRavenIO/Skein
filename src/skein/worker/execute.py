@@ -61,8 +61,9 @@ def _drivers(
 ) -> dict[str, Driver]:
     result: dict[str, Driver] = {}
     for name, binding in job.drivers.items():
-        if name in objects:
-            driver = objects[name]
+        key = binding.get("binding", name)
+        if key in objects:
+            driver = objects[key]
         else:
             use = binding["use"]
             if use.startswith("fake:"):

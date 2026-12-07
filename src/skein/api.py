@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import os
 import traceback
@@ -14,7 +16,7 @@ from typing import Any
 from skein.engine import controller
 from skein.engine.frames import RunState
 from skein.engine.runtime import EngineRuntime
-from skein.env.config import load_config
+from skein.env.config import DriverBinding, load_config
 from skein.executors.inline import InlineExecutor
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
@@ -109,6 +111,33 @@ class Run:
                 found[max(found)]["outputs"] = record["outputs"]
         return list(found.values())
 
+    def explain(self) -> str:
+        """A readable account of the run: where it went and the failing step's log."""
+        lines = [f"run {self.id}: {self.status} (exit status {self.exit_status})"]
+        lines += [f"  {problem.code} {problem.message}" for problem in self.problems]
+        if self.dir is not None:
+            lines.append(f"folder: {self.dir}")
+        if self.path:
+            lines.append("path: " + " > ".join(self.path))
+        if self.failure is not None:
+            lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
+        failing = next(
+            (
+                execution
+                for execution in reversed(self.executions)
+                if execution["attempts"]
+                and (execution["attempts"][-1]["result"] or {}).get("code", 1) == 1
+            ),
+            None,
+        )
+        if failing is not None and self.dir is not None:
+            attempt = failing["attempts"][-1]
+            for log in sorted(self.dir.glob(f"steps/{failing['execution']:04d}-*/*/step.log")):
+                if log.parent.name == f"attempt-{attempt['attempt']}":
+                    lines.append(f"log of {log.parent.parent.name}:")
+                    lines += ["  " + text for text in log.read_text().splitlines()]
+        return "\n".join(lines)
+
 
 @dataclass
 class Skein:
@@ -117,6 +146,8 @@ class Skein:
     root: str | Path = "."
     # Read from T6.1 on, together with --env; until then values come from the shell.
     env_file: str | Path | None = None
+    # Where run folders go; replaces the [store] url when given.
+    runs: str | Path | None = None
     registry: Registry = field(init=False)
 
     def __post_init__(self) -> None:
@@ -134,15 +165,20 @@ class Skein:
         return {**self.config.env_defaults, **os.environ}
 
     def plan(self, path: str | Path, inputs: Mapping[str, Any] | None = None) -> PlanResult:
+        return self._plan(path, inputs, self.registry)
+
+    def _plan(
+        self, path: str | Path, inputs: Mapping[str, Any] | None, registry: Registry
+    ) -> PlanResult:
         feature = Path(path)
         if not feature.is_absolute():
             feature = Path(self.root) / feature
         built, problems = plan_feature(
             feature,
-            self.registry,
+            registry,
             self.input_values(inputs),
             self.environment,
-            self.config,
+            registry.config,
             self.root,
         )
         return PlanResult(feature, built, tuple(self.problems + problems))
@@ -154,13 +190,14 @@ class Skein:
         executor: Executor | str | None = None,
         driver_objects: Mapping[str, Driver] | None = None,
     ) -> Run:
-        planned = self.plan(path, inputs)
+        registry = self._registry_with(driver_objects)
+        planned = self._plan(path, inputs, registry)
         if planned.plan is None or planned.problems:
             return Run(None, None, "invalid", 2, problems=planned.problems)
         built = planned.plan
         run_id = new_run_id()
-        url = self.config.store_url.removeprefix("file://")
-        store = open_store(f"file://{Path(self.root) / url}", run_id)
+        runs = Path(self.runs or self.config.store_url.removeprefix("file://"))
+        store = open_store(f"file://{Path(self.root) / runs}", run_id)
         layout = RunLayout(run_id, store)
         chosen = self._executors(executor, driver_objects)
         root = RunContext(
@@ -178,7 +215,7 @@ class Skein:
                     layout.plan_json,
                     (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
                 )
-                rt = EngineRuntime(built, self.registry, layout, chosen)
+                rt = EngineRuntime(built, registry, layout, chosen)
                 status = controller.run(built, state, rt)
                 exit_status = controller.EXIT_STATUS[status]
             except Exception:
@@ -216,6 +253,29 @@ class Skein:
             chosen = executor
         # One chosen executor replaces every configured one for this run.
         return {name: chosen for name in self.registry.executors}
+
+    def _registry_with(self, objects: Mapping[str, Driver] | None) -> Registry:
+        """The registry with driver objects in place of their skein.toml bindings."""
+        if not objects:
+            return self.registry
+        drivers = dict(self.config.drivers)
+        contracts = dict(self.registry.contracts)
+        for name, driver in objects.items():
+            if not isinstance(driver, Driver):
+                raise TypeError(f"driver object {name!r} must be a Driver")
+            definition = type(driver).contract()
+            contracts[name] = definition
+            old = drivers.get(name)
+            drivers[name] = DriverBinding(
+                f"{type(driver).__module__}:{type(driver).__qualname__}",
+                old.env_map if old else {},
+                {},
+                definition.name,
+            )
+        registry = copy.copy(self.registry)
+        registry.config = dataclasses.replace(self.config, drivers=drivers)
+        registry.contracts = contracts
+        return registry
 
     def input_values(self, inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
         values = {

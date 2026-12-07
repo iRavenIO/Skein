@@ -158,6 +158,7 @@ class EngineRuntime:
             state = self.layout.driver_state(binding_name)
             inputs.append(state)
             drivers[name] = {
+                "binding": binding_name,
                 "use": binding.use,
                 "contract": binding.contract,
                 "capabilities": list(step.drivers[name]),

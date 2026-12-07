@@ -25,6 +25,9 @@ watch = "skein.kinds.watch:WatchKind"
 local = "skein.executors.local:LocalExecutor"
 inline = "skein.executors.inline:InlineExecutor"
 
+[project.entry-points.pytest11]
+skein = "skein.testing.plugin"
+
 [dependency-groups]
 dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML", "skein-sample"]
 
