@@ -88,3 +88,19 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T9.2 · Docs in sync
 - [x] T9.3 · Quickstart that works
 - [x] T9.4 · Version 0.1.0
+
+## Stage 10 · Version 0.1.1: fixes
+
+- [ ] T10.1 · Public lock file and tooling
+- [ ] T10.2 · Masking values, not text
+- [ ] T10.3 · Run lock and resume order
+- [ ] T10.4 · Unknown names and wrong bindings are plan problems
+- [ ] T10.5 · Loop caps
+- [ ] T10.6 · Lexer and parser
+- [ ] T10.7 · Watchers never fail a line they did not veto
+- [ ] T10.8 · References are checked at plan time
+- [ ] T10.9 · Wait
+- [ ] T10.10 · Smaller engine gaps
+- [ ] T10.11 · Tests that prove what they claim
+- [ ] T10.12 · Docs and handover
+- [ ] T10.13 · Version 0.1.1

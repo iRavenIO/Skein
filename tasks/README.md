@@ -16,6 +16,7 @@ V1 is phase 1 of the [roadmap](../docs/14-roadmap.md): the core, the five kinds,
 | 7 | [07-when-watch-wait.md](07-when-watch-wait.md) | `When`, `Watch`, `Wait`, metrics, pause | 1, 12, 21, 24–26, 53, 54 |
 | 8 | [08-resume-dryrun-catalog.md](08-resume-dryrun-catalog.md) | resume, dry run, catalog, lock file | 27–29, 46, 47, 55, 56 |
 | 9 | [09-finish.md](09-finish.md) | the whole matrix green, docs in sync, version 0.1.0 | all |
+| 10 | [10-v0.1.1.md](10-v0.1.1.md) | every bug found in the review of 0.1.0 fixed and tested, version 0.1.1 | all, plus new regression tests |
 
 Progress is tracked in [STATUS.md](STATUS.md).
 

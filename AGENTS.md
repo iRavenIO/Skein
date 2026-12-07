@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-This repository holds the design of **Skein** and a task plan to build its first version (V1: the local proof of concept, phase 1 of the roadmap). No code exists yet.
+This repository holds **Skein**: its design in `docs/`, its code, and the task plan it was built from. Version 0.1.0 (V1, the local proof of concept, phase 1 of the roadmap) is built. The current work is **Stage 10, version 0.1.1**: fixing the problems found in the review of 0.1.0 (`tasks/10-v0.1.1.md`).
 
 ## Start here
 
@@ -8,6 +8,8 @@ This repository holds the design of **Skein** and a task plan to build its first
 2. Read `tasks/README.md`. It has the working rules. Follow them exactly.
 3. Open `tasks/STATUS.md`, find the first task that is not checked, and do it.
 4. Repeat until every task is checked. Then stop. Do not start phase 2.
+
+For Stage 10, also follow the extra rules at the top of `tasks/10-v0.1.1.md`: test first, and a bug that does not reproduce keeps its test and is reported as not reproduced.
 
 ## The short version of the rules
 
