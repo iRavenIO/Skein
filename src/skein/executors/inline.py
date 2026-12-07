@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from skein.env.config import ExecutorInstance
+from skein.env.masking import Masker
 from skein.executors.base import BaseExecutor
 from skein.model.job import StepJob
 from skein.model.protocols import Handle
@@ -67,12 +68,16 @@ class InlineExecutor(BaseExecutor):
             handle.done.set()
             return handle
         run, store = self.run, self.store
+        names = [job.env.get(name, name) for name in job.secret_names]
+        masker = Masker(self.environment[name] for name in names if name in self.environment)
 
         def call() -> None:
             try:
                 from pathlib import Path
 
-                handle.result = execute(job, Path(run.project_root), store, self.driver_objects)
+                handle.result = execute(
+                    job, Path(run.project_root), store, self.driver_objects, masker.mask
+                )
             except BaseException as error:
                 handle.result = Result(1, reason="error", message=str(error))
             finally:

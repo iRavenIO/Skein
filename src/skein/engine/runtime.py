@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import time
 from collections.abc import Mapping
 from datetime import datetime
@@ -21,7 +22,7 @@ from skein.sdk.contract import step_hash
 from skein.sdk.patterns import convert_literal
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout
-from skein.storage.logs import append_log
+from skein.storage.logs import Console, Mask, core_logger
 from skein.storage.snapshots import write_snapshot
 
 
@@ -33,6 +34,8 @@ class EngineRuntime:
         layout: RunLayout,
         executors: Mapping[str, Executor] | None = None,
         dry_run: bool = False,
+        console: Console | None = None,
+        mask: Mask | None = None,
     ) -> None:
         self.plan, self.registry, self.layout = plan, registry, layout
         assert layout.store is not None
@@ -44,6 +47,11 @@ class EngineRuntime:
         self.execution = 0
         self.metrics: dict[str, float] = {}
         self.current: tuple[BoundLine, FrameView] | None = None
+        self.console = console
+        self.logger = core_logger(
+            self.store, layout.core_log, registry.config.log_level, mask or (lambda text: text)
+        )
+        self.retries = 0
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -66,6 +74,9 @@ class EngineRuntime:
             line=line.line.location.line,
             execution=self.execution,
         )
+        if self.console:
+            where = line.line.location.line
+            self.console.engine(f"line {where}: {line.line.written_keyword} {line.line.text}")
 
     def resolve(self, binding: Binding, frame: FrameView) -> object:
         if isinstance(binding, Literal):
@@ -240,6 +251,14 @@ class EngineRuntime:
                 locator=handle.locator,
             )
         result = executor.wait(handle)
+        if self.console:
+            ref = (self.current[0].ref_name if self.current else None) or job.step
+            self.console.step_lines(ref, executor.logs(handle))
+            if result.code == 1:
+                self.console.engine(
+                    f"{ref}: {job.phase} attempt {job.attempt} failed: "
+                    f"{result.reason or 'failed'}: {result.message or ''}".rstrip(": ")
+                )
         if job.phase in HOOK_PHASES:
             self.journal.append(
                 "hook.finished",
@@ -286,6 +305,12 @@ class EngineRuntime:
         write_snapshot(self.layout, updated)
 
     def emit(self, event: str, **data: Any) -> bool:
+        if event == "step.retrying":
+            self.retries += 1
+            if self.console:
+                self.console.engine(f"{data.get('step')}: retrying in {data.get('delay_s', 0):g} s")
+        elif event == "scenario.started" and self.console:
+            self.console.engine(f"scenario: {data.get('scenario')}")
         return True
 
     def pause(self, until: datetime) -> bool:
@@ -297,8 +322,8 @@ class EngineRuntime:
     def wait_async_watchers(self) -> None:
         """Async watchers arrive in T7.2; until then there is nothing to wait for."""
 
-    def log(self, message: str) -> None:
-        append_log(self.store, self.layout.core_log, message)
+    def log(self, message: str, level: int = logging.ERROR) -> None:
+        self.logger.log(level, message)
 
     def add_metrics(self, metrics: dict[str, float]) -> None:
         for name, value in metrics.items():

@@ -249,3 +249,6 @@ Added while building V1. One row per decision.
 | How is the locator journaled? | As a second `attempt.started` record with the process id in `locator` (the runtime already wrote this since T3.4). `find` reads the last such record. | T6.2 |
 | How does the worker log share `step.log` with captured stdout? | Both append to the file, so lines interleave and neither overwrites the other. The worker also logs a warning when it masked an output. | T6.2 |
 | What if `skein.toml` configures an executor of type `inline`? | A project problem (`R005`): the inline executor is for tests and cannot be configured. | T6.2 |
+| When does the console show a job's step log? | When the job ends: the runtime prints the lines of `step.log`, each prefixed with the reference name. Live streaming while a job runs is left for later. | T6.3 |
+| How does the API turn the console on? | `Skein.run(..., console=Console())`. Without a console the API prints nothing. The summary is printed by `Skein.run` at the end of the run. | T6.3 |
+| The inline executor wrote secret values into `step.log`. | It masks with the secret values of the job, like the worker entry point does. | T6.3 |

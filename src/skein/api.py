@@ -17,6 +17,7 @@ from skein.engine import controller
 from skein.engine.frames import RunState
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
+from skein.env.masking import Masker
 from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
@@ -37,7 +38,7 @@ from skein.sdk.driver import Driver
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.lock import RunLock
-from skein.storage.logs import append_log
+from skein.storage.logs import Console, append_log, summary_lines
 from skein.storage.store import open_store
 
 
@@ -194,7 +195,9 @@ class Skein:
         inputs: Mapping[str, Any] | None = None,
         executor: Executor | str | None = None,
         driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
     ) -> Run:
+        """Run a feature. With a console, step logs, engine messages and a summary are printed."""
         registry = self._registry_with(driver_objects)
         planned = self._plan(path, inputs, registry)
         if planned.plan is None or planned.problems:
@@ -209,6 +212,11 @@ class Skein:
         for instance in chosen.values():
             if isinstance(instance, BaseExecutor):
                 instance.environment = environment
+        masker = Masker(
+            environment[name] for name in plan_secrets(built, registry) if name in environment
+        )
+        if console is not None:
+            console.mask = masker.mask
         root = RunContext(
             run_id,
             inputs=self.input_values(inputs),
@@ -224,17 +232,19 @@ class Skein:
                     layout.plan_json,
                     (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
                 )
-                rt = EngineRuntime(built, registry, layout, chosen)
+                rt = EngineRuntime(
+                    built, registry, layout, chosen, console=console, mask=masker.mask
+                )
                 status = controller.run(built, state, rt)
                 exit_status = controller.EXIT_STATUS[status]
             except Exception:
                 # The engine itself failed: keep the run inspectable, report exit status 4.
                 with suppress(Exception):
-                    append_log(store, layout.core_log, traceback.format_exc())
+                    append_log(store, layout.core_log, traceback.format_exc(), masker.mask)
                 if rt is not None:
                     with suppress(Exception):
                         controller.write_run_json(rt, state, status, exit_status)
-        return Run(
+        run = Run(
             run_id,
             store.root,
             status,
@@ -243,6 +253,19 @@ class Skein:
             failure=state.failure,
             context=state.root,
         )
+        if console is not None:
+            console.summary(
+                summary_lines(
+                    status,
+                    exit_status,
+                    run.path,
+                    len(run.executions),
+                    rt.retries if rt else 0,
+                    rt.metrics if rt else {},
+                    str(store.root),
+                )
+            )
+        return run
 
     def _executors(
         self, executor: Executor | str | None, driver_objects: Mapping[str, Driver] | None
@@ -364,3 +387,21 @@ class Skein:
 
     def steps_of(self, built: Plan) -> dict[str, StepDef]:
         return steps_of(built, self.registry)
+
+
+def plan_secrets(plan: Plan, registry: Registry) -> list[str]:
+    """Every secret variable a line of the plan reads, after a binding's env map."""
+    found: list[str] = []
+    steps = {step.id: step for step in registry.sources.all()}
+    for line in plan.lines:
+        step = steps.get(line.step_id or "")
+        if step is not None:
+            found += [d.split(":")[0] for d in step.env if d.endswith(":secret")]
+        for binding_name in line.drivers.values():
+            contract = registry.contracts.get(binding_name)
+            binding = registry.config.drivers.get(binding_name)
+            for declared in contract.env if contract else ():
+                if declared.endswith(":secret"):
+                    name = declared.split(":")[0]
+                    found.append(binding.env_map.get(name, name) if binding else name)
+    return list(dict.fromkeys(found))
