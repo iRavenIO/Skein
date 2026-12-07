@@ -29,6 +29,8 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
     if state.is_new:
         state.is_new = False
         rt.journal.append("run.started", plan_hash=plan.hash, inputs=state.root.inputs)
+        # A run the engine never finishes must still say what it runs, so resume finds it.
+        write_run_json(rt, state, "running", None)
         root = frames.enter(plan, plan.entry, state.root, "root")
         if plan.start is not None:
             outcome = guarded(rt.kind(plan.start).execute, plan.start, root, rt)
@@ -131,7 +133,9 @@ def waiting(rt: EngineRuntime) -> dict[str, Any] | None:
     }
 
 
-def write_run_json(rt: EngineRuntime, state: RunState, status: str, exit_status: int) -> None:
+def write_run_json(
+    rt: EngineRuntime, state: RunState, status: str, exit_status: int | None
+) -> None:
     data = {
         "id": rt.layout.run_id,
         "feature": rt.plan.feature.location.file,

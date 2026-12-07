@@ -80,7 +80,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T8.2 · `skein resume`
 - [x] T8.3 · Dry run
 - [x] T8.4 · Catalog, describe, lock, runs, step
-- [ ] T8.5 · Rows 27–29, 46, 47, 55, 56
+- [x] T8.5 · Rows 27–29, 46, 47, 55, 56
 
 ## Stage 9 · Finish
 

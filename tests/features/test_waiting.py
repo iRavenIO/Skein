@@ -43,6 +43,29 @@ def route_drivers(approval: str) -> dict[str, object]:
     }
 
 
+def test_row_29_resume_with_a_changed_feature(sample: Path) -> None:
+    project = Skein(sample, runs=sample / ".runs", wait="exit")
+    inputs = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event"}
+    inputs["project"] = "group/app"
+    feature_path = sample / "features/route-new-mr.feature"
+    run = project.run(
+        feature_path, inputs, executor="inline", driver_objects=route_drivers("pending")
+    )
+    assert run.status == "paused", run.explain()
+    text = feature_path.read_text()
+    feature_path.write_text(text.replace("Timeout 2 h", "Timeout 3 h"))
+
+    refused = project.resume(run.id, executor="inline", driver_objects=route_drivers("approved"))
+    assert (refused.status, refused.exit_status) == ("invalid", 2)
+    assert "--force" in refused.problems[0].message
+
+    forced = project.resume(
+        run.id, executor="inline", driver_objects=route_drivers("approved"), force=True
+    )
+    assert (forced.status, forced.exit_status) == ("passed", 0), forced.explain()
+    assert forced.path == ("Main", "Ask for approval", "Assign reviewers")
+
+
 def test_row_26_wait_exit_mode(sample: Path) -> None:
     project = Skein(sample, runs=sample / ".runs", wait="exit")
     inputs = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event"}

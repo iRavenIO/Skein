@@ -300,3 +300,5 @@ Added while building V1. One row per decision.
 | Where does `skein step` keep its one-line feature? | In `<runs>/.steps/step-<hash of the line>.feature`, so the run can be inspected and resumed like any other. `describe` plans its line in a temporary folder. | T8.4 |
 | Which plan problem covers `skein step` reading other references? | New code `P029`, one per reference outside `input` and `config`. | T8.4 |
 | How does `describe` show a binding? | A reference as written (`{config.team.channel}`), a literal as `the value <json>`, a template as `the text "<text>"`. | T8.4 |
+| How does resume find a run whose engine was killed? | The controller writes `run.json` with status `running` (no exit status) right after `run.started`; the final write replaces it. `skein runs --status running` lists such runs. | T8.5 |
+| How do rows 27 and 28 simulate the crash? | The test kills the engine and then the worker's process group, as a machine crash would. Killing only the engine leaves the worker running, and resume then waits for it (case 2). | T8.5 |

@@ -168,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("--env")
     resume.add_argument("--wait", choices=("block", "exit"))
     runs = commands.add_parser("runs")
-    runs.add_argument("--status", choices=("passed", "failed", "skipped", "paused"))
+    runs.add_argument("--status", choices=("running", "passed", "failed", "skipped", "paused"))
     plan = commands.add_parser("plan")
     plan.add_argument("feature")
     plan.add_argument("--input", action="append", default=[])
