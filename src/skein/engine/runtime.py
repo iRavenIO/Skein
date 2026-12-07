@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import time
 from collections.abc import Mapping
@@ -10,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from skein.engine.events import Bus
 from skein.env.masking import OUTPUT_MASKED
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
@@ -45,7 +47,9 @@ class EngineRuntime:
         self.executors = dict(executors if executors is not None else registry.executors)
         self.steps = {step.id: step for step in registry.sources.all()}
         self.dry_run = dry_run
-        self.execution = 0
+        self.execution = 0  # the last execution number given to a line or a watcher
+        self.line_execution = 0  # the execution number of the current line
+        self.bus = Bus(self)
         self.metrics: dict[str, float] = {}
         self.current: tuple[BoundLine, FrameView] | None = None
         self.console = console
@@ -70,6 +74,7 @@ class EngineRuntime:
 
     def begin_line(self, line: BoundLine, frame: FrameView) -> None:
         self.execution += 1
+        self.line_execution = self.execution
         self.current = line, frame
         self.journal.append(
             "line.started",
@@ -158,12 +163,18 @@ class EngineRuntime:
                     if name in frame.ctx.inputs
                 }
             )
+        execution = self.line_execution
+        if step.keyword == "Watch":
+            # A watcher job is its own execution, with no line.started record.
+            self.execution += 1
+            execution = self.execution
+            params["event"] = dict(self.bus.event or {})
         ref = line.ref_name or step.name
-        directory = self.layout.step_dir(self.execution, ref)
+        directory = self.layout.step_dir(execution, ref)
         logdir = (
-            self.layout.hook_dir(self.execution, ref, phase)
+            self.layout.hook_dir(execution, ref, phase)
             if phase in ("on_failure", "cleanup")
-            else self.layout.attempt_dir(self.execution, ref, attempt)
+            else self.layout.attempt_dir(execution, ref, attempt)
         )
         inputs: list[str] = []
         env = {declared.split(":")[0]: declared.split(":")[0] for declared in step.env}
@@ -201,8 +212,14 @@ class EngineRuntime:
                     files(item)
 
         files(params)
-        run_view = write_snapshot(self.layout, frame.ctx) if step.keyword == "Watch" else None
-        if run_view:
+        run_view = None
+        if step.keyword == "Watch":
+            # Frozen at this moment: later commits do not change what the watcher reads.
+            run_view = f"{directory}/run_view.json"
+            view = dataclasses.replace(frame.ctx, metrics=dict(self.metrics))
+            self.store.write_bytes(
+                run_view, (json.dumps(to_json(view), ensure_ascii=False) + "\n").encode()
+            )
             inputs.append(run_view)
         options = {
             "executor": line.executor,
@@ -215,9 +232,9 @@ class EngineRuntime:
         timeout = line.line.sublines.timeout
         seconds = timeout.total_seconds() if timeout else step.timeout_s or 60
         return StepJob(
-            f"{self.layout.run_id}/{self.execution}/{phase}/{attempt}",
+            f"{self.layout.run_id}/{execution}/{phase}/{attempt}",
             self.layout.run_id,
-            self.execution,
+            execution,
             attempt,
             phase,
             step.id,
@@ -236,6 +253,14 @@ class EngineRuntime:
         )
 
     def run_job(self, job: StepJob) -> Result:
+        executor, handle = self.submit_job(job)
+        self.active = executor, handle, job
+        result = executor.wait(handle)
+        self.active = None
+        self.finish_job(executor, handle, job, result)
+        return result
+
+    def submit_job(self, job: StepJob) -> tuple[Executor, Handle]:
         executor = self.executors[job.options["executor"]]
         self.journal.append(
             "attempt.started",
@@ -253,10 +278,14 @@ class EngineRuntime:
                 job=to_json(job),
                 locator=handle.locator,
             )
-        self.active = executor, handle, job
-        result = executor.wait(handle)
-        self.active = None
-        ref = (self.current[0].ref_name if self.current else None) or job.step
+        return executor, handle
+
+    def finish_job(self, executor: Executor, handle: Handle, job: StepJob, result: Result) -> None:
+        step = self.steps.get(job.step)
+        if step is not None and step.keyword == "Watch":
+            ref = step.name
+        else:
+            ref = (self.current[0].ref_name if self.current else None) or job.step
         # Only a job with secrets can have a masked output.
         lines = list(executor.logs(handle)) if self.console or job.secret_names else []
         if any(OUTPUT_MASKED in text for text in lines):
@@ -278,7 +307,6 @@ class EngineRuntime:
             )
         else:
             self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
-        return result
 
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None:
         if result.code == 1 or result.pending:
@@ -324,14 +352,23 @@ class EngineRuntime:
         self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
         self.log(f"interrupted while {job.job_id} ran", logging.WARNING)
 
+    @property
+    def veto_message(self) -> str:
+        """Why the last `step.before` gate said no."""
+        return self.bus.veto
+
+    def submit_async(self, job: StepJob) -> None:
+        """Start an async watcher job; `wait_async_watchers` collects it."""
+        self.bus.submit(job)
+
     def emit(self, event: str, **data: Any) -> bool:
-        if event == "step.retrying":
+        if event == "step.retrying" and not self.bus.busy:
             self.retries += 1
             if self.console:
                 self.console.engine(f"{data.get('step')}: retrying in {data.get('delay_s', 0):g} s")
         elif event == "scenario.started" and self.console:
             self.console.engine(f"scenario: {data.get('scenario')}")
-        return True
+        return self.bus.emit(event, **data)
 
     def pause(self, until: datetime) -> bool:
         return True
@@ -340,7 +377,7 @@ class EngineRuntime:
         time.sleep(seconds)
 
     def wait_async_watchers(self) -> None:
-        """Async watchers arrive in T7.2; until then there is nothing to wait for."""
+        self.bus.wait_async()
 
     def log(self, message: str, level: int = logging.ERROR) -> None:
         self.logger.log(level, message)

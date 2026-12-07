@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from skein.engine import decide, frames
+from skein.engine.events import RootView
 from skein.engine.frames import Frame, RunState
 from skein.engine.runtime import EngineRuntime
 from skein.model.plan import BoundLine, Plan
@@ -44,10 +45,10 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
                 state.skip_reason = outcome.result.message or ""
                 return finish(state, "skipped", rt)
             root.index = 1
-        rt.emit("run.started")
+        rt.emit("run.started", at=root)
         state.stack = [root]
         state.path = [plan.entry]
-        rt.emit("scenario.started", scenario=plan.entry, frame="root")
+        rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
 
     while state.stack:
         frame = state.stack[-1]
@@ -66,8 +67,10 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
             action = decide.next(*decision, state, rt)
             decision = frames.apply(action, state, rt)
 
+    status: RunStatus = "failed" if state.failed else "passed"
+    rt.emit("run.finished", status=status, at=RootView(state.root))
     rt.wait_async_watchers()
-    return finish(state, "failed" if state.failed else "passed", rt)
+    return finish(state, status, rt)
 
 
 def guarded(

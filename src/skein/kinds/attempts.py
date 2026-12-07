@@ -98,6 +98,9 @@ def run_with_retries(
         result = rt.run_job(job)
         if succeeded(result, step) and not result.pending:
             return result, job
+        if result.metrics:
+            # A failed attempt commits nothing, but what it spent still counts.
+            rt.add_metrics(result.metrics)
         reason = reason_of(result)
         if attempt >= retry.attempts or reason not in retry.retry_on or not result.retryable:
             return result, job
@@ -108,6 +111,7 @@ def run_with_retries(
             attempt=attempt,
             reason=reason,
             delay_s=delay,
+            line=line,
         )
         rt.sleep(delay)
         attempt += 1

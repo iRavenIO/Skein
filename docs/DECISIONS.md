@@ -262,3 +262,9 @@ Added while building V1. One row per decision.
 | Where does row 42 find "the context"? | In the context snapshots under `context/`. `run.json` does not hold outputs. | T6.5 |
 | Where does the reason of a skipped run go? | `run.json` gets a `reason` field, the summary a `skipped:` line, and `Run.reason` holds it. | T7.1 |
 | Is the `When` job retried? | No. The start kind runs one `run` job, as docs/06 says. Any code other than 0 fails the run with the job's reason. | T7.1 |
+| How does a kind give the bus the line and the frame of an event? | `rt.emit` takes two extra keywords, `line` (the bound line, for `only`) and `at` (the frame whose context the watcher sees). The bus removes them; the rest of the data is the event payload, sent to the watcher as its `event` parameter with the event name in `name`. | T7.2 |
+| How are watcher jobs numbered, given that job ids hold an execution number? | Each watcher job takes the next execution number, like a line, but writes no `line.started`. `Run.executions` lists lines only, so it skips them. A line's own jobs keep the line's number. | T7.2 |
+| Where is the frozen run view of a watcher? | `steps/<NNNN>-<watcher>/run_view.json`: the frame's context with `metrics` set to the run totals at that moment. | T7.2 |
+| Does a vetoed line write `line.started`? | No. The gates run before the line starts; a vetoed step never ran, so it has no execution, no hooks and no `step.failed` or `step.after` event. | T7.2 |
+| When is `run.finished` emitted to watchers? | After the last frame ends, before the engine waits for async watchers. A skipped or paused run emits none. | T7.2 |
+| Which watchers does `only` filter? | Events that belong to a line (`step.*`). Events of the run (`run.*`, `scenario.started`) reach every watcher that lists them. | T7.2 |

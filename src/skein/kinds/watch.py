@@ -1,11 +1,15 @@
 """The watch kind: Watch lines."""
 
+import dataclasses
+
+from skein.kinds.attempts import effective_retry, reason_of, run_with_retries
 from skein.kinds.base import BaseKind
 from skein.model.definitions import StepDef
 from skein.model.events import EVENTS
 from skein.model.feature import Line
-from skein.model.plan import Problem
-from skein.model.protocols import PlanView
+from skein.model.plan import BoundLine, Problem
+from skein.model.protocols import FrameView, PlanView, Runtime
+from skein.model.result import Failure, Outcome, Result
 
 
 class WatchKind(BaseKind):
@@ -43,3 +47,19 @@ class WatchKind(BaseKind):
                     )
                 )
         return problems
+
+    def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
+        """One watcher job for the event being emitted. A gate is waited for and retried
+        as a safe step; any other watcher is submitted and collected before the run ends."""
+        step = rt.definition(line)
+        job = rt.build_job(line, frame)
+        if not step.blocking:
+            rt.submit_async(job)
+            return Outcome.ok(Result(0))
+        retry = effective_retry(dataclasses.replace(line, safe=True), step)
+        result, job = run_with_retries(line, job, retry, rt)
+        if result.code == 0 and not result.pending:
+            return Outcome.ok(result)
+        return Outcome.failed(
+            Failure(reason_of(result), result.message or "", result.code, job.attempt)
+        )

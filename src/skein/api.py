@@ -101,6 +101,8 @@ class Run:
                 }
             elif record["type"] in ("attempt.started", "attempt.finished", "hook.finished"):
                 _, execution, phase, attempt = record["job_id"].rsplit("/", 3)
+                if int(execution) not in found:
+                    continue  # a watcher job: its own execution, not a line
                 group = "hooks" if phase in HOOK_PHASES else "attempts"
                 attempts = found[int(execution)][group]
                 entry = next((a for a in attempts if a["job_id"] == record["job_id"]), None)

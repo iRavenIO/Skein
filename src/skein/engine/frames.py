@@ -307,4 +307,5 @@ def _entered(state: RunState, rt: EngineRuntime, scenario: str, frame_id: str) -
         if frame.ctx.frame == "root":
             frame.ctx = dataclasses.replace(frame.ctx, path=list(state.path))
     state.root = dataclasses.replace(state.root, path=list(state.path))
-    rt.emit("scenario.started", scenario=scenario, frame=frame_id)
+    at = next((frame for frame in reversed(state.stack) if frame.frame_id == frame_id), None)
+    rt.emit("scenario.started", scenario=scenario, frame=frame_id, at=at)

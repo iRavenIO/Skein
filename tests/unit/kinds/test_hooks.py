@@ -119,6 +119,7 @@ def test_success_runs_cleanup_then_commits_then_step_after(project: Skein) -> No
     )
     assert outcome.is_ok
     assert order == [
+        "step.before",
         "line.started",
         "attempt.started:run",
         "attempt.finished:run",
@@ -140,6 +141,7 @@ def test_failure_runs_on_failure_then_cleanup_then_events(project: Skein) -> Non
     )
     assert outcome.is_failed and outcome.failure.reason == "failed"
     assert order == [
+        "step.before",
         "line.started",
         "attempt.started:run",
         "attempt.finished:run",
