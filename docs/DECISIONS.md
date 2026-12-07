@@ -163,3 +163,6 @@ Added while building V1. One row per decision.
 | How are arbitrary driver-store keys kept inside their directory? | Hash each key into a file name. Write values through an atomic replacement; cached JSON null is distinct from a missing file. | T2.3 |
 | How does `load_config` return problems while returning `ProjectConfig`? | The frozen configuration includes a `problems` tuple. Invalid settings collect problems instead of raising. | T2.5 |
 | Config examples use `2m`, while feature durations use `min`. | Configuration accepts both `m` and `min`; feature-language durations remain unchanged. | T2.5 |
+| How does a registry built before T3.3 hold executor instances? | `executors/base.py` has `BaseExecutor(config)`; `local` and `inline` are registered types whose job methods arrive in stages 3 and 6. | T2.6 |
+| Two projects in one process may both have a top-level `drivers` or `steps` module. | Loading a project symbol drops cached top-level modules that came from another project root before importing. | T2.6 |
+| How does a fake binding know its contract? | `DriverBinding` keeps the `contract` key from `skein.toml`; `resolve_driver` imports it and builds the fake from the YAML file. | T2.6 |

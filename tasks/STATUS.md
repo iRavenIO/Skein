@@ -25,7 +25,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T2.3 · Result helpers, driver contracts, capabilities
 - [x] T2.4 · Kinds: names, keywords, plan-time checks
 - [x] T2.5 · Project configuration
-- [ ] T2.6 · Registry
+- [x] T2.6 · Registry
 - [ ] T2.7 · Planner: match and bind
 - [ ] T2.8 · Planner: graph and data flow
 - [ ] T2.9 · Planner: the remaining checks

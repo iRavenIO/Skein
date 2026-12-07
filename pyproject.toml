@@ -21,6 +21,10 @@ scenario = "skein.kinds.scenario:ScenarioKind"
 wait = "skein.kinds.wait:WaitKind"
 watch = "skein.kinds.watch:WatchKind"
 
+[project.entry-points."skein.executors"]
+local = "skein.executors.local:LocalExecutor"
+inline = "skein.executors.inline:InlineExecutor"
+
 [dependency-groups]
 dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML"]
 
