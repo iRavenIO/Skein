@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Mapping
 from datetime import datetime
@@ -242,17 +243,34 @@ class EngineRuntime:
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None:
         if result.code == 1 or result.pending:
             raise ValueError("a failed or pending line cannot commit")
-        updated = frame.ctx.commit(line.ref_name or "", result.outputs, result.metrics)
+        self.commit_outputs(frame, line.ref_name, result.outputs, result.metrics)
+
+    def commit_outputs(
+        self,
+        frame: FrameView,
+        ref: str | None,
+        outputs: dict[str, Any],
+        metrics: dict[str, float],
+        count: bool = True,
+    ) -> None:
+        """Commit a new context version. `count` is false when the run totals already hold
+        the metrics, as for the summed metrics of the passes of an `Each` line."""
+        updated = frame.ctx.commit(ref or "", outputs, metrics)
+        if ref is None:
+            updated = dataclasses.replace(
+                updated, outputs={k: v for k, v in updated.outputs.items() if k != ""}
+            )
         self.journal.append(
             "commit",
             frame=frame.frame_id,
             version=updated.version,
-            reference=line.ref_name,
-            outputs=result.outputs,
-            metrics=result.metrics,
+            reference=ref,
+            outputs=outputs,
+            metrics=metrics,
         )
         frame.ctx = updated
-        self.add_metrics(result.metrics)
+        if count:
+            self.add_metrics(metrics)
         write_snapshot(self.layout, updated)
 
     def emit(self, event: str, **data: Any) -> bool:

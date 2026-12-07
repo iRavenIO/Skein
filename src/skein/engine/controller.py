@@ -38,20 +38,25 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
             root.index = 1
         rt.emit("run.started")
         state.stack = [root]
+        state.path = [plan.entry]
+        rt.emit("scenario.started", scenario=plan.entry, frame="root")
 
     while state.stack:
         frame = state.stack[-1]
         line = frame.next_line()
+        decision: frames.Decision | None
         if line is None:
-            frames.end(state)
-            continue
+            decision = frames.end(state, rt)  # hands the frame's value to the caller
+        else:
+            outcome = guarded(rt.kind(line).execute, line, frame, rt)
+            if outcome.is_paused:
+                return finish(state, "paused", rt)
+            decision = line, outcome, frame
 
-        outcome = guarded(rt.kind(line).execute, line, frame, rt)
-        if outcome.is_paused:
-            return finish(state, "paused", rt)
-
-        action = decide.next(line, outcome, frame, state)
-        frames.apply(action, state)
+        # Finishing a called frame finishes the caller's line, which is decided in turn.
+        while decision is not None:
+            action = decide.next(*decision, state, rt)
+            decision = frames.apply(action, state, rt)
 
     rt.wait_async_watchers()
     return finish(state, "failed" if state.failed else "passed", rt)

@@ -2,12 +2,33 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
 from skein.model.context import RunContext
 from skein.model.plan import BoundLine, Plan
-from skein.model.result import Failure
+from skein.model.result import Failure, Outcome, Result
+
+if TYPE_CHECKING:
+    from skein.engine.runtime import EngineRuntime
+
+
+@dataclass
+class PendingCall:
+    """A `Run` or `Each` line of a frame, waiting for the frame it pushed."""
+
+    line: BoundLine
+    scenario: str
+    position: int
+    each: bool = False
+    var: str = ""
+    items: list[Any] = field(default_factory=list)
+    keep_going: bool = False
+    results: list[Any] = field(default_factory=list)
+    failed: int = 0
+    metrics: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -19,6 +40,10 @@ class Frame:
     ctx: RunContext
     frame_id: str
     lines: tuple[BoundLine, ...] = ()
+    called: bool = False
+    value: Any = None
+    pending: PendingCall | None = None
+    base_metrics: dict[str, float] = field(default_factory=dict)
 
     def next_line(self) -> BoundLine | None:
         """The line at the current position. Applying an action moves the position."""
@@ -34,6 +59,8 @@ class RunState:
     is_new: bool = True
     failure: Failure | None = None
     started: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    path: list[str] = field(default_factory=list)
+    in_handler: bool = False
 
 
 @dataclass(frozen=True)
@@ -42,13 +69,65 @@ class Next:
 
 
 @dataclass(frozen=True)
-class EndRun:
+class Jump:
+    """Continue the current frame at the first line of another scenario."""
+
+    scenario: str
+
+
+@dataclass(frozen=True)
+class Call:
+    """Push a frame for a scenario on the caller's context."""
+
+    scenario: str
+    line: BoundLine
+
+
+@dataclass(frozen=True)
+class CallEach:
+    """Push one frame per item, one after another, each on a branch."""
+
+    scenario: str
+    line: BoundLine
+    items: tuple[Any, ...]
+    var: str
+
+
+@dataclass(frozen=True)
+class ReturnValue:
+    """End the current frame with a value."""
+
+    value: Any
+
+
+@dataclass(frozen=True)
+class Unwind:
+    """End the current called frame; its failure becomes the caller's line failure."""
+
+    failure: Failure
+
+
+@dataclass(frozen=True)
+class Handler:
+    """Mark the run failed, drop every frame and run the global handler scenario."""
+
+    scenario: str
+    failure: Failure
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class End:
     """Drop every frame and end the run."""
 
+    failed: bool
     failure: Failure | None = None
 
 
-Action = Next | EndRun
+Action = Next | Jump | Call | CallEach | ReturnValue | Unwind | Handler | End
+
+# A finished line still to be decided on: the line, its outcome and its frame.
+Decision = tuple[BoundLine, Outcome, Frame]
 
 
 def scenario_lines(plan: Plan) -> dict[str, tuple[BoundLine, ...]]:
@@ -65,19 +144,156 @@ def enter(plan: Plan, scenario: str, ctx: RunContext, frame_id: str) -> Frame:
     return Frame(scenario, 0, ctx, frame_id, scenario_lines(plan)[scenario])
 
 
-def end(state: RunState) -> None:
+def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None:
+    """The only function that changes `state.stack`. Returns a line still to decide on."""
+    if isinstance(action, Next):
+        state.stack[-1].index += 1
+    elif isinstance(action, Jump):
+        frame = state.stack[-1]
+        frame.scenario = action.scenario
+        frame.lines = scenario_lines(rt.plan)[action.scenario]
+        frame.index = 0
+        rt.journal.append(
+            "jump", frame=frame.frame_id, scenario=action.scenario, counters=dict(state.counters)
+        )
+        _entered(state, rt, action.scenario, frame.frame_id)
+    elif isinstance(action, Call):
+        caller = state.stack[-1]
+        caller.pending = PendingCall(action.line, action.scenario, _position(rt, action.line))
+        frame = enter(rt.plan, action.scenario, caller.ctx, caller.frame_id)
+        frame.called = True
+        state.stack.append(frame)
+        rt.journal.append("call", frame=frame.frame_id, scenario=action.scenario)
+        _entered(state, rt, action.scenario, frame.frame_id)
+    elif isinstance(action, CallEach):
+        caller = state.stack[-1]
+        caller.pending = PendingCall(
+            action.line,
+            action.scenario,
+            _position(rt, action.line),
+            each=True,
+            var=action.var,
+            items=list(action.items),
+            keep_going=action.line.line.sublines.keep_going,
+        )
+        return _next_pass(state, rt)
+    elif isinstance(action, ReturnValue):
+        frame = state.stack[-1]
+        frame.value = action.value
+        frame.index = len(frame.lines)
+    elif isinstance(action, Unwind):
+        frame = state.stack.pop()
+        rt.journal.append("return", frame=frame.frame_id, value=None, failed=True)
+        caller = state.stack[-1]
+        pending = caller.pending
+        assert pending is not None, "an unwound frame always has a caller"
+        if pending.each:
+            _add_pass_metrics(pending, frame)
+            if pending.keep_going:
+                pending.results.append(None)
+                pending.failed += 1
+                return _next_pass(state, rt)
+        caller.pending = None
+        failure = action.failure
+        if pending.each:
+            failure = dataclasses.replace(
+                failure, message=f"pass {len(pending.results) + 1}: {failure.message}"
+            )
+        return pending.line, Outcome.failed(failure), caller
+    elif isinstance(action, Handler):
+        state.failed, state.failure, state.in_handler = True, action.failure, True
+        ctx = state.stack[0].ctx if state.stack else state.root
+        details = {
+            "step": action.step,
+            "reason": action.failure.reason,
+            "message": action.failure.message,
+        }
+        state.stack[:] = [
+            enter(rt.plan, action.scenario, dataclasses.replace(ctx, failure=details), "root")
+        ]
+        rt.journal.append(
+            "jump",
+            frame="root",
+            scenario=action.scenario,
+            handler=True,
+            counters=dict(state.counters),
+        )
+        _entered(state, rt, action.scenario, "root")
+    else:
+        if action.failed:
+            state.failed = True
+            state.failure = action.failure or state.failure
+        if state.stack:
+            state.root = state.stack[0].ctx
+        state.stack.clear()
+    return None
+
+
+def end(state: RunState, rt: EngineRuntime) -> Decision | None:
+    """The top frame has no next line: pop it and finish the caller's pending line."""
     frame = state.stack.pop()
     if not state.stack:
         state.root = frame.ctx
+        return None
+    rt.journal.append("return", frame=frame.frame_id, value=frame.value, failed=False)
+    caller = state.stack[-1]
+    pending = caller.pending
+    assert pending is not None, "a called frame always has a caller"
+    if pending.each:
+        pending.results.append(frame.value)
+        _add_pass_metrics(pending, frame)
+        return _next_pass(state, rt)
+    caller.pending = None
+    caller.ctx = frame.ctx
+    result = Result(0)
+    if frame.value is not None:
+        result = Result(0, outputs={"value": frame.value})
+        rt.commit_outputs(caller, pending.line.ref_name, result.outputs, {}, count=False)
+    return pending.line, Outcome.ok(result), caller
 
 
-def apply(action: Action, state: RunState) -> None:
-    if isinstance(action, Next):
-        state.stack[-1].index += 1
-        return
-    if action.failure is not None:
-        state.failed = True
-        state.failure = action.failure
-    if state.stack:
-        state.root = state.stack[0].ctx
-    state.stack.clear()
+def _next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
+    caller = state.stack[-1]
+    pending = caller.pending
+    assert pending is not None
+    number = len(pending.results) + 1
+    if number <= len(pending.items):
+        frame_id = f"{caller.frame_id}/{pending.position}.{number}"
+        ctx = caller.ctx.branch(frame_id, {pending.var: pending.items[number - 1]})
+        frame = enter(rt.plan, pending.scenario, ctx, frame_id)
+        frame.called, frame.base_metrics = True, dict(ctx.metrics)
+        state.stack.append(frame)
+        rt.journal.append(
+            "call",
+            frame=frame_id,
+            scenario=pending.scenario,
+            item=number - 1,
+            parent=caller.frame_id,
+        )
+        _entered(state, rt, pending.scenario, frame_id)
+        return None
+    caller.pending = None
+    outputs = {"results": list(pending.results), "failed": pending.failed}
+    rt.commit_outputs(caller, pending.line.ref_name, outputs, pending.metrics, count=False)
+    return pending.line, Outcome.ok(Result(0, outputs=outputs, metrics=pending.metrics)), caller
+
+
+def _add_pass_metrics(pending: PendingCall, frame: Frame) -> None:
+    for name, value in frame.ctx.metrics.items():
+        delta = value - frame.base_metrics.get(name, 0)
+        if delta:
+            pending.metrics[name] = pending.metrics.get(name, 0) + delta
+
+
+def _position(rt: EngineRuntime, line: BoundLine) -> int:
+    return rt.plan.lines.index(line) + 1
+
+
+def _entered(state: RunState, rt: EngineRuntime, scenario: str, frame_id: str) -> None:
+    state.path.append(scenario)
+    # The root context's path mirrors the run's path; frames that share it see the change.
+    for frame in state.stack:
+        if frame.ctx.frame == "root":
+            frame.ctx = dataclasses.replace(frame.ctx, path=list(state.path))
+    state.root = dataclasses.replace(state.root, path=list(state.path))
+    rt.emit("scenario.started", scenario=scenario, frame=frame_id)

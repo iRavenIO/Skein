@@ -44,7 +44,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 4 · Control flow
 
-- [ ] T4.1 · Frames and actions
+- [x] T4.1 · Frames and actions
 - [ ] T4.2 · Routes and `Go to`
 - [ ] T4.3 · `Run` and `Return`
 - [ ] T4.4 · `Each`, branches, `Keep going`
