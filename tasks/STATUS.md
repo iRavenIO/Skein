@@ -13,7 +13,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 - [x] T1.1 · Feature model
 - [x] T1.2 · Results, jobs, context, events, plan, protocols
-- [ ] T1.3 · Lexer
+- [x] T1.3 · Lexer
 - [ ] T1.4 · References
 - [ ] T1.5 · Parser
 - [ ] T1.6 · Golden tests for the documented features

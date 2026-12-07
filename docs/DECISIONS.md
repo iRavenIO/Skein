@@ -147,3 +147,4 @@ Added while building V1. One row per decision.
 | `Outcome.paused()` is a constructor, so `outcome.paused` cannot also be a flag. | `Outcome` has `status` plus `is_ok`, `is_failed`, `is_paused`; the controller tests `outcome.is_paused`. | T1.2 |
 | What does `Kind.execute` receive? | The `BoundLine` (it carries the `Line`), because the kind needs the step id and bindings. `Kind.check` still gets the `Line`. | T1.2 |
 | Which version does an `Each` branch start at? | Version 1; versions count commits within one frame. | T1.2 |
+| What happens to a line with a tab or odd indentation? | It is reported (`S001`, `S002`) and left out of the lexer output, so no wrong nesting level reaches the parser. | T1.3 |
