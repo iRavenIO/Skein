@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from skein.env.masking import OUTPUT_MASKED
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
@@ -52,6 +53,7 @@ class EngineRuntime:
             self.store, layout.core_log, registry.config.log_level, mask or (lambda text: text)
         )
         self.retries = 0
+        self.warnings: list[str] = []
         self.active: tuple[Executor, Handle, StepJob] | None = None
         root = self.store.local_path("")
         if root is None:
@@ -254,9 +256,13 @@ class EngineRuntime:
         self.active = executor, handle, job
         result = executor.wait(handle)
         self.active = None
+        ref = (self.current[0].ref_name if self.current else None) or job.step
+        # Only a job with secrets can have a masked output.
+        lines = list(executor.logs(handle)) if self.console or job.secret_names else []
+        if any(OUTPUT_MASKED in text for text in lines):
+            self.warnings.append(f"{ref}: {OUTPUT_MASKED}")
         if self.console:
-            ref = (self.current[0].ref_name if self.current else None) or job.step
-            self.console.step_lines(ref, executor.logs(handle))
+            self.console.step_lines(ref, lines)
             if result.code == 1:
                 self.console.engine(
                     f"{ref}: {job.phase} attempt {job.attempt} failed: "

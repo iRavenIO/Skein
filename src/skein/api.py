@@ -284,6 +284,7 @@ class Skein:
                     rt.retries if rt else 0,
                     rt.metrics if rt else {},
                     str(store.root),
+                    rt.warnings if rt else (),
                 )
             )
         return run

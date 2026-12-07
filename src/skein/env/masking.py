@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 MASK = "***"
 MIN_SECRET_LENGTH = 4
+OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
 
 
 class Masker:

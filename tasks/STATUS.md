@@ -64,7 +64,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T6.2 · Worker entry point and the local executor
 - [x] T6.3 · Logs and the console
 - [x] T6.4 · `skein run` and exit statuses
-- [ ] T6.5 · Rows 16, 17, 41, 42, 44, 45, 59
+- [x] T6.5 · Rows 16, 17, 41, 42, 44, 45, 59
 
 ## Stage 7 · When, Watch, Wait
 

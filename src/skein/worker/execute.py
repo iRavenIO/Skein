@@ -12,6 +12,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
+from skein.env.masking import OUTPUT_MASKED
 from skein.model.job import StepJob
 from skein.model.result import Result
 from skein.sdk.contract import step_hash
@@ -168,7 +169,7 @@ def execute(
         raw_json = json.dumps(data, ensure_ascii=False, allow_nan=False)
         encoded = masking(raw_json)
         if encoded != raw_json:
-            logger.warning("an output contained a secret value; it was replaced with ***")
+            logger.warning(OUTPUT_MASKED)
         return dataclasses.replace(
             result,
             outputs=json.loads(encoded),

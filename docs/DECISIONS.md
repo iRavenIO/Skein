@@ -257,3 +257,6 @@ Added while building V1. One row per decision.
 | What happens on Ctrl-C during `skein run`? | The runtime cancels the active job, journals `attempt.finished` as cancelled, and stops with exit status 1 and reason `interrupted`. It writes no `run.finished`, so the run can be resumed. | T6.4 |
 | What types do `--input` values have? | `--input k=v` gives text. `--input k=@file` gives the content of the file as text. | T6.4 |
 | What does `skein run` do with a folder? | It needs `--all`, or it exits with status 2. With `--all` it runs every feature and exits with the highest exit status. | T6.4 |
+| Captured stdout of a step reached `step.log` without masking. | When the job has secrets, the worker sends its own stdout and stderr (and those of its child processes) through the masker, line by line, before they reach `step.log`. Output still in the pipe when a worker crashes can be lost. | T6.5 |
+| How does the engine learn that an output needed masking, for the summary warning? | The worker writes a fixed warning line to `step.log`. After a job with secrets, the runtime looks for that line and adds `<reference>: <warning>` to the warnings of the summary. | T6.5 |
+| Where does row 42 find "the context"? | In the context snapshots under `context/`. `run.json` does not hold outputs. | T6.5 |

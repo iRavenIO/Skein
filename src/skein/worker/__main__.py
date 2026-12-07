@@ -6,6 +6,9 @@ import argparse
 import json
 import os
 import sys
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 from skein.env.masking import Masker
@@ -32,6 +35,42 @@ def find_job(store: DirectoryStore, job_id: str) -> str:
     raise FileNotFoundError(f"no job.json for {job_id}")
 
 
+@contextmanager
+def _masked_output(masker: Masker) -> Iterator[None]:
+    """Route this process's stdout and stderr, and those of its children, through the masker."""
+    if not masker:
+        yield
+        return
+    sys.stdout.flush()
+    sys.stderr.flush()
+    sink = os.dup(1)
+    saved_err = os.dup(2)
+    read_end, write_end = os.pipe()
+    os.dup2(write_end, 1)
+    os.dup2(write_end, 2)
+    os.close(write_end)
+
+    def relay() -> None:
+        with os.fdopen(read_end, "rb") as source:
+            # Whole lines only, so a secret split across two reads is still found.
+            for line in source:
+                os.write(sink, masker.mask(line.decode(errors="replace")).encode())
+
+    thread = threading.Thread(target=relay, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.dup2(sink, 1)
+        os.dup2(saved_err, 2)
+        # A child that still holds the pipe keeps it open; do not wait for it forever.
+        thread.join(timeout=2)
+        os.close(saved_err)
+        os.close(sink)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m skein.worker")
     parser.add_argument("job_id")
@@ -51,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         for name in job.secret_names
         if job.env.get(name, name) in os.environ
     )
-    result = execute(job, Path(args.project), store, mask=masker.mask)
+    with _masked_output(masker):
+        result = execute(job, Path(args.project), store, mask=masker.mask)
     store.write_bytes(
         str(PurePosixPath(path).parent / "result.json"),
         (json.dumps(to_json(result), ensure_ascii=False) + "\n").encode(),
