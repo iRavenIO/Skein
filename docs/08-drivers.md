@@ -48,6 +48,8 @@ class GitLabHTTP(GitLab):
 
 A driver raises `DriverError(message, retryable=True)`. A step may catch it and return a `Result`; if it does not, the line fails with reason `error`. `retryable=False` (a missing object, a rejected request) tells the engine not to retry, even on a safe step.
 
+Import `DriverError` from `skein.sdk.driver`.
+
 ## From capabilities to a safe step
 
 ```mermaid
@@ -81,6 +83,8 @@ use = "drivers.model:CachedModel"       # a class in the project's own drivers/ 
 - A binding can be a fake: `use = "fake:fixtures/mr42.yaml"` together with `contract = "skein_sample.drivers:GitLab"`.
 - `--driver gitlab=fake:fixtures/mr42.yaml` on the command line replaces a binding for one run; the contract is taken from the binding it replaces.
 
+`--driver name=use` requires an existing binding name. Tests can pass `driver_objects` keyed by binding name; planning uses each object's contract in place of the configured contract. Implementations receive the binding's `options` as constructor keyword arguments. A subclass cannot redeclare a capability with different safety flags.
+
 ## State
 
 A driver object lives for one step job. It keeps nothing in memory from step to step. For anything that should last for the run, a driver has `self.store`, a small key-value store on disk under `.runs/<run-id>/driver-state/<name>/`:
@@ -89,10 +93,13 @@ A driver object lives for one step job. It keeps nothing in memory from step to 
 class CachedModel(HTTPModel):
     def classify(self, text, labels):
         key = self.store.key(text, labels)
-        return self.store.get_or(key, lambda: super().classify(text, labels))
+        classify = super().classify
+        return self.store.get_or(key, lambda: classify(text, labels))
 ```
 
 The store holds JSON only and is masked like everything else in the run folder.
+
+`<name>` is the binding name, including a binding selected by `With`. `DriverStore` provides `key`, `get`, `put` and `get_or`. It hashes keys into file names and writes values by atomic replacement. `get_or` distinguishes cached JSON null from a missing file.
 
 ## Fakes
 
@@ -108,6 +115,8 @@ gitlab.calls            # [("changed_files", {"mr": 42}), ...]
 ```
 
 The core ships the generic `fake()` (built in `skein.sdk`, exported from `skein.testing`); it ships no fake of any particular system. A fake script is YAML with one `answers:` mapping from capability name to a value, to `{$sequence: [...]}` for successive calls, or to `{$raise: "message"}`. One contract suite (`skein.testing.contract_suite`) runs against every implementation of a contract, the real one and the fake.
+
+A fake stores each sequence's position under `$sequence:<name>` in the driver store, so it continues across jobs and resume. It repeats the last answer when the sequence ends. `$raise` produces a retryable `DriverError`. Calls also go to the masked `calls.jsonl` in the binding's state folder. The contract suite uses sample arguments from parameter annotations and checks return types, one level into containers.
 
 ## What "the only way out" means in V1
 

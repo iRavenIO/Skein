@@ -41,9 +41,9 @@ A step uses the decorator (or inherits from the base class) of its keyword and n
 
 | Kind | Keywords | Base class | Where it may appear | How it runs | Outcome |
 |---|---|---|---|---|---|
-| start | `When` | `When` | first line of the first scenario; optional | one `run` job before `run.started`; read-only capabilities only | match, or `Result.skip`: the run is skipped |
+| start | `When` | `When` | first line of the first scenario; optional | one `run` job before the `run.started` event; read-only capabilities only | match, or `Result.skip`: the run is skipped |
 | task | `Then` | `Then` | any scenario | `run` jobs with retries, then hook jobs | code 0, 1, or a declared 2–99 |
-| wait | `Wait` | `Wait` | any scenario | `begin` once, then a `check` job every `poll` until done or the deadline; read-only or idempotent capabilities only | code 0 done; failure with reason `timeout` |
+| wait | `Wait` | `Wait` | any scenario | `begin` once, then a `check` job every `poll` until done or the deadline; read-only or idempotent capabilities only | code 0 or declared 2–99 done; code 1 failed; deadline failure has reason `timeout` |
 | watch | `Watch` | `Watch` | Background only | one `run` job per lifecycle event it lists | gate: allow or stop · others: logged only |
 | scenario | `Go to:`, `Run`, `Each`, `Return`, `Fail with` | — | any scenario | in the engine, by moving frames; no job | jump, call, return or failure |
 
@@ -70,12 +70,14 @@ def merge_request_opened(ctx, repo, event: str = "", project: str = ""):
 
 Parameters that are not in the pattern (`event`, `project`) are filled from run inputs of the same name. Inputs come from `--input` or from the `[inputs.env]` mapping of non-secret CI variables in `skein.toml`. In V1 nothing listens for events: CI starts `skein run`, and the `When` step filters.
 
+Extra parameters must have defaults. The planner lists them in `required_inputs`, but only a missing non-optional `{input.x}` reference is a problem. `When` runs once, without retries; any nonzero code fails the run. Its match commits outputs. The `run.started` journal record comes before the job, even for a skipped run; the watcher event follows only a match. A skipped run's explanation appears in `run.json` as `reason` and in `Run.reason`.
+
 ## Wait steps
 
 A wait step that only polls is a `@wait` function (the function is `check`). One that first has to ask for something needs `begin` too, so it is a class:
 
 ```python
-from skein import Wait
+from skein import Wait, Result
 
 
 class WaitForApproval(Wait):
@@ -100,6 +102,12 @@ class WaitForApproval(Wait):
 
 A `Wait` step may declare only capabilities that are read-only or idempotent (`ask_approval` with a key is idempotent; `approval_state` is read-only). So `begin` and `check` are both safe to repeat, and a wait can always be resumed. See [03](03-execution.md#6-waiting) for block and exit modes.
 
+`begin` uses the step's retry policy. If it exhausts its attempts, hooks run and the line fails without a check. Both `begin` and `check` use `check_timeout` as the job timeout. Their job records and logs live in `steps/<NNNN>-<ref>/begin-<n>/` and `check-<n>/`; files stay in the execution's shared `files/` folder. A check's `ctx.attempt` is its poll number.
+
+A returned `Result`, including code 1, finishes the line. `False` means pending and resets the count of check failures. Jobs with reason `error`, `timeout` or `crashed` retry on the next poll, up to three consecutive failures. The next poll runs at the earlier of now plus `poll` and the deadline. A check still pending at or after the deadline fails with reason `timeout`.
+
+`WaitState` in `model/result.py` holds `deadline`, `checks`, `failures` and `next_check`. The runtime journals it after `begin` and after every check. `skein resume` defaults to exit mode, making one check per invocation unless `--wait block` is given. `[skein] wait` applies only to `skein run`.
+
 ## Watch steps
 
 ```python
@@ -119,7 +127,7 @@ def watch_budget(ctx, event):
 |---|---|---|
 | `events` | The lifecycle events the watcher runs on. | required |
 | `blocking` | Wait for it and let it stop the step. Allowed only with `step.before`. | `False` |
-| `only` | Limit to lines with these keywords. | `Then`, `Wait` |
+| `only` | Limit line events (`step.*`) to these keywords. Run events and `scenario.started` are not filtered. | `Then`, `Wait` |
 
 - A **gate** (`blocking = True`) runs before each step, in Background order. Code 0 allows; anything else fails the line with reason `vetoed`. A gate that errors, hangs or is killed is retried like any safe step; if it still gives no answer the line is vetoed (fail closed).
 - Every other watcher runs beside the work. Its result is logged and never enters the context. If it fails, hangs or is killed, that is logged and the run is not affected. Before the run ends the engine waits for running watchers up to their timeout, then kills them.
@@ -127,6 +135,10 @@ def watch_budget(ctx, event):
 - A gate costs one job before every step. On the local executor that is one subprocess; use gates sparingly.
 
 Lifecycle events: `run.started`, `scenario.started`, `step.before`, `step.retrying`, `step.failed`, `step.after`, `run.paused`, `run.resumed`, `run.finished`.
+
+The `event` parameter is a dictionary with the event name in `name` and the event payload. `rt.emit` accepts `line` for keyword filtering and `at` for the frame snapshot; neither enters the payload. The snapshot lives in `steps/<NNNN>-<watcher>/run_view.json`, with run metric totals, read-only mappings and tuples for sequences.
+
+Watcher jobs take execution numbers but write no `line.started`; `Run.executions` lists only lines. A vetoed line has no execution, hooks, `step.failed` or `step.after` event. `run.finished` reaches watchers after the last frame ends, before async watchers finish; skipped and paused runs emit none. Watcher results and metrics are journaled and logged only. Unfinished watchers are not resumed; gates run again when their line restarts. A dry run executes only read-only watchers.
 
 ## The kind interface
 
@@ -139,26 +151,43 @@ class Kind(Protocol):
     def check(self, line: Line, definition: StepDef | None, plan: PlanView) -> list[Problem]:
         """Plan time. Called by the planner."""
 
-    def execute(self, line: Line, frame: FrameView, rt: Runtime) -> Outcome:
+    def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
         """Run time. Called by the engine. Never raises."""
 
 
 class Runtime(Protocol):
+    dry_run: bool
+
+    @property
+    def veto_message(self) -> str: ...
+
+    def definition(self, line: BoundLine) -> StepDef: ...
+    def begin_line(self, line: BoundLine, frame: FrameView) -> None: ...
+    def build_job(
+        self, line: BoundLine, frame: FrameView, phase: str = "run",
+        attempt: int = 1, error: dict[str, Any] | None = None,
+    ) -> StepJob: ...
     def run_job(self, job: StepJob) -> Result: ...     # journal, submit, wait, logs
     def resolve(self, binding: Binding, frame: FrameView) -> object: ...
-    def commit(self, frame: FrameView, line: Line, result: Result) -> None: ...
-    def emit(self, event: str, **data) -> bool: ...    # False when a gate said no
+    def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None: ...
+    def emit(self, event: str, **data: Any) -> bool: ...  # False when a gate said no
+    def submit_async(self, job: StepJob) -> None: ...
     def pause(self, until: datetime) -> bool: ...      # False when the run must exit and resume later
+    def now(self) -> datetime: ...
+    def wait_checked(self, state: WaitState) -> None: ...
+    def resumed_wait(self) -> WaitState | None: ...
     def sleep(self, seconds: float) -> None: ...       # retry delays and polls; replaceable in tests
     def add_metrics(self, metrics: dict[str, float]) -> None: ...
-    dry_run: bool
+    def log(self, message: str) -> None: ...
+    def dry_capabilities(self, line: BoundLine) -> list[str]: ...
+    def skip_dry(self, line: BoundLine, capabilities: list[str]) -> Result: ...
 ```
 
-`Outcome` is `ok(result)`, `failed(reason, message)` or `paused()`, plus, for the scenario kind, the frame action to apply.
+`Outcome` is `ok(result)`, `failed(Failure(reason, message))` or `paused()`. It has `status`, `is_ok`, `is_failed` and `is_paused`. The scenario kind puts a `FrameRequest` in `action`; the engine turns it into a frame action. `FrameView.ctx` has a setter so kinds can replace the context rather than mutate it.
 
 How the pieces meet without breaking the import rule ([02](02-architecture.md#the-import-rule)):
 
-- The API asks the registry for the kinds, collects their `keywords` into a table, and hands the table to `language.parse(text, keywords)`. The language imports nothing.
+- The planner passes `Registry.keyword_table()` to `language.parser.parse(text, keywords, path)`. The language imports the model, not steps or kinds.
 - An sdk base class carries only the kind's **name** as a string (`Wait.kind_name = "wait"`). The sdk does not import `kinds/`.
 - The planner and the engine look a kind up by the line's keyword and use it through the protocol.
 

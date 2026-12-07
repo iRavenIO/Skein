@@ -78,7 +78,7 @@ class Classify(Then):
         ...
 
     def on_failure(self, ctx, error) -> None:
-        ctx.log.error("classify gave up: %s (%s)", error.message, error.reason)
+        ctx.log.error("classify gave up: %s (%s)", error["message"], error["reason"])
 ```
 
 The two forms build the same thing. A decorator creates a step class from the function (the function stays reachable as `classify.fn` for unit tests), so the registry, the planner and the engine see no difference, and a decorated step can be subclassed like any other.
@@ -102,10 +102,13 @@ Every field is a keyword argument of the decorator and a class attribute of the 
 | `retry` | Attempts, delay, backoff, max delay, `retry_on`, `unsafe_ok`. | safe: 3 attempts, 2 s, ×2, max 60 s · not safe: 1 attempt |
 | `timeout` | Per attempt. For `Wait`: the total deadline. | `Then`: 5 min · `Wait`: 1 h · `When`, `Watch`: 60 s |
 | `needs` | Tags: what the place that runs this step must offer ([16](16-placement.md)). Never numbers, images or clusters. | none |
+| `default_needs` | Include the project's default tags. Set to `False` to opt out. | `True` |
 
 `Wait` adds `poll` (30 s) and `check_timeout` (60 s). `Watch` adds `events`, `blocking` and `only`; see [06](06-kinds.md).
 
 A step without a description is a plan problem. The keyword, description, parameters, outputs, codes and capabilities are what `skein list steps` and `skein catalog` print, for people and for AI agents alike.
+
+The catalog sorts by keyword (`When`, `Then`, `Wait`, `Watch`), then name. Without `examples`, it shows the keyword and pattern as an example line.
 
 ### Parameter types
 
@@ -120,6 +123,8 @@ A step without a description is a plan problem. The keyword, description, parame
 | `{v:json}` | any JSON value | — | any value, unchanged |
 
 The doc string, if the step accepts one, arrives as the parameter `text`.
+
+Text values from inputs or config for `file` and `files` are project-root paths. Earlier `File` outputs keep their run-root paths. The planner expands literal globs in sorted order and rejects paths or matched symlinks that leave the project root. Numeric references cannot be booleans.
 
 ### Output types
 
@@ -137,13 +142,15 @@ The doc string, if the step accepts one, arrives as the parameter `text`.
 
 Each method runs as its own job ([03](03-execution.md#3-executing-one-step-line)). Keep nothing on `self` between them. Write `on_failure` and `cleanup` so that running them twice is harmless: after a crash, resume runs an unfinished hook again. Defining a method the base class does not allow (for example `check` on a `Then` step) is an error when the step is loaded.
 
+Steps cannot define `__init__`. A concrete class with a pattern must have its main method, which it may inherit. The `error` argument is a dictionary with `reason`, `message`, `code` and `attempt`. Hooks have a 60 s timeout. Their results and metrics cannot change the line's result or the run totals.
+
 ## What `ctx` offers
 
 | Member | Meaning |
 |---|---|
 | `ctx.drivers.<name>` | The bound driver. Only the declared capabilities can be called; any other call raises. |
-| `ctx.log` | The step's logger. Goes to `step.log` and, prefixed, to the console. Masked. |
-| `ctx.workdir` | A folder for this execution's files. |
+| `ctx.log` | The step's logger. Goes to `step.log` and, prefixed, to the console when the job ends. Masked. |
+| `ctx.workdir` | `steps/<NNNN>-<ref>/files/`, shared by this line execution's jobs. |
 | `ctx.metrics.add(name, number)` | Counters such as `tokens` or `cost_usd`. The engine sums them into the run context. |
 | `ctx.run_id`, `ctx.attempt`, `ctx.dry_run` | Facts about this job. |
 | `ctx.idempotency_key` | A key that is the same for every attempt of this line execution and different for every other. Pass it to systems that accept one. |
@@ -165,6 +172,10 @@ Result.skip("not a merge request")  # When steps only: the run is skipped
 - Outputs are checked against `outputs`: a missing name or a wrong type is a failure with reason `error`.
 - Outputs are small values. Together they may not exceed `max_output_bytes` as JSON (default 1 MiB); return a `File` for anything large.
 
+`Result.skip` has code 0, `skipped=True` and its explanation in `message`. A check that returns `False` becomes `Result(0, pending=True)` and commits no outputs. Failed, pending, skipped, `begin` and hook results cannot supply outputs.
+
+A dry run skips every `Wait` and any task with a capability that is not read-only. Such a line with outputs needs complete, correctly typed `dry_outputs`, or planning reports `P028`. Skipped dry-run lines run no hooks.
+
 ## Retry
 
 | Situation | Retried by default |
@@ -175,7 +186,9 @@ Result.skip("not a merge request")  # When steps only: the run is skipped
 | `Result.fail(...)` (code 1) | no, unless `retry_on` includes `"failed"` |
 | a declared code `2`–`99` | never |
 
-Whether a step is safe is computed from the capabilities it declares ([08](08-drivers.md)). Asking for retries on a step that is not safe, in the class or with a `Retry` sub-line, is a plan problem unless the step says `Retry(unsafe_ok=True)`.
+Whether a step is safe is computed from the capabilities it declares ([08](08-drivers.md)). Asking for retries on a step that is not safe, in the class or with a `Retry` sub-line, is a plan problem unless the step sets `unsafe_ok=True` in its `Retry(attempts=..., delay=..., unsafe_ok=True)`.
+
+A `Retry` sub-line sets attempts and a fixed delay (backoff 1, max delay equal to the delay). It keeps the step's `retry_on` policy. `When` runs once without retries; `Wait` check failures follow [06](06-kinds.md#wait-steps).
 
 ## Overriding a package step
 
@@ -187,7 +200,7 @@ from skein_steps_review import Classify
 
 class MyClassify(Classify):
     def on_failure(self, ctx, error):
-        ctx.log.error("classify failed in pet-shop: %s", error.message)
+        ctx.log.error("classify failed in pet-shop: %s", error["message"])
 ```
 
 Because `steps/` is listed before the package in `[use] steps`, the local class answers the line.

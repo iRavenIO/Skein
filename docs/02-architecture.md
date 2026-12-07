@@ -44,11 +44,11 @@ flowchart LR
 
 | Module | Owns | Must not |
 |---|---|---|
-| `model/` | Data classes: `Feature`, `Scenario`, `Line`, `Route`, `StepDef`, `DriverDef`, `Plan`, `Result`, `StepJob`, `Event`, `Problem`. Protocols: `Kind`, `Executor`, `Runtime`. | do I/O; import anything else from skein |
+| `model/` | Data classes: `Feature`, `Scenario`, `Line`, `Route`, `StepDef`, `DriverDef`, `Plan`, `BoundLine`, `Result`, `Outcome`, `WaitState`, `StepJob`, `Event`, `Problem`. Bindings (`Reference`, `Literal`, `Template`) live in `binding.py` and are re-exported by `plan.py`. Protocols: `Kind`, `Executor`, `Runtime`. | do I/O; import anything else from skein |
 | `language/` | Text to model: lexer, parser, syntax errors with line numbers. The keyword table is passed in. | know about steps or kinds |
 | `env/` | Load `skein.toml`; resolve environment (shell > `--env` file > `[env]`); the secret set; masking. | read features |
 | `storage/` | The run store interface and the directory store; the run-folder layout, the journal, context snapshots, the lock, logs. | decide anything |
-| `sdk/` | What authors import: the base classes `When`, `Then`, `Wait`, `Watch` and their decorators, `Result`, `Retry`, `File`, `Driver`, `capability`; the generic `fake()` builder; the folder loader shared by registry and worker. | contain real steps or drivers |
+| `sdk/` | What authors import: `When`, `Then`, `Wait`, `Watch`, their decorators, `Retry` and `File` in `step.py`; `Result` in `result.py`; `Driver` and `capability` in `driver.py`; `fake()` in `fakes.py`. Shared helpers: `loading.py`, `contract.py`, `patterns.py`, `routes.py`. | contain real steps or drivers |
 | `registry/` | Find and load step, driver, kind and executor definitions; precedence; the catalog. | run a step; import `kinds` or `executors` statically |
 | `kinds/` | `base.py`, one file per kind, the shared attempt loop. | know executor details; import `engine` |
 | `executors/` | `base.py`, `local.py`, `inline.py`. Later: `docker.py`, `temporal.py`, `argo.py`, `airflow.py`. | contain feature logic |
@@ -58,6 +58,8 @@ flowchart LR
 | `testing/` | `run_feature`, `plan_feature`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
 | `api.py` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`. | parse arguments |
 | `cli.py` | Parse arguments, call the API, map run status to exit status. | contain logic |
+
+`model/serialize.py` supplies `to_json` and `from_json`. It stores durations as seconds and datetimes as ISO text. A `type` key distinguishes values declared as a union of two or more data classes, such as control lines or route conditions.
 
 ## The import rule
 
@@ -82,8 +84,8 @@ Four places look like they break the rule and do not:
 
 1. **The planner calls `Kind.check`, and the engine calls `Kind.execute`.** Both receive kind objects from the registry and see them only through the `Kind` protocol in `model/`. Neither imports `kinds/`.
 2. **The registry loads kinds and executors.** It loads them by entry point (`skein.kinds`, `skein.executors`), the same way it loads steps. The core registers its own five kinds and two executors through those groups in its own `pyproject.toml`. There is no static import.
-3. **The parser needs the keywords, and each keyword belongs to a kind.** The API collects `Kind.keywords` from the registry and passes the table to `language.parse(text, keywords)`.
-4. **A kind needs to run a step job.** It gets a `Runtime` object (protocol in `model/`, implemented in `engine/runtime.py`) with `run_job`, `emit`, `resolve` and `pause`. The kind never imports an executor or the engine.
+3. **The parser needs the keywords, and each keyword belongs to a kind.** `Registry.keyword_table()` collects `Kind.keywords`; the planner passes it to `language.parser.parse(text, keywords, path)`.
+4. **A kind needs to run a step job.** It gets a `Runtime` object (protocol in `model/`, implemented in `engine/runtime.py`) with `definition`, `begin_line`, `build_job`, `run_job`, `commit`, `emit`, `resolve` and `pause`. Waits use `now`, `wait_checked` and `resumed_wait`; hooks use `log`. The kind never imports an executor or the engine. `Kind.execute` receives a `BoundLine`; `Kind.check` receives the parsed `Line`.
 
 `worker/` sits low because it is a second entry point: it imports `sdk`, `env`, `storage`, `model` and loads the step by its id. It never imports the planner, the engine, the kinds or the registry, so a worker image stays small. The `inline` executor imports the worker to call it in-process; the `local` executor starts it as a subprocess.
 
@@ -112,7 +114,7 @@ sequenceDiagram
         Kind->>Engine: runtime.run_job(job)
         Engine->>Storage: journal attempt.started
         Engine->>Executor: submit(job), wait(handle)
-        Executor->>Worker: python -m skein.worker job.json
+        Executor->>Worker: python -m skein.worker JOB-ID --project DIR --store URL
         Worker-->>Executor: result.json
         Executor-->>Engine: Result
         Engine->>Storage: journal attempt.finished

@@ -2,7 +2,7 @@
 
 Skein runs AI and data pipelines written as plain-language feature files.
 
-A **feature** is one workflow made of named **scenarios**. Every line starts with a keyword (`When`, `Then`, `Wait`, `Watch`) that says how it runs, and the rest of the line is matched to a **step definition**: a small Python class that declares what it needs (drivers, environment, inputs) and what it returns (typed outputs and outcome codes). The engine checks the whole workflow before anything runs, then drives it line by line and keeps a complete record of the run.
+A **feature** is one workflow made of named **scenarios**. A step line starts with a keyword (`When`, `Then`, `Wait`, `Watch`) that says how it runs. The rest matches a **step definition**: a decorated Python function or a class that declares what it needs (drivers, environment, inputs) and what it returns (typed outputs and outcome codes). Control lines jump to or call scenarios. The engine checks the whole workflow before anything runs, then drives it line by line and records the run.
 
 ```gherkin
 Feature: Route new merge requests
@@ -28,7 +28,7 @@ Feature: Route new merge requests
     And comment {classify.reason} on {input.mr_iid}
 
   Scenario: Report the failure
-    Then notify the channel {config.team.channel}
+    Then notify the channel {config.team.channel} about {run.failure.step}
 ```
 
 ```console
@@ -48,7 +48,7 @@ Agentic pipelines need a fixed, inspectable skeleton around steps whose results 
 
 | Idea | Question it answers | V1 |
 |---|---|---|
-| **Kind** | When and how does a line run? Chosen by the line's keyword. | start (`When`), task (`Then`), wait (`Wait`), watch (`Watch`), scenario (`Go to`, `Run`, `Each`) |
+| **Kind** | When and how does a line run? Chosen by the line's keyword. | start (`When`), task (`Then`), wait (`Wait`), watch (`Watch`), scenario (`Go to:`, `Run`, `Each`, `Return`, `Fail with`) |
 | **Executor** | Where does its code run? Chosen by tags: a line says what it needs, an executor instance says what it offers. | a local subprocess; in-process for tests |
 | **Driver** | How does it reach the outside world? | declared capabilities, bound in `skein.toml` |
 
@@ -91,7 +91,7 @@ flowchart LR
 
 ## Status
 
-Design, version 2. Nothing is implemented yet. V1 is phase 1 of the [roadmap](docs/14-roadmap.md): a local proof of concept on fake drivers. Its build plan is in [`tasks/`](tasks/README.md).
+V1 is implemented: the CLI and Python API, five kinds, local and inline executors, planning, journals, resume, dry run and test helpers. The sample package in [`examples/skein_sample/`](examples/skein_sample/) runs on fake drivers. Real drivers, a server and sandboxing remain outside this local proof of concept. See the [roadmap](docs/14-roadmap.md) and [`tasks/`](tasks/README.md) for scope and progress.
 
 ## License
 

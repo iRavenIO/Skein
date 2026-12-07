@@ -302,3 +302,4 @@ Added while building V1. One row per decision.
 | How does `describe` show a binding? | A reference as written (`{config.team.channel}`), a literal as `the value <json>`, a template as `the text "<text>"`. | T8.4 |
 | How does resume find a run whose engine was killed? | The controller writes `run.json` with status `running` (no exit status) right after `run.started`; the final write replaces it. `skein runs --status running` lists such runs. | T8.5 |
 | How do rows 27 and 28 simulate the crash? | The test kills the engine and then the worker's process group, as a machine crash would. Killing only the engine leaves the worker running, and resume then waits for it (case 2). | T8.5 |
+| What happens where the code does less than the docs describe and no test covers it? | The docs stay as the specification. The gaps are listed in tasks/reports/T9.2.md for review before phase 2. | T9.2 |

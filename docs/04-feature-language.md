@@ -117,6 +117,12 @@ After the `Each` line, `{scores.results}` is the list of returned values in item
 
 In Background, `On fail go to: <S>` is the global handler.
 
+Durations use `ms`, `s`, `min`, `h` or `d`, for example `500 ms` or `1.5 min`. Configuration also accepts `m`, but feature lines do not. Tabs and odd indentation are syntax problems (`S001`, `S002`); those lines are left out of the lexer output. `Keep going` under anything but `Each` is `S033`.
+
+`Retry N times every <d>` sets the total attempt limit and a fixed delay. It does not change which reasons the step retries.
+
+Named routes match through the step's `codes` mapping. `is` and `is not` convert the route's literal to the declared output type. The planner and engine share these rules in `sdk/routes.py`.
+
 ## References
 
 A `{…}` in a feature line always **reads** a value. It never defines a parameter; parameters are defined only by step patterns in Python.
@@ -126,19 +132,22 @@ A `{…}` in a feature line always **reads** a value. It never defines a paramet
 | `{input.<name>}` | a run input | name yes, value yes |
 | `{config.<path>}` | a value from `[config]` in `skein.toml` | yes |
 | `{<ref>.<output>}` | an output of the line with that reference name | name and type |
+| `{<ref>.value}` | the returned value of a `Run` line | name; type unchecked |
 | `{<ref>.results}`, `{<ref>.failed}` | the outcome of an `Each` line | name and type |
 | `{each.<x>}` | the loop item inside a pass of `Each` | name |
 | `{run.id}`, `{run.failure.*}` | facts about the run | yes |
-| `{<ref>.<output>?}` | the same, but empty when it was not produced | — |
+| `{<ref>.<output>?}` | the same, but `None` when it was not produced | — |
 
 Rules:
 
 1. `input`, `config`, `each` and `run` are reserved. No step, scenario or `As:` name may use them.
-2. Reference names are unique within a feature. Using one step on two lines needs `As:` on at least one of them. Scenario names and step names share this namespace.
+2. Reference names are unique within a feature. Using one step on two lines needs `As:` on at least one of them. Scenario names use snake_case in this namespace. `Run` and `Each` default to their target scenario's snake_case name; that use is allowed, but a second call needs another name.
 3. A line that runs again in a loop overwrites its outputs: a reference reads the latest execution. Every execution stays on disk.
-4. **A reference is bound as a value, never as text.** The planner matches the line as written and records, for each parameter, either a literal or a reference. At run time the reference is resolved to a typed value and passed as an argument. A value is never parsed again, so no output can change which step runs or how a line is read.
+4. **A reference is bound as a value, never as feature syntax.** The planner matches the line as written and records each parameter as a `Literal`, `Reference` or `Template`. A template combines fixed text and references for a string parameter. At run time references are resolved and passed as arguments. Values are never parsed as feature lines, so no output can change which step runs or how a line is read.
 5. References cannot appear where control is decided: scenario names in `Go to`, `Run`, `Each` and routes are fixed text. The graph of a feature is known completely at plan time.
 6. Secrets are not reachable: there is no `{env.…}`.
+
+A reference needs at least two parts, such as `{input.repo}` or `{classify.reason}`; `{input}` and `{classify}` are invalid. The planner treats a `Run` result as available on every path when every exit is a `Return` line, or only on some paths when only some exits are. The call also exposes outputs committed by the called scenario. An entry-scenario `Return` does not commit its value.
 
 ## Rules of the language
 
@@ -150,8 +159,8 @@ Rules:
 - Calls cannot be recursive: a scenario may not reach itself through `Run` or `Each`, directly or through other scenarios. Use a capped route to repeat.
 - Routes under one line are tried top to bottom; the first match wins. A route tests only the step it stands under.
 - A jump back to a scenario that can lead to this line again must carry `, at most N times`. The count is kept per frame and per route. Reaching the cap fails the line with reason `loop_cap`.
-- `Each`: passes run one after another, in item order. By default the first failed pass fails the line. With `Keep going`, every pass runs; the line ends with code 0, failed passes give an empty entry in `results`, and `{ref.failed}` is their count.
-- A scenario used with `Each` should end with `Return`; without it each entry of `results` is empty.
+- `Each`: passes run one after another, in item order. By default the first failed pass fails the line. With `Keep going`, every pass runs; the line ends with code 0, failed passes give a `None` entry in `results`, and `{ref.failed}` is their count.
+- A scenario used with `Each` should end with `Return`; without it each entry of `results` is `None`.
 
 ## How a line finds its step
 
@@ -162,9 +171,13 @@ Rules:
 
 So installing a package cannot change or break an existing feature, a `Wait` step can never answer a `Then` line, and a local step overrides a package step simply by having the same keyword and pattern in a source that is listed earlier. `skein plan --lock` writes `skein.lock` (line to step id and pattern hash); `skein check` reports any line whose step changed since the lock.
 
+The lock is TOML: one table per feature path, keyed by line number, with `step` and `hash` fields. The hash covers the keyword and pattern. Writing one valid feature keeps other features' entries; `check` also reports an unreadable lock.
+
 ## Plan checks
 
 Every one of these is a plan problem: exit status 2, nothing ran.
+
+`skein check` omits missing run input values, so it can check features before a run has inputs. `skein plan` still reports missing values. Its required-input list also includes the `When` step's extra parameters, which have defaults.
 
 | Check | Example of a problem |
 |---|---|
@@ -180,7 +193,16 @@ Every one of these is a plan problem: exit status 2, nothing ran.
 | Handlers | references in the global handler scenario other than `input`, `config`, `run`, or ones marked `?` |
 | Drivers | a driver that is not bound in `skein.toml`; a capability the bound contract does not have |
 | Environment | a declared variable that is not set |
+| Environment (`P027`) | a secret has a default in `[env]`, after applying the driver's environment-name map |
 | Placement | no executor instance offers all of a line's tags; two tags of a line set one setting differently |
 | Wait | a `Wait` step that declares a capability that is neither read-only nor idempotent |
+| Start (`K003`) | a `When` step declares a capability that is not read-only |
 | Retry | a retry on a step that is not safe, unless the step sets `Retry(unsafe_ok=True)` |
-| Dry run | `--dry-run` with a step that has outputs and no `dry_outputs` |
+| Routes (`P026`) | a route names an undeclared code or output, uses an operator that does not fit the output type, or stands under a control line |
+| Dry run (`P028`) | a step that will not execute has outputs but lacks correctly typed `dry_outputs` for every output; this includes every `Wait` line with outputs |
+| Files (`P024`) | a literal file path or a matched symlink leaves the project root |
+| Imports (`P025`) | `check --strict` finds a direct import of an I/O module in a step source |
+
+File globs expand in sorted order to project-relative paths. File paths supplied as text, including through `input` or `config`, resolve under the project root; earlier `File` outputs keep run-root paths. Executor tags on `local` and `inline` are accepted, not enforced, and `plan` reports that distinction. A configured `inline` executor is a project problem (`R005`); tests select it through the API.
+
+Placement combines the step's tags, feature and scenario tags, line tags, and `[needs] default`. A step can set `default_needs = False` to omit the project defaults. `[steps.<name>]` can override placement and limits without changing the step's code.

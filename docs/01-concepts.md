@@ -13,7 +13,7 @@ Every other document uses these terms with exactly these meanings.
 | **Sub-line** | An indented line under a line that changes how that one line behaves: `As:`, `Retry`, `Timeout`, `With`, `On … go to:`, `Keep going`, a doc string. |
 | **Background** | The block that applies to the whole run: watcher lines and the global failure handler. |
 | **Reference** | `{…}` inside a line: a value read from the run context. See [04](04-feature-language.md#references). |
-| **Reference name** | The name a line's outputs are read under. By default the step's name; `As:` changes it. Unique within a feature. |
+| **Reference name** | The name a line's outputs are read under. By default the step's name, or the target scenario in snake_case for `Run` and `Each`; `As:` changes it. Unique within a feature. |
 
 ## Definitions
 
@@ -29,7 +29,7 @@ Every other document uses these terms with exactly these meanings.
 | **Safe step** | A step whose declared capabilities are all read-only or idempotent. A step with no drivers is safe. Never set by hand. |
 | **Tag** | A word that states what a line needs: `container`, `gpu`, `network:internal`. The only infrastructure vocabulary in steps and features. |
 | **Executor type** | Code that runs a job somewhere. V1: `local` (a subprocess) and `inline` (in-process, for tests). |
-| **Executor instance** | A named, configured use of a type in `skein.toml`, with the tags it offers. A line goes to the first instance that offers all of its tags. |
+| **Executor instance** | A named, configured use of a type in `skein.toml`, with the tags it offers. A line goes to the first instance that offers all of its tags. `inline` is selected through the API for tests, not configured in `skein.toml`. |
 | **Run store** | The one place that holds a run's folder. Jobs exchange data only through it. V1: a directory. |
 | **Step job** | Everything an executor needs to run one phase of one step, as JSON. |
 | **Worker** | The program that runs one step job: `job.json` in, `result.json` out. |
@@ -38,7 +38,7 @@ Every other document uses these terms with exactly these meanings.
 
 | Term | Meaning |
 |---|---|
-| **Plan** | The checked, resolved form of a feature: every line bound to a step, every reference bound to a producer. |
+| **Plan** | The resolved form of a feature: step lines bound to steps, control lines retained, references checked against their producers. The API also returns problems; only a plan with no problems can run. |
 | **Plan problem** | Anything the planner rejects. Exit status 2; nothing ran. |
 | **Engine** | The run loop. It runs no step code. |
 | **Run** | One execution of one feature, kept in `.runs/<run-id>/`. |
@@ -49,8 +49,8 @@ Every other document uses these terms with exactly these meanings.
 | **Result** | What a step returns: a code, outputs, metrics. |
 | **Step code** | The outcome of a step: `0` ok, `1` failed, `2`–`99` outcomes the step declares by name. |
 | **Exit status** | What the `skein` process returns: `0` passed or skipped, `1` failed, `2` invalid, `3` paused, `4` internal error. |
-| **Run status** | `passed`, `failed`, `skipped`, `paused`. |
-| **Run context** | The run's data: inputs, config, every committed output, metric totals. Read-only for steps. |
+| **Run status** | `passed`, `failed`, `skipped`, `paused`; `invalid` when refused. An unfinished run's folder records `running`. |
+| **Run context** | The run's data: inputs, config, every committed output, metric totals. Ordinary steps receive data through parameters; watchers receive a read-only run view. |
 | **Commit** | The engine adding one step's outputs to the context, producing the next version. |
 | **Journal** | `journal.jsonl`: the append-only record of a run and the only source for resume. |
 | **Watcher** | A `Watch` line under Background, run on lifecycle events. A **gate** is a blocking watcher on `step.before`. |
