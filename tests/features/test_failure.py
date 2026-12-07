@@ -1,11 +1,17 @@
 from pathlib import Path
 from typing import Any
 
-from skein.api import Run
-from skein.testing import run_feature
-from tests.features.support import feature, local_steps
+import pytest
+import yaml
+from skein_sample.drivers import Chat, GitLab, Model
 
-STEPS = '''from skein import Result, then
+from skein.api import Run
+from skein.kinds.task import TaskKind
+from skein.sdk.driver import DriverError
+from skein.testing import fake, run_feature
+from tests.features.support import FIXTURES, feature, local_steps
+
+STEPS = '''from skein import Result, Then, then
 
 
 @then("count wrongly", outputs={"n": int})
@@ -18,7 +24,24 @@ def count_wrongly(ctx):
 def large_text(ctx):
     """Return 2 MiB of text."""
     return Result(0, outputs={"text": "x" * (2 * 1024 * 1024)})
-'''
+
+
+@then("refuse on purpose")
+def refuse(ctx):
+    """Return a failure on purpose."""
+    return Result.fail("refused")
+
+
+class Tidy(Then):
+    """Work, then clean up badly."""
+
+    pattern = "work and tidy up"
+
+    def run(self, ctx):
+        return None
+
+    def cleanup(self, ctx):
+        raise RuntimeError("cleanup broke")'''
 
 
 def attempts(run: Run) -> list[dict[str, Any]]:
@@ -46,3 +69,176 @@ def test_row_52_oversized_output(sample: Path) -> None:
     assert len(attempts(run)) == 1
     assert attempts(run)[0]["result"]["retryable"] is False
     assert not run.context or "large_text" not in run.context.outputs
+
+
+HANDLER = "  Background:\n    On fail go to: Report the failure\n"
+REPORT = (
+    "  Scenario: Report the failure\n"
+    "    Then notify the channel {config.team.channel} about {run.failure.step}\n"
+)
+
+
+def drivers(**answers: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "gitlab": fake(GitLab, answers={**_answers("gitlab"), **answers.get("gitlab", {})}),
+        "chat": fake(Chat, answers={**_answers("chat"), **answers.get("chat", {})}),
+        "model": fake(Model, answers={**_answers("model"), **answers.get("model", {})}),
+    }
+
+
+def _answers(name: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load((FIXTURES / f"{name}.yaml").read_text())["answers"]
+    return loaded
+
+
+def calls(driver: Any, name: str) -> list[dict[str, Any]]:
+    return [params for called, params in driver.calls if called == name]
+
+
+def test_row_13_retry_on_error(sample: Path) -> None:
+    used = drivers(model={"score": {"$sequence": [{"$raise": "busy"}, {"value": 8, "tokens": 1}]}})
+    run = run_feature(
+        feature(sample, "  Scenario: Main\n    Then score the check tests\n"),
+        drivers=used,
+        root=sample,
+    )
+    assert run.status == "passed", run.explain()
+    assert [a["attempt"] for a in attempts(run)] == [1, 2]
+    assert len(calls(used["model"], "score")) == 2
+    assert run.outputs("score") == {"value": 8}
+
+
+def test_row_14_no_retry_when_not_safe(sample: Path) -> None:
+    used = drivers(gitlab={"post_note": {"$sequence": [{"$raise": "gitlab down"}, "note-42"]}})
+    run = run_feature(
+        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert len(calls(used["gitlab"], "post_note")) == 1
+    assert len(attempts(run)) == 2  # the comment once, then the handler's notify
+    assert (run.dir / "steps/0001-comment/on_failure/job.json").exists()
+    assert (run.dir / "steps/0001-comment/cleanup/job.json").exists()
+    assert "Report the failure" in run.path
+    assert calls(used["chat"], "post") == [{"channel": "#platform-alerts", "text": "comment"}]
+
+
+def test_row_15_no_retry_on_result_fail(sample: Path) -> None:
+    local_steps(sample, STEPS)
+    run = run_feature(
+        feature(sample, "  Scenario: Main\n    Then refuse on purpose\n"), root=sample
+    )
+    assert run.status == "failed"
+    assert run.failure is not None and run.failure.reason == "failed"
+    assert len(attempts(run)) == 1
+
+
+def test_row_18_local_handler(sample: Path) -> None:
+    used = drivers(gitlab={"post_note": {"$raise": "gitlab down"}})
+    run = run_feature(
+        feature(
+            sample,
+            "  Scenario: Main\n    Then comment hello on 42\n      On fail go to: Recover\n"
+            "  Scenario: Recover\n    Then notify the channel ops about {run.failure.message}\n",
+        ),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("passed", 0), run.explain()
+    assert run.path == ("Main", "Recover")
+    assert calls(used["chat"], "post") == [{"channel": "ops", "text": "gitlab down"}]
+
+
+def test_row_19_global_handler(sample: Path) -> None:
+    used = drivers(gitlab={"post_note": {"$raise": "gitlab down"}})
+    run = run_feature(
+        feature(
+            sample,
+            HANDLER
+            + "  Scenario: Main\n    Then comment hello on 42\n"
+            + "    Then notify the channel never about this\n"
+            + "      As: never\n"
+            + REPORT,
+        ),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert run.path == ("Main", "Report the failure")
+    assert run.failure is not None and run.failure.step == "comment"
+    assert calls(used["chat"], "post") == [{"channel": "#platform-alerts", "text": "comment"}]
+
+
+def test_row_20_handler_fails(sample: Path) -> None:
+    used = drivers(
+        gitlab={"post_note": {"$raise": "gitlab down"}}, chat={"post": {"$raise": "chat down"}}
+    )
+    run = run_feature(
+        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert run.path == ("Main", "Report the failure")
+    assert len(calls(used["chat"], "post")) == 1
+    assert run.failure is not None and run.failure.message == "gitlab down"
+
+
+def test_row_22_hook_fails(sample: Path) -> None:
+    local_steps(sample, STEPS)
+    run = run_feature(feature(sample, "  Scenario: Main\n    Then work and tidy up\n"), root=sample)
+    assert run.status == "passed", run.explain()
+    hooks = run.executions[0]["hooks"]
+    assert [(h["phase"], h["result"]["code"]) for h in hooks] == [("cleanup", 1)]
+    assert (
+        "cleanup hook of line 3 failed: error: cleanup broke" in (run.dir / "skein.log").read_text()
+    )
+
+
+def test_row_51_error_that_is_not_retryable(sample: Path) -> None:
+    used = drivers()
+    gitlab = used["gitlab"]
+
+    class MissingDiff(type(gitlab)):  # type: ignore[misc]
+        def diff(self, mr: int) -> str:
+            self.calls.append(("diff", {"mr": mr}))
+            raise DriverError("merge request not found", retryable=False)
+
+    used["gitlab"] = MissingDiff()
+    used["gitlab"].calls = []
+    run = run_feature(
+        feature(
+            sample,
+            HANDLER + "  Scenario: Main\n    Then collect the changed files of 42\n" + REPORT,
+        ),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert len(calls(used["gitlab"], "diff")) == 1
+    assert attempts(run)[0]["result"]["retryable"] is False
+    assert run.path == ("Main", "Report the failure")
+
+
+def test_row_57_a_kind_raises(sample: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = TaskKind.execute
+
+    def execute(self: TaskKind, line: Any, frame: Any, rt: Any) -> Any:
+        if line.ref_name == "comment":
+            raise RuntimeError("kind broke")
+        return original(self, line, frame, rt)
+
+    monkeypatch.setattr(TaskKind, "execute", execute)
+    used = drivers()
+    run = run_feature(
+        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        drivers=used,
+        root=sample,
+    )
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert run.failure is not None and run.failure.reason == "error"
+    assert "kind broke" in (run.failure.message or "")
+    assert run.path == ("Main", "Report the failure")
+    assert not calls(used["gitlab"], "post_note")
+    assert len(calls(used["chat"], "post")) == 1
