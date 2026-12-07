@@ -252,3 +252,8 @@ Added while building V1. One row per decision.
 | When does the console show a job's step log? | When the job ends: the runtime prints the lines of `step.log`, each prefixed with the reference name. Live streaming while a job runs is left for later. | T6.3 |
 | How does the API turn the console on? | `Skein.run(..., console=Console())`. Without a console the API prints nothing. The summary is printed by `Skein.run` at the end of the run. | T6.3 |
 | The inline executor wrote secret values into `step.log`. | It masks with the secret values of the job, like the worker entry point does. | T6.3 |
+| How does a fake `$sequence` continue across jobs when the fake is built anew for each job? | The fake keeps its position in the driver store (key `$sequence:<name>`), so the sequence continues across jobs and runs. This replaces the T4.6 row on sequences that start again. | T6.4 |
+| How does `skein run --driver` pick a driver? | `--driver name=use` replaces the `use` of that driver in `skein.toml` for this run. An unknown driver name is an error. | T6.4 |
+| What happens on Ctrl-C during `skein run`? | The runtime cancels the active job, journals `attempt.finished` as cancelled, and stops with exit status 1 and reason `interrupted`. It writes no `run.finished`, so the run can be resumed. | T6.4 |
+| What types do `--input` values have? | `--input k=v` gives text. `--input k=@file` gives the content of the file as text. | T6.4 |
+| What does `skein run` do with a folder? | It needs `--all`, or it exits with status 2. With `--all` it runs every feature and exits with the highest exit status. | T6.4 |

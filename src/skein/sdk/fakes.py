@@ -54,8 +54,14 @@ def fake(
                 sequence = value["$sequence"]
                 if not isinstance(sequence, list) or not sequence:
                     raise DriverError(f"fake sequence for {name} must be a nonempty list")
-                index = counts.get(name, 0)
-                counts[name] = index + 1
+                # A driver object lives for one job; the run's driver store keeps the
+                # position, so a sequence continues across jobs and processes.
+                if self.store is not None:
+                    index = self.store.get(f"$sequence:{name}") or 0
+                    self.store.put(f"$sequence:{name}", index + 1)
+                else:
+                    index = counts.get(name, 0)
+                    counts[name] = index + 1
                 value = sequence[min(index, len(sequence) - 1)]
             if isinstance(value, dict) and "$raise" in value:
                 raise DriverError(str(value["$raise"]))

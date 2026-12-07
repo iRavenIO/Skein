@@ -14,7 +14,7 @@ from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
-from skein.model.protocols import Executor, FrameView, Kind
+from skein.model.protocols import Executor, FrameView, Handle, Kind
 from skein.model.result import Result
 from skein.model.serialize import to_json
 from skein.registry import Registry
@@ -52,6 +52,7 @@ class EngineRuntime:
             self.store, layout.core_log, registry.config.log_level, mask or (lambda text: text)
         )
         self.retries = 0
+        self.active: tuple[Executor, Handle, StepJob] | None = None
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -250,7 +251,9 @@ class EngineRuntime:
                 job=to_json(job),
                 locator=handle.locator,
             )
+        self.active = executor, handle, job
         result = executor.wait(handle)
+        self.active = None
         if self.console:
             ref = (self.current[0].ref_name if self.current else None) or job.step
             self.console.step_lines(ref, executor.logs(handle))
@@ -303,6 +306,17 @@ class EngineRuntime:
         if count:
             self.add_metrics(metrics)
         write_snapshot(self.layout, updated)
+
+    def interrupt(self) -> None:
+        """Ctrl-C: cancel the running job and journal its interrupted result."""
+        if self.active is None:
+            return
+        executor, handle, job = self.active
+        self.active = None
+        executor.cancel(handle)
+        result = executor.wait(handle)
+        self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
+        self.log(f"interrupted while {job.job_id} ran", logging.WARNING)
 
     def emit(self, event: str, **data: Any) -> bool:
         if event == "step.retrying":

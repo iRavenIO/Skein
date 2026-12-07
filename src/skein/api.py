@@ -154,11 +154,22 @@ class Skein:
     env_file: str | Path | None = None
     # Where run folders go; replaces the [store] url when given.
     runs: str | Path | None = None
+    # Driver name -> `use` value, from --driver; replaces the binding in skein.toml.
+    drivers: Mapping[str, str] | None = None
+    # --wait block | exit; the [skein] wait setting when not given.
+    wait: str | None = None
     registry: Registry = field(init=False)
 
     def __post_init__(self) -> None:
         self.root = Path(self.root).resolve()
         self.config = load_config(self.root)
+        if self.drivers:
+            bindings = dict(self.config.drivers)
+            for name, use in self.drivers.items():
+                if name not in bindings:
+                    raise ValueError(f"--driver names an unknown driver {name!r}")
+                bindings[name] = dataclasses.replace(bindings[name], use=use)
+            self.config = dataclasses.replace(self.config, drivers=bindings)
         self.registry = Registry(self.config, self.root)
 
     @property
@@ -237,6 +248,16 @@ class Skein:
                 )
                 status = controller.run(built, state, rt)
                 exit_status = controller.EXIT_STATUS[status]
+            except KeyboardInterrupt:
+                status, exit_status = "failed", 1
+                state.failed = True
+                state.failure = Failure("interrupted", "stopped by Ctrl-C")
+                if rt is not None:
+                    with suppress(Exception):
+                        rt.interrupt()
+                    # No run.finished record: the run stays resumable.
+                    with suppress(Exception):
+                        controller.write_run_json(rt, state, status, exit_status)
             except Exception:
                 # The engine itself failed: keep the run inspectable, report exit status 4.
                 with suppress(Exception):

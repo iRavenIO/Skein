@@ -9,6 +9,7 @@ from typing import Any
 from skein import __version__
 from skein.api import PlanResult, Skein
 from skein.model.plan import Problem
+from skein.storage.logs import Console
 
 
 def _root(path: str | None) -> Path:
@@ -66,25 +67,85 @@ def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
     ]
 
 
+def _run_inputs(items: Sequence[str], parser: argparse.ArgumentParser) -> dict[str, Any]:
+    """`k=v` gives the text v; `k=@file` gives the text of the file. Binding converts types."""
+    inputs: dict[str, Any] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            parser.error("--input must be k=v or k=@file")
+        if value.startswith("@"):
+            try:
+                value = Path(value[1:]).read_text().removesuffix("\n")
+            except OSError as error:
+                parser.error(f"--input {key}: cannot read {value[1:]}: {error}")
+        inputs[key] = value
+    return inputs
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    drivers: dict[str, str] = {}
+    for item in args.driver:
+        name, sep, use = item.partition("=")
+        if not sep or not name or not use:
+            parser.error("--driver must be name=fake:FILE")
+        drivers[name] = use
+    target = Path(args.feature).resolve()
+    if target.is_dir() and not args.all:
+        print(f"{args.feature} is a folder; add --all to run every feature in it")
+        return 2
+    try:
+        sk = Skein(_root(args.feature), env_file=args.env, drivers=drivers, wait=args.wait)
+    except ValueError as error:
+        print(f"skein: {error}")
+        return 2
+    inputs = _run_inputs(args.input, parser)
+    features = sk.features(target) if target.is_dir() else [target]
+    if not features:
+        print(f"no feature files found in {args.feature}")
+        return 2
+    worst = 0
+    for feature in features:
+        try:
+            run = sk.run(feature, inputs, console=Console())
+        except ValueError as error:
+            print(f"skein: {error}")
+            worst = max(worst, 2)
+            continue
+        if run.problems:
+            _problems(run.problems)
+        worst = max(worst, run.exit_status)
+    return worst
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="skein")
     parser.add_argument("--version", action="version", version=f"skein {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run")
+    run.add_argument("feature")
+    run.add_argument("--input", action="append", default=[])
+    run.add_argument("--env")
+    run.add_argument("--driver", action="append", default=[])
+    run.add_argument("--wait", choices=("block", "exit"))
+    run.add_argument("--all", action="store_true")
     plan = commands.add_parser("plan")
     plan.add_argument("feature")
     plan.add_argument("--input", action="append", default=[])
+    plan.add_argument("--env")
     plan.add_argument("--lock", action="store_true")
     check = commands.add_parser("check")
     check.add_argument("folder", nargs="?")
+    check.add_argument("--env")
     check.add_argument("--strict", action="store_true")
     listing = commands.add_parser("list")
     listing.add_argument("category", choices=("steps", "drivers", "kinds", "executors"))
     listing.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    path = (
-        args.feature if args.command == "plan" else args.folder if args.command == "check" else None
-    )
-    sk = Skein(_root(path))
+    path = args.folder if args.command == "check" else getattr(args, "feature", None)
+    if args.command == "run":
+        return _run(args, parser)
+    sk = Skein(_root(path), env_file=getattr(args, "env", None))
     if args.command == "plan":
         inputs: dict[str, Any] = {}
         for item in args.input:
