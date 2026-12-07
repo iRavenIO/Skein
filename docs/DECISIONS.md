@@ -296,3 +296,7 @@ Added while building V1. One row per decision.
 | How is a line a dry run does not execute journaled? | One `attempt.finished` with job id `<run>/<execution>/run/1`, the dry result, `skipped: "dry-run"` and the capability names; there is no `attempt.started` and no hook runs. | T8.3 |
 | Are watchers executed in a dry run? | Only those whose capabilities are all read-only. Any other watcher job is not started. | T8.3 |
 | Does a resumed dry run stay dry? | Yes: resume reads `dry_run` from `run.json`. | T8.3 |
+| In which order does the catalog list steps? | By keyword (When, Then, Wait, Watch), then by name. A step without examples shows its keyword and pattern as its example line. | T8.4 |
+| Where does `skein step` keep its one-line feature? | In `<runs>/.steps/step-<hash of the line>.feature`, so the run can be inspected and resumed like any other. `describe` plans its line in a temporary folder. | T8.4 |
+| Which plan problem covers `skein step` reading other references? | New code `P029`, one per reference outside `input` and `config`. | T8.4 |
+| How does `describe` show a binding? | A reference as written (`{config.team.channel}`), a literal as `the value <json>`, a template as `the text "<text>"`. | T8.4 |

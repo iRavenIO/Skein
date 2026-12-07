@@ -9,6 +9,7 @@ from typing import Any
 from skein import __version__
 from skein.api import PlanResult, Skein
 from skein.model.plan import Problem
+from skein.registry.catalog import catalog_json, catalog_markdown
 from skein.storage.logs import Console
 
 
@@ -177,6 +178,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument("folder", nargs="?")
     check.add_argument("--env")
     check.add_argument("--strict", action="store_true")
+    catalog = commands.add_parser("catalog")
+    catalog.add_argument("--format", choices=("md", "json"), default="md")
+    describe = commands.add_parser("describe")
+    describe.add_argument("text")
+    step = commands.add_parser("step")
+    step.add_argument("line")
+    step.add_argument("--input", action="append", default=[])
+    step.add_argument("--env")
     listing = commands.add_parser("list")
     listing.add_argument("category", choices=("steps", "drivers", "kinds", "executors"))
     listing.add_argument("--json", action="store_true")
@@ -189,6 +198,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "runs":
         return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))
+    if args.command == "catalog":
+        entries = sk.catalog()
+        print(catalog_json(entries) if args.format == "json" else catalog_markdown(entries), end="")
+        _problems(sk.problems)
+        return 2 if sk.problems else 0
+    if args.command == "describe":
+        found = sk.describe(args.text)
+        if found.step is None:
+            _problems(found.problems)
+            return 2
+        print(found.markdown(), end="")
+        return 0
+    if args.command == "step":
+        alone = sk.step(args.line, _run_inputs(args.input, parser), console=Console())
+        if alone.problems:
+            _problems(alone.problems)
+        return alone.exit_status
     if args.command == "plan":
         inputs: dict[str, Any] = {}
         for item in args.input:

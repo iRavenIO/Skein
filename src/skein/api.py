@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import json
 import os
+import tempfile
 import traceback
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
@@ -22,6 +24,7 @@ from skein.env.masking import Masker
 from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
+from skein.model.binding import Binding, Literal, Reference
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
 from skein.model.feature import Location
@@ -30,11 +33,13 @@ from skein.model.plan import BoundLine, Plan, Problem
 from skein.model.protocols import Executor
 from skein.model.result import Failure
 from skein.model.serialize import to_json
+from skein.planner.dataflow import line_references
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_feature
 from skein.planner.plan import steps_of
 from skein.planner.validation import check_step_imports
 from skein.registry import Registry
+from skein.registry.catalog import step_markdown
 from skein.sdk.driver import Driver
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
@@ -535,6 +540,55 @@ class Skein:
     def catalog(self) -> list[dict[str, Any]]:
         return self.registry.catalog()
 
+    def describe(self, text: str) -> Description:
+        """One step by its name or id, or the step a feature line matches and how each
+        parameter of that line is bound."""
+        entries = self.catalog()
+        found = next((e for e in entries if text in (e["name"], e["id"])), None)
+        if found is not None:
+            return Description(found)
+        with tempfile.TemporaryDirectory(prefix="skein-describe-") as folder:
+            result = self.plan(_line_feature(text, Path(folder)))
+            bound = result.lines[0] if result.lines else None
+            if bound is None or bound.step_id is None:
+                # The one-line feature is gone after this call; its location means nothing.
+                problems = tuple(
+                    dataclasses.replace(p, location=None)
+                    for p in result.problems
+                    if p not in self.problems
+                )
+                return Description(None, problems=problems or (_no_step(text),))
+        entry = next(e for e in entries if e["id"] == bound.step_id)
+        bindings = {name: binding_text(value) for name, value in bound.params.items()}
+        return Description(entry, bindings)
+
+    def step(
+        self,
+        text: str,
+        inputs: Mapping[str, Any] | None = None,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
+    ) -> Run:
+        """Run one feature line alone, wrapped in a one-line feature. It may read only
+        `input` and `config`."""
+        path = _line_feature(text, self.runs_dir() / ".steps")
+        planned = self._plan(path, inputs, self._registry_with(driver_objects))
+        problems = [
+            Problem(
+                "P029",
+                f"skein step reads only input and config, not {binding_text(reference)}",
+                bound.line.location,
+                "Give the value as --input instead.",
+            )
+            for bound in planned.lines
+            for reference in line_references(bound)
+            if reference.namespace not in ("input", "config")
+        ]
+        if problems:
+            return Run(None, None, "invalid", 2, problems=tuple(problems))
+        return self.run(path, inputs, executor, driver_objects, console)
+
     def feature_key(self, path: Path) -> str:
         return str(path.relative_to(self.root)) if path.is_relative_to(self.root) else str(path)
 
@@ -549,6 +603,56 @@ class Skein:
 
     def steps_of(self, built: Plan) -> dict[str, StepDef]:
         return steps_of(built, self.registry)
+
+
+@dataclass(frozen=True)
+class Description:
+    """What `Skein.describe` answers: the step's catalog entry, and for a line how each
+    parameter is bound."""
+
+    step: dict[str, Any] | None
+    bindings: dict[str, str] = field(default_factory=dict)
+    problems: tuple[Problem, ...] = ()
+
+    def markdown(self) -> str:
+        if self.step is None:
+            return ""
+        lines = step_markdown(self.step)
+        if self.bindings:
+            lines += ["| Parameter | Bound to |", "|---|---|"]
+            lines += [f"| {name} | {value} |" for name, value in self.bindings.items()]
+            lines.append("")
+        return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def binding_text(binding: Binding) -> str:
+    """A bound parameter as the feature line writes it."""
+    if isinstance(binding, Literal):
+        return f"the value {json.dumps(binding.value, ensure_ascii=False)}"
+    if isinstance(binding, Reference):
+        mark = "?" if binding.optional else ""
+        # A reference to a line's outputs is written without its namespace.
+        parts = binding.path if binding.namespace == "ref" else (binding.namespace, *binding.path)
+        return "{" + ".".join(parts) + mark + "}"
+    text = "".join(part if isinstance(part, str) else binding_text(part) for part in binding.parts)
+    return f"the text {json.dumps(text, ensure_ascii=False)}"
+
+
+def _line_feature(text: str, folder: Path) -> Path:
+    """A feature with one scenario of one line, in `folder`, named after the line."""
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(text.encode()).hexdigest()[:12]
+    path = folder / f"step-{name}.feature"
+    path.write_text(f"Feature: skein step\n  Scenario: Step\n    {text.strip()}\n")
+    return path
+
+
+def _no_step(text: str) -> Problem:
+    return Problem(
+        "P002",
+        f"no step is named {text!r} and no step matches it as a line",
+        hint="Give a step name from skein list steps, or a line with its keyword.",
+    )
 
 
 def plan_secrets(plan: Plan, registry: Registry) -> list[str]:

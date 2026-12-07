@@ -1,0 +1,382 @@
+[
+  {
+    "id": "skein_sample.steps.merge_request_opened:merge_request_opened",
+    "name": "merge_request_opened",
+    "keyword": "When",
+    "kind": "start",
+    "pattern": "a merge request is opened in {repo}",
+    "description": "Match a pipeline for a newly opened merge request.",
+    "params": [
+      {
+        "name": "repo",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {},
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.assign:assign",
+    "name": "assign",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "assign {n:int} reviewers from {group}",
+    "description": "Assign generated sample reviewers to merge request 42.",
+    "params": [
+      {
+        "name": "n",
+        "type": "int",
+        "description": ""
+      },
+      {
+        "name": "group",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "reviewers": "list[str]"
+    },
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "assign_reviewers"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.classify:classify",
+    "name": "classify",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "classify the risk of {diff:file} as {levels:list}",
+    "description": "Classify a patch into one of the supplied risk levels.",
+    "params": [
+      {
+        "name": "diff",
+        "type": "file",
+        "description": ""
+      },
+      {
+        "name": "levels",
+        "type": "list",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "risk": "str",
+      "reason": "str"
+    },
+    "codes": {
+      "2": "high_risk"
+    },
+    "drivers": {
+      "model": [
+        "classify"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.collect:collect",
+    "name": "collect",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "collect the changed files of {mr:int}",
+    "description": "Collect changed paths and the merge request patch.",
+    "params": [
+      {
+        "name": "mr",
+        "type": "int",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "files": "list[str]",
+      "diff": "File"
+    },
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "changed_files",
+        "diff"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.comment:Comment",
+    "name": "comment",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "comment {text} on {mr:int}",
+    "description": "Post a note on a merge request.",
+    "params": [
+      {
+        "name": "text",
+        "type": "str",
+        "description": ""
+      },
+      {
+        "name": "mr",
+        "type": "int",
+        "description": ""
+      }
+    ],
+    "outputs": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "post_note"
+      ]
+    },
+    "safe": false,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.fix:fix",
+    "name": "fix",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "fix the failing checks",
+    "description": "Write the model's scripted sample fix.",
+    "params": [],
+    "outputs": {
+      "patch": "File"
+    },
+    "codes": {},
+    "drivers": {
+      "model": [
+        "propose_fix"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.judge:judge",
+    "name": "judge",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "judge the fix with the rubric",
+    "description": "Judge the scripted sample fix against the doc-string rubric.",
+    "params": [],
+    "outputs": {
+      "reason": "str"
+    },
+    "codes": {
+      "2": "rejected"
+    },
+    "drivers": {
+      "model": [
+        "judge"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.list_checks:list_checks",
+    "name": "list_checks",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "list the checks in {f:file}",
+    "description": "Read a YAML list of checks.",
+    "params": [
+      {
+        "name": "f",
+        "type": "file",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "checks": "list[str]"
+    },
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.notify:notify",
+    "name": "notify",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "notify the channel {channel} about {text}",
+    "description": "Post a notification about the named workflow failure.",
+    "params": [
+      {
+        "name": "channel",
+        "type": "str",
+        "description": ""
+      },
+      {
+        "name": "text",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {},
+    "codes": {},
+    "drivers": {
+      "chat": [
+        "post"
+      ]
+    },
+    "safe": false,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.score:score",
+    "name": "score",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "score the check {check}",
+    "description": "Score one readiness check.",
+    "params": [
+      {
+        "name": "check",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "value": "int"
+    },
+    "codes": {},
+    "drivers": {
+      "model": [
+        "score"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.sum:sum",
+    "name": "sum",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "sum {values:json}",
+    "description": "Sum the scores returned by the check passes.",
+    "params": [
+      {
+        "name": "values",
+        "type": "json",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "total": "int"
+    },
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.wait_duration:WaitDuration",
+    "name": "wait_duration",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "{d:duration}",
+    "description": "Wait for the supplied duration.",
+    "params": [
+      {
+        "name": "d",
+        "type": "duration",
+        "description": ""
+      }
+    ],
+    "outputs": {},
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.wait_file:wait_file",
+    "name": "wait_file",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "until {f} exists",
+    "description": "Wait until the named file appears.",
+    "params": [
+      {
+        "name": "f",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {},
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.wait_for_approval:WaitForApproval",
+    "name": "wait_for_approval",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "for approval from {user}",
+    "description": "Ask a person to approve and wait for the answer.",
+    "params": [
+      {
+        "name": "user",
+        "type": "str",
+        "description": ""
+      }
+    ],
+    "outputs": {
+      "approved_by": "str"
+    },
+    "codes": {
+      "2": "rejected"
+    },
+    "drivers": {
+      "chat": [
+        "ask_approval",
+        "approval_state"
+      ]
+    },
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.watch_budget:watch_budget",
+    "name": "watch_budget",
+    "keyword": "Watch",
+    "kind": "watch",
+    "pattern": "the budget before each step",
+    "description": "Stop the run when its token budget is used up.",
+    "params": [],
+    "outputs": {},
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  },
+  {
+    "id": "skein_sample.steps.watch_steps:watch_steps",
+    "name": "watch_steps",
+    "keyword": "Watch",
+    "kind": "watch",
+    "pattern": "every step",
+    "description": "Log each completed step event.",
+    "params": [],
+    "outputs": {},
+    "codes": {},
+    "drivers": {},
+    "safe": true,
+    "examples": []
+  }
+]
