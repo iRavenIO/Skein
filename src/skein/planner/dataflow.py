@@ -118,8 +118,9 @@ def _visible(graph: Graph, edge: Edge, available: dict[int, frozenset[str]]) -> 
 
 
 def _commits(line: BoundLine) -> bool:
-    """A step line commits its outputs; an `Each` line commits results and failed."""
-    return line.line.control is None or isinstance(line.line.control, Each)
+    """A step line commits its outputs; an `Each` line commits results and failed; a named
+    `Run` line commits `value` when its scenario returns one."""
+    return line.line.control is None or isinstance(line.line.control, Each | Run)
 
 
 def _producers(graph: Graph) -> dict[str, int]:
@@ -137,7 +138,18 @@ def _produces(graph: Graph, node: int, summarise: Summarise) -> State:
     line = graph.lines[node]
     control = line.line.control
     if isinstance(control, Run):  # a call shares the context: its commits stay
-        return summarise(control.target)
+        definite, possible = summarise(control.target)
+        if line.ref_name:
+            returns = [
+                isinstance(graph.lines[exit].line.control, Return)
+                for exit in graph.frame_exits(control.target)
+            ]
+            name = frozenset({line.ref_name})
+            if returns and all(returns):
+                definite |= name
+            if any(returns):
+                possible |= name
+        return definite, possible
     if _commits(line) and line.ref_name:
         name = frozenset({line.ref_name})
         return name, name
@@ -355,6 +367,8 @@ def _output(
     bound = graph.lines[node]
     if isinstance(bound.line.control, Each):
         outputs = dict(EACH_OUTPUTS)
+    elif isinstance(bound.line.control, Run):
+        outputs = {"value": "any"}
     else:
         step = plan.steps.get(bound.step_id or "")
         if step is None:  # the line matched no step; that problem is reported already

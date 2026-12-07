@@ -2,10 +2,10 @@
 
 from skein.kinds.base import BaseKind
 from skein.model.definitions import StepDef
-from skein.model.feature import Each, GoTo, Line, Run
+from skein.model.feature import Each, GoTo, Line, Return, Run
 from skein.model.plan import BoundLine, Problem
 from skein.model.protocols import FrameView, PlanView, Runtime
-from skein.model.result import FrameRequest, Outcome, Result
+from skein.model.result import Failure, FrameRequest, Outcome, Result
 
 
 class ScenarioKind(BaseKind):
@@ -29,7 +29,15 @@ class ScenarioKind(BaseKind):
 
     def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
         control = line.line.control
+        rt.begin_line(line, frame)
         if isinstance(control, GoTo):
-            rt.begin_line(line, frame)
             return Outcome.ok(Result(0), FrameRequest("jump", control.target))
+        if isinstance(control, Run):
+            return Outcome.ok(Result(0), FrameRequest("call", control.target))
+        if isinstance(control, Return):
+            try:
+                value = rt.resolve(control.value, frame)
+            except ValueError as error:
+                return Outcome.failed(Failure("error", str(error)))
+            return Outcome.ok(Result(0), FrameRequest("return", value=value))
         return super().execute(line, frame, rt)
