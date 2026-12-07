@@ -51,6 +51,12 @@ class WaitKind(BaseKind):
             if not rt.emit(STEP_BEFORE, step=line.ref_name, line=line, at=frame):
                 return Outcome.failed(Failure("vetoed", rt.veto_message))
             rt.begin_line(line, frame)
+            if rt.dry_run:
+                # A dry run treats every wait as done at once.
+                result = rt.skip_dry(line, rt.dry_capabilities(line))
+                rt.commit(frame, line, result)
+                rt.emit(STEP_AFTER, step=line.ref_name, ok=True, line=line, at=frame)
+                return Outcome.ok(result)
         base = rt.build_job(line, frame, phase="check")
         base = dataclasses.replace(base, timeout_s=step.check_timeout_s or CHECK_TIMEOUT_S)
         if state is None:

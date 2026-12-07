@@ -15,6 +15,7 @@ from skein.planner.bind import scenario_ref
 from skein.planner.dataflow import line_references
 from skein.planner.graph import FRAME_KINDS, Graph
 from skein.sdk.routes import problem as route_problem
+from skein.worker.values import matches_type
 
 DUPLICATE_NAME = "P010"
 RESERVED_NAME = "P011"
@@ -31,6 +32,7 @@ NO_DESCRIPTION = "P021"
 UNKNOWN_TAG = "P022"
 BAD_ROUTE = "P026"
 SECRET_IN_DEFAULTS = "P027"
+NO_DRY_OUTPUTS = "P028"
 
 RESERVED = ("input", "config", "each", "run")
 NEEDS = "needs:"
@@ -398,6 +400,46 @@ def check_retry(bound: BoundLine, step: StepDef | None) -> list[Problem]:
             bound.line.location,
             "Remove the retry, make every capability idempotent, "
             "or set Retry(unsafe_ok=True) on the step.",
+        )
+    ]
+
+
+def check_dry_run(
+    bound: BoundLine, step: StepDef | None, contracts: Mapping[str, DriverDef]
+) -> list[Problem]:
+    """A dry run gives `dry_outputs` for a step it does not execute: one that declares a
+    capability that is not read-only, and every Wait step. They must cover each output."""
+    if step is None or not step.outputs or step.keyword == "Watch":
+        return []
+    changing = step.keyword == "Wait"
+    for driver, names in step.drivers.items():
+        contract = contracts.get(bound.drivers.get(driver, driver))
+        for name in names:
+            capability = contract.capability(name) if contract else None
+            if capability is None or not capability.read_only:
+                changing = True
+    if not changing:
+        return []
+    given = step.dry_outputs
+    if given is None:
+        message = f"{step.name} has outputs but no dry_outputs, so it cannot be dry-run"
+    else:
+        wrong = [
+            name
+            for name, annotation in step.outputs.items()
+            if name not in given or not matches_type(given[name], annotation)
+        ]
+        if not wrong:
+            return []
+        message = (
+            f"dry_outputs of {step.name} do not give {', '.join(wrong)} with the declared type"
+        )
+    return [
+        Problem(
+            NO_DRY_OUTPUTS,
+            message,
+            bound.line.location,
+            "Declare dry_outputs with a value of the right type for every output.",
         )
     ]
 

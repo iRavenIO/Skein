@@ -81,6 +81,7 @@ def summary_lines(
     folder: str,
     warnings: Iterable[str] = (),
     skip_reason: str | None = None,
+    dry_skipped: Iterable[str] | None = None,
 ) -> list[str]:
     totals = ", ".join(f"{name} {value:g}" for name, value in sorted(metrics.items()))
     lines = [
@@ -92,4 +93,8 @@ def summary_lines(
         f"  folder: {folder}",
     ]
     lines += [f"  warning: {warning}" for warning in warnings]
+    if dry_skipped is not None:
+        skipped = list(dry_skipped)
+        lines.append(f"  dry run: {len(skipped)} line(s) not executed")
+        lines += [f"    {entry}" for entry in skipped]
     return lines

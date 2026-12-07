@@ -52,6 +52,8 @@ class WatchKind(BaseKind):
         """One watcher job for the event being emitted. A gate is waited for and retried
         as a safe step; any other watcher is submitted and collected before the run ends."""
         step = rt.definition(line)
+        if rt.dry_capabilities(line):
+            return Outcome.ok(Result(0))
         job = rt.build_job(line, frame)
         if not step.blocking:
             rt.submit_async(job)

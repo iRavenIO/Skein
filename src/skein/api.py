@@ -191,7 +191,11 @@ class Skein:
         return self._plan(path, inputs, self.registry)
 
     def _plan(
-        self, path: str | Path, inputs: Mapping[str, Any] | None, registry: Registry
+        self,
+        path: str | Path,
+        inputs: Mapping[str, Any] | None,
+        registry: Registry,
+        dry_run: bool = False,
     ) -> PlanResult:
         feature = Path(path)
         if not feature.is_absolute():
@@ -203,6 +207,7 @@ class Skein:
             self.environment,
             registry.config,
             self.root,
+            dry_run,
         )
         return PlanResult(feature, built, tuple(self.problems + problems))
 
@@ -213,10 +218,12 @@ class Skein:
         executor: Executor | str | None = None,
         driver_objects: Mapping[str, Driver] | None = None,
         console: Console | None = None,
+        dry_run: bool = False,
     ) -> Run:
-        """Run a feature. With a console, step logs, engine messages and a summary are printed."""
+        """Run a feature. With a console, step logs, engine messages and a summary are printed.
+        A dry run executes only the steps whose capabilities are all read-only (docs/03 §8)."""
         registry = self._registry_with(driver_objects)
-        planned = self._plan(path, inputs, registry)
+        planned = self._plan(path, inputs, registry, dry_run)
         if planned.plan is None or planned.problems:
             return Run(None, None, "invalid", 2, problems=planned.problems)
         built = planned.plan
@@ -245,6 +252,7 @@ class Skein:
             console,
             self.wait or self.config.wait,
             start,
+            dry_run,
         )
 
     def resume(
@@ -278,7 +286,8 @@ class Skein:
         data = json.loads((folder / "run.json").read_text())
         records = list(Journal(folder / "journal.jsonl").read())
         registry = self._registry_with(driver_objects)
-        planned = self._plan(data["feature"], records[0].get("inputs", {}), registry)
+        dry_run = bool(data.get("dry_run"))
+        planned = self._plan(data["feature"], records[0].get("inputs", {}), registry, dry_run)
         if planned.plan is None or planned.problems:
             return Run(run_id, folder, "invalid", 2, problems=planned.problems)
         built = planned.plan
@@ -292,6 +301,7 @@ class Skein:
             console,
             self.wait or "exit",
             lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
+            dry_run,
         )
 
     def runs_dir(self) -> Path:
@@ -332,6 +342,7 @@ class Skein:
         console: Console | None,
         wait_mode: str,
         setup: Callable[[EngineRuntime], RunState],
+        dry_run: bool = False,
     ) -> Run:
         """Run the controller on a new or rebuilt state, under the run's lock."""
         run_id = store.root.name
@@ -364,6 +375,7 @@ class Skein:
                 console=console,
                 mask=masker.mask,
                 wait_mode=wait_mode,
+                dry_run=dry_run,
             )
             state = setup(rt)
             status = controller.run(built, state, rt)
@@ -412,6 +424,7 @@ class Skein:
                     str(store.root),
                     rt.warnings if rt else (),
                     state.skip_reason,
+                    rt.dry_skipped if rt and dry_run else None,
                 )
             )
         return run

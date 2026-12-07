@@ -23,6 +23,12 @@ class TaskKind(BaseKind):
             return Outcome.failed(Failure("vetoed", rt.veto_message))
         rt.begin_line(line, frame)
         step = rt.definition(line)
+        skipped = rt.dry_capabilities(line)
+        if skipped:
+            result = rt.skip_dry(line, skipped)
+            rt.commit(frame, line, result)
+            rt.emit(STEP_AFTER, step=line.ref_name, ok=True, line=line, at=frame)
+            return Outcome.ok(result)
         result, job = run_with_retries(
             line, rt.build_job(line, frame), effective_retry(line, step), rt
         )

@@ -41,9 +41,12 @@ def parameters(job: StepJob, step: StepDef, project: Path, store: RunStore) -> d
     return result
 
 
-def _matches(value: Any, annotation: str) -> bool:
+def matches_type(value: Any, annotation: str) -> bool:
+    """Whether a returned output value has its declared type."""
     if annotation.startswith("list[") and annotation.endswith("]"):
-        return isinstance(value, list) and all(_matches(item, annotation[5:-1]) for item in value)
+        return isinstance(value, list) and all(
+            matches_type(item, annotation[5:-1]) for item in value
+        )
     types = {
         "str": str,
         "int": int,
@@ -67,7 +70,7 @@ def outputs(result: Result, step: StepDef, job: StepJob, store: RunStore) -> dic
     if set(result.outputs) != set(step.outputs):
         raise ValueError("output names differ from the step declaration")
     for name, annotation in step.outputs.items():
-        if not _matches(result.outputs[name], annotation):
+        if not matches_type(result.outputs[name], annotation):
             raise ValueError(f"output {name} must have type {annotation}")
     workdir = store.local_path(job.workdir)
     if workdir is None:

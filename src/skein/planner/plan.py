@@ -16,6 +16,7 @@ from skein.planner.bind import bind_line
 from skein.planner.checks import (
     check_calls,
     check_description,
+    check_dry_run,
     check_environment,
     check_inputs,
     check_kinds,
@@ -49,6 +50,7 @@ def plan(
     env: Mapping[str, str] | None = None,
     config: ProjectConfig | None = None,
     root: str | Path = ".",
+    dry_run: bool = False,
 ) -> tuple[Plan | None, list[Problem]]:
     """Parse, match, bind and check one feature file. The problems come with the plan."""
     settings = config or registry.config
@@ -114,6 +116,8 @@ def plan(
         problems += found_problems
         problems += check_retry(item, step)
         problems += check_description(item, step)
+        if dry_run:
+            problems += check_dry_run(item, step, registry.contracts)
         item, found_problems = resolve_files(item, step, Path(root))
         problems += found_problems
         checked.append(item)

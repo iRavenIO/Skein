@@ -107,7 +107,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     worst = 0
     for feature in features:
         try:
-            run = sk.run(feature, inputs, console=Console())
+            run = sk.run(feature, inputs, console=Console(), dry_run=args.dry_run)
         except ValueError as error:
             print(f"skein: {error}")
             worst = max(worst, 2)
@@ -158,6 +158,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--driver", action="append", default=[])
     run.add_argument("--wait", choices=("block", "exit"))
     run.add_argument("--all", action="store_true")
+    run.add_argument("--dry-run", action="store_true")
     resume = commands.add_parser("resume")
     resume.add_argument("run_id", nargs="?")
     resume.add_argument("--paused", action="store_true")

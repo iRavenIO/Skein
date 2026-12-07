@@ -292,3 +292,7 @@ Added while building V1. One row per decision.
 | When does resume kill a job process before running it again? | Never in V1: an executor that finds the job alive waits for it (case 2), so a rerun never meets a live process of the same job. | T8.2 |
 | Can a run interrupted in its `When` line resume? | Only if the When line committed. Otherwise resume refuses; start a new run. | T8.2 |
 | Which result does an interrupted attempt that is not safe get? | Code 1, reason `interrupted`, not retryable, journaled as its `attempt.finished`; hooks then run as for any failure. | T8.2 |
+| Which plan problem covers a dry run without `dry_outputs`? | New code `P028`, one per line: a step with outputs that a dry run does not execute (a capability that is not read-only, or any Wait step) and whose `dry_outputs` are missing or do not give every output with its declared type. | T8.3 |
+| How is a line a dry run does not execute journaled? | One `attempt.finished` with job id `<run>/<execution>/run/1`, the dry result, `skipped: "dry-run"` and the capability names; there is no `attempt.started` and no hook runs. | T8.3 |
+| Are watchers executed in a dry run? | Only those whose capabilities are all read-only. Any other watcher job is not started. | T8.3 |
+| Does a resumed dry run stay dry? | Yes: resume reads `dry_run` from `run.json`. | T8.3 |

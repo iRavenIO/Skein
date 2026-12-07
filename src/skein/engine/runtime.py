@@ -70,6 +70,7 @@ class EngineRuntime:
         self.replay_commit = False
         self.resume_execution: int | None = None
         self.rerun_interrupted = False
+        self.dry_skipped: list[str] = []  # each line a dry run did not execute
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -504,6 +505,38 @@ class EngineRuntime:
 
     def log(self, message: str, level: int = logging.ERROR) -> None:
         self.logger.log(level, message)
+
+    def dry_capabilities(self, line: BoundLine) -> list[str]:
+        """In a dry run, the line's capabilities that are not read-only, as driver.name."""
+        if not self.dry_run:
+            return []
+        step = self.definition(line)
+        found = []
+        for driver, names in step.drivers.items():
+            contract = self.registry.contracts.get(line.drivers.get(driver, driver))
+            for name in names:
+                capability = contract.capability(name) if contract else None
+                if capability is None or not capability.read_only:
+                    found.append(f"{driver}.{name}")
+        return found
+
+    def skip_dry(self, line: BoundLine, capabilities: list[str]) -> Result:
+        """The result of a line a dry run does not execute: code 0 with its dry_outputs."""
+        step = self.definition(line)
+        result = Result(0, outputs=dict(step.dry_outputs or {}))
+        self.journal.append(
+            "attempt.finished",
+            job_id=f"{self.layout.run_id}/{self.line_execution}/run/1",
+            result=to_json(result),
+            skipped="dry-run",
+            capabilities=capabilities,
+        )
+        name = line.ref_name or step.name
+        what = ", ".join(capabilities) or "wait"
+        self.dry_skipped.append(f"line {line.line.location.line} {name} ({what})")
+        if self.console:
+            self.console.engine(f"{name}: dry run, not executed ({what})")
+        return result
 
     def add_metrics(self, metrics: dict[str, float]) -> None:
         for name, value in metrics.items():
