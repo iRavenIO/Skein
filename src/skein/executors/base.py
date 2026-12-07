@@ -10,6 +10,9 @@ from skein.model.result import Result
 
 class BaseExecutor:
     type_name = ""
+    # Tags this type acts on. A tag it offers but does not enforce is a promise by the
+    # platform owner, and skein plan says so. The V1 types enforce nothing.
+    enforces: frozenset[str] = frozenset()
 
     def __init__(self, config: ExecutorInstance | None = None) -> None:
         self.config = config or ExecutorInstance(self.type_name, self.type_name)

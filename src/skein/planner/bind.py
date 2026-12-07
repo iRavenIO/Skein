@@ -11,7 +11,8 @@ from skein.sdk.patterns import compile_pattern, convert_literal
 from skein.sdk.step import File
 
 
-def _scenario_ref(name: str) -> str:
+def scenario_ref(name: str) -> str:
+    """The reference name of a call: the scenario name in snake_case."""
     name = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
     return re.sub(r"\W+", "_", name).strip("_").lower()
@@ -21,7 +22,7 @@ def bind_line(line: Line, step: StepDef | None) -> BoundLine | list[Problem]:
     if line.control is not None:
         ref = None
         if isinstance(line.control, (Run, Each)):
-            ref = line.sublines.as_name or _scenario_ref(line.control.target)
+            ref = line.sublines.as_name or scenario_ref(line.control.target)
         return BoundLine(line, None, ref_name=ref)
     if step is None or step.keyword != line.keyword:
         return [

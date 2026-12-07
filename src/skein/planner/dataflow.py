@@ -217,9 +217,19 @@ def _solve(
     return {node: (definite[node], possible[node]) for node in nodes}
 
 
+def line_references(bound: BoundLine) -> Iterator[Reference]:
+    """Every reference the line reads, from its parameters and its control line."""
+    return (reference for reference, _ in _pairs(bound, {}))
+
+
 def _references(bound: BoundLine, plan: PlanInfo) -> Iterator[tuple[Reference, ParamDef | None]]:
     step = plan.steps.get(bound.step_id or "")
-    params = {param.name: param for param in step.params} if step else {}
+    return _pairs(bound, {param.name: param for param in step.params} if step else {})
+
+
+def _pairs(
+    bound: BoundLine, params: Mapping[str, ParamDef]
+) -> Iterator[tuple[Reference, ParamDef | None]]:
     for name, binding in bound.params.items():
         if isinstance(binding, Reference):
             yield binding, params.get(name)

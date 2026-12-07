@@ -1,14 +1,3 @@
-import re
-
-from skein.kinds.scenario import ScenarioKind
-from skein.kinds.start import StartKind
-from skein.kinds.task import TaskKind
-from skein.kinds.wait import WaitKind
-from skein.kinds.watch import WatchKind
-from skein.language.parser import parse
-from skein.model.definitions import StepDef
-from skein.model.plan import BoundLine
-from skein.planner.bind import bind_line
 from skein.planner.dataflow import (
     PlanInfo,
     check_references,
@@ -16,66 +5,8 @@ from skein.planner.dataflow import (
     each_variables,
     possibly_produced,
 )
-from skein.planner.graph import CALL, HANDLER, JUMP, NEXT, RETURN, ROUTE, Graph, build_graph
-from skein.sdk.patterns import compile_pattern
-
-TABLE = {
-    keyword: kind.name
-    for kind in (StartKind(), TaskKind(), WaitKind(), WatchKind(), ScenarioKind())
-    for keyword in kind.keywords
-}
-
-Outputs = dict[str, dict[str, str]]
-
-
-def _name(text: str, used: set[str]) -> str:
-    bare = re.sub(r"\{[^}]*\}", " ", text)
-    name = re.sub(r"\W+", "_", bare).strip("_").lower() or "step"
-    while name in used:
-        name += "_x"
-    used.add(name)
-    return name
-
-
-def _pattern(text: str, type_name: str) -> str:
-    counter = iter(range(99))
-    return re.sub(r"\{[^}]*\}", lambda _: f"{{p{next(counter)}:{type_name}}}", text)
-
-
-def build(
-    text: str, outputs: Outputs | None = None, types: dict[str, str] | None = None
-) -> tuple[Graph, PlanInfo]:
-    """Parse a feature and bind every line to a step named after its words."""
-    feature, problems = parse(text, TABLE)
-    assert not problems and feature is not None, problems
-    steps: dict[str, StepDef] = {}
-    bound: list[BoundLine] = []
-    used: set[str] = set()
-    for scenario in feature.scenarios:
-        for line in scenario.lines:
-            if line.control is not None:
-                result = bind_line(line, None)
-            else:
-                name = _name(line.text, used)
-                pattern = _pattern(line.text, (types or {}).get(name, "str"))
-                definition = StepDef(
-                    id=f"steps:{name}",
-                    keyword=line.keyword,
-                    kind=TABLE[line.keyword],
-                    pattern=pattern,
-                    name=name,
-                    params=compile_pattern(pattern).params,
-                    outputs=(outputs or {}).get(name, {}),
-                )
-                steps[definition.id] = definition
-                result = bind_line(line, definition)
-            assert isinstance(result, BoundLine), result
-            bound.append(result)
-    return build_graph(feature, bound), PlanInfo(feature, steps)
-
-
-def node_of(graph: Graph, ref_name: str) -> int:
-    return next(node for node, line in enumerate(graph.lines) if line.ref_name == ref_name)
+from skein.planner.graph import CALL, HANDLER, JUMP, NEXT, RETURN, ROUTE, Graph
+from tests.unit.planner.helpers import Outputs, build, node_of
 
 
 def kinds(graph: Graph, ref_name: str) -> set[tuple[str, str]]:
