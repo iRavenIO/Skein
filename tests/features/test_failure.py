@@ -8,6 +8,7 @@ from skein_sample.drivers import Chat, GitLab, Model
 from skein.api import Run
 from skein.kinds.task import TaskKind
 from skein.sdk.driver import DriverError
+from skein.storage.journal import Journal
 from skein.testing import fake, run_feature
 from tests.features.support import FIXTURES, feature, local_steps
 
@@ -242,3 +243,80 @@ def test_row_57_a_kind_raises(sample: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert run.path == ("Main", "Report the failure")
     assert not calls(used["gitlab"], "post_note")
     assert len(calls(used["chat"], "post")) == 1
+
+
+MR = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event", "project": "group/app"}
+ROUTE = "route-new-mr.feature"
+
+
+def route_drivers() -> dict[str, Any]:
+    return {
+        "gitlab": fake(GitLab, from_yaml=FIXTURES / "gitlab.yaml"),
+        "chat": fake(Chat, from_yaml=FIXTURES / "chat.yaml"),
+        "model": fake(Model, from_yaml=FIXTURES / "model.yaml"),
+    }
+
+
+def test_row_21_gate_says_no(sample: Path) -> None:
+    config = sample / "skein.toml"
+    config.write_text(config.read_text().replace("budget.tokens = 200000", "budget.tokens = 100"))
+    used = route_drivers()
+    run = run_feature(sample / "features" / ROUTE, MR, used, root=sample)
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert run.failure is not None and run.failure.reason == "vetoed"
+    assert run.failure.step == "assign"
+    assert "token budget of 100 is used up" in run.failure.message
+    # Classify spent 120 tokens; assign never ran, so it has no execution and no hooks.
+    names = [name for name, _ in used["gitlab"].calls]
+    assert "assign_reviewers" not in names and "post_note" not in names
+    lines = [e["line"] for e in run.executions]
+    assert 25 not in lines
+    assert all(not e["hooks"] for e in run.executions)
+
+
+WATCHERS = '''from skein import Result, Retry, watch
+
+
+@watch("every step", events=["step.after"])
+def watch_steps(ctx, event):
+    """Fail on every event."""
+    raise RuntimeError(f"cannot log {event['step']}")
+
+
+@watch(
+    "the budget before each step",
+    events=["step.before"],
+    blocking=True,
+    retry=Retry(3, "0.1s"),
+)
+def watch_budget(ctx, event):
+    """Fail every time."""
+    raise RuntimeError("budget service down")
+'''
+
+
+def test_row_53_async_watcher_fails(sample: Path) -> None:
+    local_steps(sample, WATCHERS.split("\n\n\n@watch(\n")[0] + "\n")
+    run = run_feature(sample / "features" / ROUTE, MR, route_drivers(), root=sample)
+    assert (run.status, run.exit_status) == ("passed", 0), run.explain()
+    log = (run.dir / "skein.log").read_text()
+    assert "async watcher watch_steps on step.after failed: error: cannot log collect" in log
+
+
+def test_row_54_gate_fails(sample: Path) -> None:
+    local_steps(sample, WATCHERS)
+    used = route_drivers()
+    run = run_feature(sample / "features" / ROUTE, MR, used, root=sample)
+    assert (run.status, run.exit_status) == ("failed", 1)
+    assert run.failure is not None and run.failure.reason == "vetoed"
+    assert run.failure.step == "collect"
+    assert "budget service down" in run.failure.message
+    assert used["gitlab"].calls == []
+    gate_attempts = [
+        r
+        for r in Journal(run.dir / "journal.jsonl").read()
+        if r["type"] == "attempt.started" and r["job"]["step"].endswith(":watch_budget")
+    ]
+    # Three attempts for collect, three for the handler's notify line, which is vetoed too.
+    assert len(gate_attempts) == 6
+    assert run.path == ("Main", "Report the failure")

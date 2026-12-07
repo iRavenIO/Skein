@@ -281,3 +281,4 @@ Added while building V1. One row per decision.
 | In which mode does `skein resume` wait? | Exit mode, so each resume makes one check, unless `--wait block` is given. `[skein] wait` applies to `skein run` only. | T7.4 |
 | Do watcher jobs add to the metric totals? | No. A watcher's result, metrics included, goes to the log and the journal only. | T7.4 |
 | What does `resume` answer for an unknown, finished or locked run? | Status `invalid`, exit status 2, with a problem that says why. | T7.4 |
+| Row 2 used a stand-in feature until stage 7 (T4.6). | Row 2 runs the sample `route-new-mr.feature` again, with its `When` and `Wait` lines. The stand-in `tests/features/projects/route-new-mr-then.feature` is removed. | T7.5 |

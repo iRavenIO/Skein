@@ -72,7 +72,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T7.2 · Events, metrics, the watch kind
 - [x] T7.3 · The wait kind, block mode
 - [x] T7.4 · Pause: exit mode
-- [ ] T7.5 · Rows 1, 12, 21, 24–26, 53, 54
+- [x] T7.5 · Rows 1, 12, 21, 24–26, 53, 54
 
 ## Stage 8 · Resume, dry run, catalog
 

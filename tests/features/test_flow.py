@@ -56,12 +56,14 @@ def sample_feature(sample: Path, name: str) -> Path:
 
 def test_row_02_route_on_a_code(sample: Path) -> None:
     used = drivers(classify=HIGH)
-    run = run_feature(
-        PROJECTS / "route-new-mr-then.feature", {"mr_iid": 42}, drivers=used, root=sample
-    )
+    inputs = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event"}
+    inputs["project"] = "group/app"
+    run = run_feature(sample_feature(sample, "route-new-mr.feature"), inputs, used, root=sample)
     assert run.status == "passed", run.explain()
     assert run.path == ("Main", "Ask for approval", "Assign reviewers")
     assert run.outputs("classify")["risk"] == "high"
+    assert run.outputs("wait_for_approval") == {"approved_by": "lead-reviewer"}
+    assert [name for name, _ in used["chat"].calls] == ["ask_approval", "approval_state"]
     assert ("post_note", {"mr": 42, "text": "touches payments"}) in used["gitlab"].calls
 
 
@@ -133,3 +135,26 @@ def test_row_10_keep_going(sample: Path) -> None:
     run = run_feature(PROJECTS / "readiness-keep-going.feature", drivers=used, root=sample)
     assert run.status == "passed", run.explain()
     assert run.outputs("scores") == {"results": [8, None, 9], "failed": 1}
+
+
+MR = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event", "project": "group/app"}
+
+
+def test_row_01_happy_path(sample: Path) -> None:
+    used = drivers(classify=LOW)
+    run = run_feature(sample_feature(sample, "route-new-mr.feature"), MR, used, root=sample)
+    assert (run.status, run.exit_status) == ("passed", 0), run.explain()
+    assert run.path == ("Main", "Assign reviewers")
+    assert run.outputs("classify")["risk"] == "low"
+    assert ("post_note", {"mr": 42, "text": "changes one amount"}) in used["gitlab"].calls
+    assert used["chat"].calls == []
+
+
+def test_row_12_not_matched(sample: Path) -> None:
+    used = drivers()
+    inputs = {**MR, "event": "push"}
+    run = run_feature(sample_feature(sample, "route-new-mr.feature"), inputs, used, root=sample)
+    assert (run.status, run.exit_status) == ("skipped", 0)
+    assert run.reason == "event 'push' in 'group/app'"
+    assert [e["line"] for e in run.executions] == [11]
+    assert used["gitlab"].calls == [] and used["model"].calls == []
