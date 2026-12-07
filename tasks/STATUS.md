@@ -15,7 +15,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T1.2 · Results, jobs, context, events, plan, protocols
 - [x] T1.3 · Lexer
 - [x] T1.4 · References
-- [ ] T1.5 · Parser
+- [x] T1.5 · Parser
 - [ ] T1.6 · Golden tests for the documented features
 
 ## Stage 2 · SDK, registry, planner

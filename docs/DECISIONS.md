@@ -150,3 +150,6 @@ Added while building V1. One row per decision.
 | What happens to a line with a tab or odd indentation? | It is reported (`S001`, `S002`) and left out of the lexer output, so no wrong nesting level reaches the parser. | T1.3 |
 | How do reference syntax errors come back, when `find_references(text)` returns a list? | `find_references` returns only well-formed references; `check_references(text, location)` returns the `SyntaxProblem`s. | T1.4 |
 | Is a one-part reference such as `{input}` or `{classify}` valid? | No. A reference needs a namespace and a path, or a reference name and an output. | T1.4 |
+| Where are step lines of Background that are not `Watch` caught? | The parser stores every Background step line in `watch_lines`; the kinds (T2.4) report the wrong placement. | T1.5 |
+| Is `Keep going` under a line that is not `Each` a syntax problem? | Yes (`S033`): the `Each` shape is fixed text, so the parser can see it. | T1.5 |
+| `parser.py` passes 300 lines. | Fixed shapes (controls, conditions, literals, durations) live in `language/keywords.py`; the parser keeps the structure walk (about 430 lines). | T1.5 |
