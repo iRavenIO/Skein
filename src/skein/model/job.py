@@ -26,7 +26,7 @@ class StepJob:
     env: dict[str, str]  # name the step sees -> name to read where the job runs
     secret_names: list[str]
     workdir: str  # relative to the run root
-    timeout_s: int
+    timeout_s: float
     dry_run: bool
     run_view: str | None = None  # watchers only; relative to the run root
     options: dict[str, Any] = field(default_factory=dict)

@@ -112,6 +112,7 @@ def test_control_target_and_background_task() -> None:
     assert ScenarioKind().check(plan.feature.scenarios[0].lines[0], None, plan)[0].code == "K004"
 
 
-def test_execute_is_not_available_yet() -> None:
+@pytest.mark.parametrize("kind", [StartKind(), WaitKind(), WatchKind(), ScenarioKind()])
+def test_execute_is_not_available_yet_for_other_kinds(kind: object) -> None:
     with pytest.raises(NotImplementedError):
-        TaskKind().execute(None, None, None)  # type: ignore[arg-type]
+        kind.execute(None, None, None)  # type: ignore[attr-defined]

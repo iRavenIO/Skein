@@ -37,7 +37,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T3.1 · Storage: layout, journal, snapshots
 - [x] T3.2 · Worker
 - [x] T3.3 · Inline executor
-- [ ] T3.4 · Runtime and the task kind, one attempt
+- [x] T3.4 · Runtime and the task kind, one attempt
 - [ ] T3.5 · Controller for straight-line scenarios
 - [ ] T3.6 · `skein.testing`
 - [ ] T3.7 · Rows 11, 23, 43, 52

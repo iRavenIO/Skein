@@ -197,3 +197,8 @@ Added while building V1. One row per decision.
 | What happens when an abandoned inline thread finishes after timeout or cancellation? | Only the result reported by `wait` is persisted. A late thread result cannot replace it. Cancellation reports `interrupted`; the thread itself remains best effort. | T3.3 |
 | How does inline execution avoid a second call for one submitted job id? | Keep one handle per id and reject a second submission with different data. Use an existing saved result without rerunning the worker. | T3.3 |
 | How are relative executor store URLs resolved? | Resolve them under `RunInfo.project_root`, then open that run's directory. | T3.3 |
+| Kinds need to build jobs and journal line starts through the runtime, but the `Runtime` protocol had no way to do so. | Add `definition`, `begin_line` and `build_job` to the `Runtime` protocol. Kinds stay free of engine imports. | T3.4 |
+| How does a kind store new frame-local data? | Give `FrameView` a `ctx` setter. The runtime replaces the mapping; kinds never mutate it in place. | T3.4 |
+| Can step timeouts be fractional? | Yes. `StepJob.timeout_s` is a float, so short test timeouts work. | T3.4 |
+| Where do file parameters resolve? | A literal path resolves under the project root. A reference to an earlier output resolves under the run directory. | T3.4 |
+| What does a built job carry besides parameters? | Driver state, run-root file paths, the run view for watchers, and options for executor, log folder, output limit and step source. | T3.4 |

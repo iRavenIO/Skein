@@ -26,6 +26,9 @@ class FrameView(Protocol):
     @property
     def ctx(self) -> RunContext: ...
 
+    @ctx.setter
+    def ctx(self, value: RunContext) -> None: ...
+
 
 class PlanView(Protocol):
     """What a kind may see of the plan at plan time."""
@@ -42,6 +45,16 @@ class Runtime(Protocol):
 
     dry_run: bool
 
+    def definition(self, line: BoundLine) -> StepDef: ...
+    def begin_line(self, line: BoundLine, frame: FrameView) -> None: ...
+    def build_job(
+        self,
+        line: BoundLine,
+        frame: FrameView,
+        phase: str = "run",
+        attempt: int = 1,
+        error: dict[str, Any] | None = None,
+    ) -> StepJob: ...
     def run_job(self, job: StepJob) -> Result: ...
     def resolve(self, binding: Binding, frame: FrameView) -> object: ...
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None: ...
