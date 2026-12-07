@@ -95,4 +95,4 @@ Design, version 2. Nothing is implemented yet. V1 is phase 1 of the [roadmap](do
 
 ## License
 
-Apache License 2.0. Skein, its step packages and its driver packages are all open source. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache License 2.0. Skein, its step packages and its driver packages are all open source. See [LICENSE](LICENSE).

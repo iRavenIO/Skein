@@ -6,7 +6,6 @@
 skein/
 ├── README.md
 ├── LICENSE                          # Apache License 2.0
-├── NOTICE
 ├── CONTRIBUTING.md
 ├── AGENTS.md                        # how a coding agent works in this repository
 ├── CLAUDE.md                        # points to AGENTS.md
