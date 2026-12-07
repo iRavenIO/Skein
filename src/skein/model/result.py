@@ -25,6 +25,15 @@ class Result:
     reason: str | None = None
     message: str | None = None
     retryable: bool = True
+    skipped: bool = False
+
+    @classmethod
+    def fail(cls, message: str) -> Result:
+        return cls(1, reason="failed", message=message)
+
+    @classmethod
+    def skip(cls, reason: str) -> Result:
+        return cls(0, message=reason, skipped=True)
 
     def __post_init__(self) -> None:
         if isinstance(self.code, bool) or not isinstance(self.code, int):
