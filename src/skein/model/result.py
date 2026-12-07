@@ -89,3 +89,14 @@ class Outcome:
     @property
     def is_paused(self) -> bool:
         return self.status == "paused"
+
+
+@dataclass(frozen=True)
+class FrameRequest:
+    """What a scenario line asks of the frame stack. The engine turns it into an action."""
+
+    kind: Literal["jump", "call", "each", "return"]
+    scenario: str = ""
+    items: tuple[Any, ...] = ()
+    var: str = ""
+    value: Any = None

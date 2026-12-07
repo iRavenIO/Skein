@@ -22,6 +22,7 @@ from skein.planner.checks import (
     check_loops,
     check_names,
     check_retry,
+    check_routes,
     place_line,
     required_inputs,
     resolve_drivers,
@@ -94,6 +95,7 @@ def plan(
     problems += check_names(model, bound)
     problems += check_references(graph, PlanInfo(model, steps))
     problems += check_loops(graph)
+    problems += check_routes(bound, steps)
     problems += check_calls(graph, model)
     problems += check_inputs(bound, inputs or {})
 

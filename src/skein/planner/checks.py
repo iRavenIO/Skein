@@ -14,6 +14,7 @@ from skein.model.protocols import Executor, Kind, PlanView
 from skein.planner.bind import scenario_ref
 from skein.planner.dataflow import line_references
 from skein.planner.graph import FRAME_KINDS, Graph
+from skein.sdk.routes import problem as route_problem
 
 DUPLICATE_NAME = "P010"
 RESERVED_NAME = "P011"
@@ -28,6 +29,7 @@ SETTING_CONFLICT = "P019"
 UNSAFE_RETRY = "P020"
 NO_DESCRIPTION = "P021"
 UNKNOWN_TAG = "P022"
+BAD_ROUTE = "P026"
 
 RESERVED = ("input", "config", "each", "run")
 NEEDS = "needs:"
@@ -404,4 +406,28 @@ def check_kinds(
         kind = kinds.get(bound.line.kind)
         if kind is not None:
             problems.extend(kind.check(bound.line, steps.get(bound.step_id or ""), view))
+    return problems
+
+
+def check_routes(lines: Sequence[BoundLine], steps: Mapping[str, StepDef]) -> list[Problem]:
+    """A route tests a code or an output its own step declares."""
+    problems = []
+    for bound in lines:
+        step = steps.get(bound.step_id or "")
+        for route in bound.line.sublines.routes:
+            if bound.line.control is not None:
+                message: str | None = "a route belongs under a step line"
+            elif step is None:
+                continue
+            else:
+                message = route_problem(route.condition, step)
+            if message is not None:
+                problems.append(
+                    Problem(
+                        BAD_ROUTE,
+                        message,
+                        route.location,
+                        "Route on 0, a declared code, or a declared output of this step.",
+                    )
+                )
     return problems
