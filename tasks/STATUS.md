@@ -53,7 +53,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 5 · Failure
 
-- [ ] T5.1 · The attempt loop
+- [x] T5.1 · The attempt loop
 - [ ] T5.2 · Hook jobs
 - [ ] T5.3 · Handlers and `Fail with`
 - [ ] T5.4 · Rows 13–15, 18–20, 22, 51, 57

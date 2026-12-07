@@ -117,16 +117,18 @@ def test_row_08_once_per_item(sample: Path) -> None:
 
 
 def test_row_09_a_pass_fails(sample: Path) -> None:
-    failing = [SCORES[0], {"$raise": "model unavailable"}, SCORES[2]]
+    # The score step is safe, so a failing pass uses up its three attempts.
+    failing = [SCORES[0], *[{"$raise": "model unavailable"}] * 3, SCORES[2]]
     used = drivers(score={"$sequence": failing})
     run = run_feature(sample_feature(sample, "readiness.feature"), drivers=used, root=sample)
     assert (run.status, run.exit_status) == ("failed", 1)
     assert run.failure is not None and "pass 2" in (run.failure.message or "")
-    assert [name for name, _ in used["model"].calls].count("score") == 2
+    assert [name for name, _ in used["model"].calls].count("score") == 4
 
 
 def test_row_10_keep_going(sample: Path) -> None:
-    failing = [SCORES[0], {"$raise": "model unavailable"}, SCORES[2]]
+    # The score step is safe, so a failing pass uses up its three attempts.
+    failing = [SCORES[0], *[{"$raise": "model unavailable"}] * 3, SCORES[2]]
     used = drivers(score={"$sequence": failing})
     run = run_feature(PROJECTS / "readiness-keep-going.feature", drivers=used, root=sample)
     assert run.status == "passed", run.explain()

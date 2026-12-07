@@ -1,5 +1,6 @@
 """The task kind: Then lines."""
 
+from skein.kinds.attempts import effective_retry, reason_of, run_with_retries, succeeded
 from skein.kinds.base import BaseKind
 from skein.model.plan import BoundLine
 from skein.model.protocols import FrameView, Runtime
@@ -12,16 +13,13 @@ class TaskKind(BaseKind):
 
     def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
         rt.begin_line(line, frame)
-        job = rt.build_job(line, frame)
-        result = rt.run_job(job)
-        if result.code == 0 or result.code in rt.definition(line).codes:
+        step = rt.definition(line)
+        result, job = run_with_retries(
+            line, rt.build_job(line, frame), effective_retry(line, step), rt
+        )
+        if succeeded(result, step):
             rt.commit(frame, line, result)
             return Outcome.ok(result)
         return Outcome.failed(
-            Failure(
-                result.reason or "failed",
-                result.message or "",
-                result.code,
-                job.attempt,
-            )
+            Failure(reason_of(result), result.message or "", result.code, job.attempt)
         )

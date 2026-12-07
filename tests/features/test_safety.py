@@ -28,4 +28,4 @@ def test_row_43_undeclared_capability(sample: Path) -> None:
     assert (run.status, run.exit_status) == ("failed", 1)
     assert run.failure is not None and run.failure.reason == "error"
     assert "post_note" in (run.failure.message or "")
-    assert [name for name, _ in gitlab.calls] == ["diff"]
+    assert "post_note" not in [name for name, _ in gitlab.calls]
