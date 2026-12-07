@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import get_args, get_origin
 
 from skein.language.keywords import parse_duration
 from skein.language.references import PLACEHOLDER_RE, check_references, split_literal_and_refs
@@ -146,3 +147,26 @@ def accepts(type_name: str, python_type: type) -> bool:
         return issubclass(python_type, (int, float)) and not issubclass(python_type, bool)
     expected = {"duration": timedelta, "list": list, "file": File, "files": list}
     return issubclass(python_type, expected[type_name])
+
+
+def output_type_name(annotation: object) -> str:
+    if isinstance(annotation, str):
+        return annotation
+    origin = get_origin(annotation)
+    if origin is list:
+        args = get_args(annotation)
+        return "list[" + output_type_name(args[0]) + "]" if args else "list"
+    if origin is dict:
+        return "dict"
+    names = {
+        str: "str",
+        int: "int",
+        float: "float",
+        bool: "bool",
+        list: "list",
+        dict: "dict",
+        File: "File",
+    }
+    if annotation not in names:
+        raise TypeError(f"unsupported output type {annotation!r}")
+    return names[annotation]

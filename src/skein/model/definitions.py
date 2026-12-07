@@ -72,3 +72,4 @@ class StepDef:
     blocking: bool = False
     only: tuple[str, ...] = ()
     source_file: str = ""
+    default_needs: bool = True
