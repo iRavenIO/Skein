@@ -103,14 +103,17 @@ class EngineRuntime:
             return None
         if type_name == "str":
             return str(value)
+        # A path given as text (a literal, an input, a config value) is under the project
+        # root; a File output of an earlier step already names its run-root path.
         if type_name == "file":
-            if isinstance(binding, Literal):
-                return {"$file": str(value), "root": "project"}
-            return value
+            return {"$file": value, "root": "project"} if isinstance(value, str) else value
         if type_name == "files":
-            if isinstance(binding, Literal):
-                return [{"$file": path, "root": "project"} for path in value]
-            return value
+            if isinstance(value, str):
+                value = [value]
+            return [
+                {"$file": path, "root": "project"} if isinstance(path, str) else path
+                for path in value
+            ]
         if type_name in ("int", "float"):
             if isinstance(value, bool):
                 raise ValueError("boolean values cannot fill numeric parameters")

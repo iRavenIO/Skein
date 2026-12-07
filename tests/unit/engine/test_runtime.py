@@ -168,3 +168,13 @@ def test_journal_failure_prevents_submission(project: Skein, monkeypatch: Any) -
     with pytest.raises(JournalError):
         rt.kind(rt.plan.lines[0]).execute(rt.plan.lines[0], frame, rt)
     assert not stub.jobs and not frame.ctx.outputs
+
+
+def test_a_file_path_from_config_is_under_the_project_root(project: Skein) -> None:
+    rt, frame, _ = runtime(project, "    Then read {config.path} and {config.path}\n", Result(0))
+    frame.ctx = dataclasses.replace(frame.ctx, config={"path": "a.txt"})
+    line = rt.plan.lines[0]
+    rt.begin_line(line, frame)
+    params = rt.build_job(line, frame).params
+    assert params["f"] == {"$file": "a.txt", "root": "project"}
+    assert params["g"] == [{"$file": "a.txt", "root": "project"}]

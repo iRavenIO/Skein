@@ -225,3 +225,6 @@ Added while building V1. One row per decision.
 | How does the message of a failed `Each` pass name the item? | `pass <k>, item index <k-1>: <message of the pass>`, with the reason of the pass. | T4.4 |
 | Are the metrics of a failed pass added to the totals? | No. Nothing is committed for a failed line, so its metrics are not in the context either. | T4.4 |
 | How is a loop counter keyed, given that journal records are JSON? | `"<frame id>@<line>:<column>"` of the route. The whole counter map goes into every `jump` record. | T4.5 |
+| A `file` parameter filled from `{config.x}` or `{input.x}` arrived as plain text, so the step got a `str`. | Any text value for a `file` or `files` parameter is a path under the project root. A `File` output of an earlier step keeps its run-root path. This refines the T3.4 row on file parameters. | T4.6 |
+| Row 2 needs the route feature before the start kind (T7.1) and the wait kind exist. | `tests/features/projects/route-new-mr-then.feature` is the sample feature without its `When` line and with a `Then` step in place of `Wait`. T7.5 switches row 2 back to the real feature. | T4.6 |
+| How do feature tests make fake sequences span several jobs? | They pass driver objects to `run_feature`. A fake built from `skein.toml` is created anew for each job, so its `$sequence` starts again every time. | T4.6 |
