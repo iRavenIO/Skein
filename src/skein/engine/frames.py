@@ -196,8 +196,9 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
         caller.pending = None
         failure = action.failure
         if pending.each:
+            number = len(pending.results) + 1
             failure = dataclasses.replace(
-                failure, message=f"pass {len(pending.results) + 1}: {failure.message}"
+                failure, message=f"pass {number}, item index {number - 1}: {failure.message}"
             )
         return pending.line, Outcome.failed(failure), caller
     elif isinstance(action, Handler):

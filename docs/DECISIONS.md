@@ -222,3 +222,5 @@ Added while building V1. One row per decision.
 | Where does route matching live? | `sdk/routes.py`, shared by the planner check and `decide`. A named code matches through the step's `codes`; `is` and `is not` convert the literal to the output's type; a literal that cannot be converted never matches. | T4.2 |
 | The data-flow check did not know that a named `Run` line commits `value`. | A `Run` line with a reference name produces `value` (type unchecked) on every path when every exit of its scenario is a `Return` line, and on some paths when only some are. | T4.3 |
 | Where does a `Return` line's value go in the entry scenario? | Nowhere: the run ends, and the root frame's value is not committed. | T4.3 |
+| How does the message of a failed `Each` pass name the item? | `pass <k>, item index <k-1>: <message of the pass>`, with the reason of the pass. | T4.4 |
+| Are the metrics of a failed pass added to the totals? | No. Nothing is committed for a failed line, so its metrics are not in the context either. | T4.4 |

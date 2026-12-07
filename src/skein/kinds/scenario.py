@@ -40,4 +40,17 @@ class ScenarioKind(BaseKind):
             except ValueError as error:
                 return Outcome.failed(Failure("error", str(error)))
             return Outcome.ok(Result(0), FrameRequest("return", value=value))
+        if isinstance(control, Each):
+            try:
+                items = rt.resolve(control.source, frame)
+            except ValueError as error:
+                return Outcome.failed(Failure("error", str(error)))
+            if not isinstance(items, list | tuple):
+                return Outcome.failed(
+                    Failure("error", f"Each needs a list, not {type(items).__name__}")
+                )
+            return Outcome.ok(
+                Result(0),
+                FrameRequest("each", control.target, items=tuple(items), var=control.var),
+            )
         return super().execute(line, frame, rt)

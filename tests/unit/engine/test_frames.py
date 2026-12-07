@@ -150,7 +150,9 @@ def test_unwinding_a_pass_fails_the_each_line_or_keeps_going(rt: EngineRuntime) 
     frames.apply(CallEach("Pass", each, ("a", "b"), "item"), state, rt)
     decision = frames.apply(Unwind(Failure("failed", "no")), state, rt)
     assert decision is not None
-    assert decision[0] == each and decision[1].failure == Failure("failed", "pass 1: no")
+    assert decision[0] == each and decision[1].failure == Failure(
+        "failed", "pass 1, item index 0: no"
+    )
     assert len(state.stack) == 1 and state.stack[0].pending is None
 
     kept = start(rt)
