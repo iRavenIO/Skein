@@ -7,7 +7,7 @@ import dataclasses
 import json
 import os
 import traceback
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +15,7 @@ from typing import Any
 
 from skein.engine import controller
 from skein.engine.frames import RunState
+from skein.engine.resume import ResumeError, resume_paused
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
 from skein.env.masking import Masker
@@ -37,9 +38,9 @@ from skein.registry import Registry
 from skein.sdk.driver import Driver
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
-from skein.storage.lock import RunLock
+from skein.storage.lock import RunLock, RunLocked
 from skein.storage.logs import Console, append_log, summary_lines
-from skein.storage.store import open_store
+from skein.storage.store import DirectoryStore, open_store
 
 
 @dataclass(frozen=True)
@@ -220,8 +221,117 @@ class Skein:
             return Run(None, None, "invalid", 2, problems=planned.problems)
         built = planned.plan
         run_id = new_run_id()
+        store = open_store(f"file://{self.runs_dir()}", run_id)
+        root = RunContext(
+            run_id,
+            inputs=self.input_values(inputs),
+            config=self.config.config,
+            path=[built.entry],
+        )
+
+        def start(rt: EngineRuntime) -> RunState:
+            store.write_bytes(
+                rt.layout.plan_json,
+                (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
+            )
+            return RunState([], root)
+
+        return self._drive(
+            built,
+            registry,
+            store,
+            executor,
+            driver_objects,
+            console,
+            self.wait or self.config.wait,
+            start,
+        )
+
+    def resume(
+        self,
+        run_id: str,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
+        force: bool = False,
+    ) -> Run:
+        """Continue a paused run with its next check. It waits in exit mode unless `wait`
+        says otherwise, so a run that is still not done pauses again."""
+        folder = self.runs_dir() / run_id
+        if not (folder / "journal.jsonl").is_file() or not (folder / "run.json").is_file():
+            return Run(
+                run_id,
+                None,
+                "invalid",
+                2,
+                problems=(
+                    Problem(
+                        "R001",
+                        f"no run {run_id!r} in {self.runs_dir()}",
+                        hint="List the runs with skein runs.",
+                    ),
+                ),
+            )
+        data = json.loads((folder / "run.json").read_text())
+        records = list(Journal(folder / "journal.jsonl").read())
+        registry = self._registry_with(driver_objects)
+        planned = self._plan(data["feature"], records[0].get("inputs", {}), registry)
+        if planned.plan is None or planned.problems:
+            return Run(run_id, folder, "invalid", 2, problems=planned.problems)
+        built = planned.plan
+        store = open_store(f"file://{self.runs_dir()}", run_id)
+        return self._drive(
+            built,
+            registry,
+            store,
+            executor,
+            driver_objects,
+            console,
+            self.wait or "exit",
+            lambda rt: resume_paused(built, records, rt, force),
+        )
+
+    def runs_dir(self) -> Path:
         runs = Path(self.runs or self.config.store_url.removeprefix("file://"))
-        store = open_store(f"file://{Path(self.root) / runs}", run_id)
+        return runs if runs.is_absolute() else Path(self.root) / runs
+
+    def list_runs(self, status: str | None = None) -> list[dict[str, Any]]:
+        """Every run in the run store, oldest first: id, feature, status, started, waiting for."""
+        found = []
+        folder = self.runs_dir()
+        for path in sorted(folder.glob("*/run.json")) if folder.is_dir() else []:
+            try:
+                data = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if status is not None and data.get("status") != status:
+                continue
+            waiting = data.get("waiting") or {}
+            found.append(
+                {
+                    "id": data.get("id", path.parent.name),
+                    "feature": data.get("feature"),
+                    "status": data.get("status"),
+                    "started": data.get("started"),
+                    "waiting_for": waiting.get("text"),
+                    "deadline": waiting.get("deadline"),
+                }
+            )
+        return found
+
+    def _drive(
+        self,
+        built: Plan,
+        registry: Registry,
+        store: DirectoryStore,
+        executor: Executor | str | None,
+        driver_objects: Mapping[str, Driver] | None,
+        console: Console | None,
+        wait_mode: str,
+        setup: Callable[[EngineRuntime], RunState],
+    ) -> Run:
+        """Run the controller on a new or rebuilt state, under the run's lock."""
+        run_id = store.root.name
         layout = RunLayout(run_id, store)
         chosen = self._executors(executor, driver_objects)
         environment = self.environment
@@ -233,49 +343,50 @@ class Skein:
         )
         if console is not None:
             console.mask = masker.mask
-        root = RunContext(
-            run_id,
-            inputs=self.input_values(inputs),
-            config=self.config.config,
-            path=[built.entry],
-        )
-        state = RunState([], root)
+        state = RunState([], RunContext(run_id))
         status, exit_status = "failed", 4
-        with RunLock(layout):
-            rt: EngineRuntime | None = None
-            try:
-                store.write_bytes(
-                    layout.plan_json,
-                    (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
-                )
-                rt = EngineRuntime(
-                    built,
-                    registry,
-                    layout,
-                    chosen,
-                    console=console,
-                    mask=masker.mask,
-                    wait_mode=self.wait or self.config.wait,
-                )
-                status = controller.run(built, state, rt)
-                exit_status = controller.EXIT_STATUS[status]
-            except KeyboardInterrupt:
-                status, exit_status = "failed", 1
-                state.failed = True
-                state.failure = Failure("interrupted", "stopped by Ctrl-C")
-                if rt is not None:
-                    with suppress(Exception):
-                        rt.interrupt()
-                    # No run.finished record: the run stays resumable.
-                    with suppress(Exception):
-                        controller.write_run_json(rt, state, status, exit_status)
-            except Exception:
-                # The engine itself failed: keep the run inspectable, report exit status 4.
+        lock = RunLock(layout)
+        try:
+            lock.acquire()
+        except RunLocked as error:
+            problem = Problem("R002", str(error), hint="Wait for the other engine to finish.")
+            return Run(run_id, store.root, "invalid", 2, problems=(problem,))
+        rt: EngineRuntime | None = None
+        try:
+            rt = EngineRuntime(
+                built,
+                registry,
+                layout,
+                chosen,
+                console=console,
+                mask=masker.mask,
+                wait_mode=wait_mode,
+            )
+            state = setup(rt)
+            status = controller.run(built, state, rt)
+            exit_status = controller.EXIT_STATUS[status]
+        except ResumeError as error:
+            problem = Problem("R003", str(error), hint="Check the run with skein runs.")
+            return Run(run_id, store.root, "invalid", 2, problems=(problem,))
+        except KeyboardInterrupt:
+            status, exit_status = "failed", 1
+            state.failed = True
+            state.failure = Failure("interrupted", "stopped by Ctrl-C")
+            if rt is not None:
                 with suppress(Exception):
-                    append_log(store, layout.core_log, traceback.format_exc(), masker.mask)
-                if rt is not None:
-                    with suppress(Exception):
-                        controller.write_run_json(rt, state, status, exit_status)
+                    rt.interrupt()
+                # No run.finished record: the run stays resumable.
+                with suppress(Exception):
+                    controller.write_run_json(rt, state, status, exit_status)
+        except Exception:
+            # The engine itself failed: keep the run inspectable, report exit status 4.
+            with suppress(Exception):
+                append_log(store, layout.core_log, traceback.format_exc(), masker.mask)
+            if rt is not None:
+                with suppress(Exception):
+                    controller.write_run_json(rt, state, status, exit_status)
+        finally:
+            lock.release()
         run = Run(
             run_id,
             store.root,

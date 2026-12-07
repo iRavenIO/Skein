@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
-from skein.model.events import RUN_STARTED, STEP_BEFORE
+from skein.model.events import RUN_RESUMED, RUN_STARTED, STEP_BEFORE
 from skein.model.job import StepJob
 from skein.model.plan import BoundLine
 from skein.model.protocols import Executor, FrameView, Handle
@@ -68,7 +68,7 @@ class Bus:
         frame: FrameView | None = data.pop("at", None)
         if self.busy:  # watchers do not trigger watchers
             return True
-        if event == RUN_STARTED and not self.started:
+        if event in (RUN_STARTED, RUN_RESUMED) and not self.started:
             self.started = True
             background = self.rt.plan.feature.background.watch_lines
             for bound in self.rt.plan.lines:

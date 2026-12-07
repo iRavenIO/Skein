@@ -118,6 +118,30 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     return worst
 
 
+def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if bool(args.run_id) == args.paused:
+        parser.error("give a run id or --paused")
+    sk = Skein(_root(None), env_file=args.env, wait=args.wait)
+    ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
+    worst = 0
+    for run_id in ids:
+        run = sk.resume(run_id, console=Console(), force=args.force)
+        if run.problems:
+            _problems(run.problems)
+        worst = max(worst, run.exit_status)
+    return worst
+
+
+def _runs(args: argparse.Namespace) -> int:
+    sk = Skein(_root(None))
+    for entry in sk.list_runs(args.status):
+        print(
+            f"{entry['id']} | {entry['feature']} | {entry['status']} | {entry['started']} | "
+            f"{entry['waiting_for'] or '-'}"
+        )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="skein")
     parser.add_argument("--version", action="version", version=f"skein {__version__}")
@@ -129,6 +153,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--driver", action="append", default=[])
     run.add_argument("--wait", choices=("block", "exit"))
     run.add_argument("--all", action="store_true")
+    resume = commands.add_parser("resume")
+    resume.add_argument("run_id", nargs="?")
+    resume.add_argument("--paused", action="store_true")
+    resume.add_argument("--force", action="store_true")
+    resume.add_argument("--env")
+    resume.add_argument("--wait", choices=("block", "exit"))
+    runs = commands.add_parser("runs")
+    runs.add_argument("--status", choices=("passed", "failed", "skipped", "paused"))
     plan = commands.add_parser("plan")
     plan.add_argument("feature")
     plan.add_argument("--input", action="append", default=[])
@@ -145,6 +177,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     path = args.folder if args.command == "check" else getattr(args, "feature", None)
     if args.command == "run":
         return _run(args, parser)
+    if args.command == "resume":
+        return _resume(args, parser)
+    if args.command == "runs":
+        return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))
     if args.command == "plan":
         inputs: dict[str, Any] = {}

@@ -21,7 +21,12 @@ from skein.worker.execute import execute
 def find_job(store: DirectoryStore, job_id: str) -> str:
     """The path of `job.json` for a job id `<run>/<execution>/<phase>/<attempt>`."""
     _, execution, phase, attempt = job_id.rsplit("/", 3)
-    folder = phase if phase in HOOK_PHASES else f"attempt-{attempt}"
+    if phase in HOOK_PHASES:
+        folder = phase
+    elif phase in ("begin", "check"):
+        folder = f"{phase}-{attempt}"
+    else:
+        folder = f"attempt-{attempt}"
     prefix = f"steps/{int(execution):04d}-"
     for path in store.list("steps") if store.exists("steps") else []:
         parts = PurePosixPath(path).parts

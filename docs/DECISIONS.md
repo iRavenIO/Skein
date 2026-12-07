@@ -274,3 +274,10 @@ Added while building V1. One row per decision.
 | What happens when `begin` fails after its attempts? | The line fails with that reason, after its `on_failure` and `cleanup` hooks. No check runs. | T7.3 |
 | When does the last check before the deadline run? | The next check is at the earlier of now plus `poll` and the deadline. A check that is still not done at or after the deadline fails the line with reason `timeout`. | T7.3 |
 | Model data can hold times. | `to_json` writes a `datetime` as ISO text and `from_json` reads it back. | T7.3 |
+| Where does resume find the run inputs? | `run.started` journals the run inputs next to the plan hash. The configuration is read again from `skein.toml`. | T7.4 |
+| How does replay tell the counted commits from the summed ones of `Each` passes? | Each `commit` record has `count`: false when the run totals already hold its metrics. | T7.4 |
+| How does replay restore the failure of the global handler? | The handler's `jump` record carries the failure and the failing step. | T7.4 |
+| Which record ends a paused run? | `run.paused`, written by the controller after async watchers finished, with what the run waits for. A paused run has no `run.finished`. `run.json` has a `waiting` field: line, step, text, deadline, next check. | T7.4 |
+| In which mode does `skein resume` wait? | Exit mode, so each resume makes one check, unless `--wait block` is given. `[skein] wait` applies to `skein run` only. | T7.4 |
+| Do watcher jobs add to the metric totals? | No. A watcher's result, metrics included, goes to the log and the journal only. | T7.4 |
+| What does `resume` answer for an unknown, finished or locked run? | Status `invalid`, exit status 2, with a problem that says why. | T7.4 |

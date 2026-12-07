@@ -114,7 +114,7 @@ def run_with_retries(
         result = rt.run_job(job)
         if succeeded(result, step) and not result.pending:
             return result, job
-        if result.metrics:
+        if result.metrics and step.keyword != "Watch":
             # A failed attempt commits nothing, but what it spent still counts.
             rt.add_metrics(result.metrics)
         reason = reason_of(result)

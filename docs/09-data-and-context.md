@@ -83,15 +83,15 @@ The data-flow check uses the scenario graph, which is fixed at plan time:
 
 | Record | Written |
 |---|---|
-| `run.started` | once, with the plan hash |
+| `run.started` | once, with the plan hash and the run inputs |
 | `line.started` | frame, line, execution number |
 | `attempt.started` | before a job is submitted; with the `job_id`, and the executor's locator once known |
 | `attempt.finished` | with the result |
 | `hook.finished` | for `on_failure` and `cleanup` jobs |
-| `commit` | frame, version, reference name, outputs, metrics |
+| `commit` | frame, version, reference name, outputs, metrics, and whether the metrics still count to the totals |
 | `jump`, `call`, `return` | every change of the frame stack |
 | `wait.checked` | each poll, with the deadline |
-| `run.paused`, `run.resumed` | around a wait in exit mode |
+| `run.paused`, `run.resumed` | around a wait in exit mode; `run.paused` is the last record of a paused run |
 | `run.finished` | status and exit status |
 
 Replaying the journal rebuilds every frame, every context version and every loop counter. `context/<frame>.json` holds the latest snapshot of each frame for people and tools; it is a convenience, not a source.

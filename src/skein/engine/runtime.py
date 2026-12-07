@@ -339,6 +339,7 @@ class EngineRuntime:
             reference=ref,
             outputs=outputs,
             metrics=metrics,
+            count=count,
         )
         frame.ctx = updated
         if count:
@@ -376,6 +377,9 @@ class EngineRuntime:
 
     def pause(self, until: datetime) -> bool:
         """Block mode: sleep until the next check and say so; exit mode: stop the run."""
+        if self.wait_mode == "exit":
+            self.emit("run.paused", at=self.current[1] if self.current else None)
+            return False
         seconds = max((until - self.now()).total_seconds(), 0.0)
         if self.console and self.current:
             line = self.current[0]

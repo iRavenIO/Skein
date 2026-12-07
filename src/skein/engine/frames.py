@@ -227,6 +227,8 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
             frame="root",
             scenario=action.scenario,
             handler=True,
+            failure=to_json(action.failure),
+            step=action.step,
             counters=dict(state.counters),
         )
         _entered(state, rt, action.scenario, "root")

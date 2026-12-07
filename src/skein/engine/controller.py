@@ -7,7 +7,7 @@ import json
 import traceback
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from skein.engine import decide, frames
 from skein.engine.events import RootView
@@ -27,7 +27,7 @@ EXIT_STATUS = {"passed": 0, "skipped": 0, "failed": 1, "invalid": 2, "paused": 3
 def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
     if state.is_new:
         state.is_new = False
-        rt.journal.append("run.started", plan_hash=plan.hash)
+        rt.journal.append("run.started", plan_hash=plan.hash, inputs=state.root.inputs)
         root = frames.enter(plan, plan.entry, state.root, "root")
         if plan.start is not None:
             outcome = guarded(rt.kind(plan.start).execute, plan.start, root, rt)
@@ -59,6 +59,7 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
         else:
             outcome = guarded(rt.kind(line).execute, line, frame, rt)
             if outcome.is_paused:
+                rt.wait_async_watchers()
                 return finish(state, "paused", rt)
             decision = line, outcome, frame
 
@@ -93,8 +94,27 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
         state.root = state.stack[0].ctx
     exit_status = EXIT_STATUS[status]
     write_run_json(rt, state, status, exit_status)
-    rt.journal.append("run.finished", status=status, exit_status=exit_status)
+    if status == "paused":
+        # The last record of a paused run; resume looks for it.
+        rt.journal.append("run.paused", waiting=waiting(rt))
+    else:
+        rt.journal.append("run.finished", status=status, exit_status=exit_status)
     return status
+
+
+def waiting(rt: EngineRuntime) -> dict[str, Any] | None:
+    """What a paused run waits for."""
+    if rt.current is None or rt.wait_state is None:
+        return None
+    line = rt.current[0]
+    wait = rt.wait_state
+    return {
+        "line": line.line.location.line,
+        "step": line.ref_name,
+        "text": f"{line.line.written_keyword} {line.line.text}",
+        "deadline": wait.deadline.isoformat(),
+        "next_check": wait.next_check.isoformat() if wait.next_check else None,
+    }
 
 
 def write_run_json(rt: EngineRuntime, state: RunState, status: str, exit_status: int) -> None:
@@ -112,6 +132,8 @@ def write_run_json(rt: EngineRuntime, state: RunState, status: str, exit_status:
     }
     if state.skip_reason is not None:
         data["reason"] = state.skip_reason
+    if status == "paused":
+        data["waiting"] = waiting(rt)
     rt.store.write_bytes(
         rt.layout.run_json, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
     )
