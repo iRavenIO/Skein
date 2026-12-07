@@ -282,3 +282,6 @@ Added while building V1. One row per decision.
 | Do watcher jobs add to the metric totals? | No. A watcher's result, metrics included, goes to the log and the journal only. | T7.4 |
 | What does `resume` answer for an unknown, finished or locked run? | Status `invalid`, exit status 2, with a problem that says why. | T7.4 |
 | Row 2 used a stand-in feature until stage 7 (T4.6). | Row 2 runs the sample `route-new-mr.feature` again, with its `When` and `Wait` lines. The stand-in `tests/features/projects/route-new-mr-then.feature` is removed. | T7.5 |
+| How does replay restore `state.failed` of a finished run? | The `run.finished` record carries the failure (or null). | T8.1 |
+| What does a full replay compare against? | The controller writes `context/root.json` at the end of every run that is not paused. | T8.1 |
+| Is an async watcher job a pending record? | No. Nothing waits for it again, so replay leaves it out of the open attempts. | T8.1 |

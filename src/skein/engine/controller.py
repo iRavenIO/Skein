@@ -18,6 +18,7 @@ from skein.model.protocols import FrameView, Runtime
 from skein.model.result import Failure, Outcome
 from skein.model.serialize import to_json
 from skein.storage.journal import JournalError
+from skein.storage.snapshots import write_snapshot
 
 RunStatus = Literal["passed", "failed", "skipped", "paused"]
 
@@ -93,12 +94,20 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
     if state.stack:
         state.root = state.stack[0].ctx
     exit_status = EXIT_STATUS[status]
+    if status != "paused":
+        # The last root snapshot is the final root context, as replay rebuilds it.
+        write_snapshot(rt.layout, state.root)
     write_run_json(rt, state, status, exit_status)
     if status == "paused":
         # The last record of a paused run; resume looks for it.
         rt.journal.append("run.paused", waiting=waiting(rt))
     else:
-        rt.journal.append("run.finished", status=status, exit_status=exit_status)
+        rt.journal.append(
+            "run.finished",
+            status=status,
+            exit_status=exit_status,
+            failure=to_json(state.failure) if state.failure else None,
+        )
     return status
 
 

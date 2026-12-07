@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from skein.engine import frames
@@ -31,8 +31,13 @@ class Rebuilt:
     line_execution: int = 0
     current: tuple[BoundLine, Frame] | None = None
     wait: WaitState | None = None
-    pending: dict[str, Any] | None = None  # an attempt.started with no finish yet
     finished: bool = False
+    open: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @property
+    def pending(self) -> dict[str, Any] | None:
+        """The last `attempt.started` of a line, gate or hook job with no finish yet."""
+        return list(self.open.values())[-1] if self.open else None
 
 
 def rebuild(
@@ -91,18 +96,21 @@ def _replay(
         out.current = top.lines[top.index], top
         out.wait = None
     elif kind == "attempt.started":
-        out.pending = record
         jobs[record["job_id"]] = record["job"]["step"]
+        step = rt.steps.get(record["job"]["step"])
+        # An async watcher is never waited for again, so it is not a pending job.
+        if step is None or step.keyword != "Watch" or step.blocking:
+            out.open[record["job_id"]] = record
         out.execution = max(out.execution, int(record["job_id"].rsplit("/", 3)[1]))
     elif kind == "attempt.finished":
-        out.pending = None
+        out.open.pop(record["job_id"], None)
         result = record["result"]
         step = rt.steps.get(jobs.get(record["job_id"], ""))
         failed = result["code"] == 1 or result.get("pending")
         if failed and step is not None and step.keyword != "Watch":
             _add(metrics, result.get("metrics", {}))
     elif kind == "hook.finished":
-        out.pending = None
+        out.open.pop(record["job_id"], None)
     elif kind == "commit":
         assert top is not None
         ref = record["reference"]
@@ -167,6 +175,9 @@ def _replay(
             out.wait = from_json(WaitState, record["state"])
     elif kind == "run.finished":
         out.finished = True
+        state.failed = record.get("status") == "failed"
+        if record.get("failure") is not None:
+            state.failure = from_json(Failure, record["failure"])
 
 
 def _call(plan: Plan, record: dict[str, Any], caller: Frame, state: RunState, rt: Any) -> None:
