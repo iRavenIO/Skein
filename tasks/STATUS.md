@@ -35,7 +35,7 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 ## Stage 3 · Worker, inline executor, task kind
 
 - [x] T3.1 · Storage: layout, journal, snapshots
-- [ ] T3.2 · Worker
+- [x] T3.2 · Worker
 - [ ] T3.3 · Inline executor
 - [ ] T3.4 · Runtime and the task kind, one attempt
 - [ ] T3.5 · Controller for straight-line scenarios

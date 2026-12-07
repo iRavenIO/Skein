@@ -25,6 +25,7 @@ class StepJob:                       # pure data, sent as JSON
     timeout_s: int
     dry_run: bool
     run_view: str | None             # watchers only: a context snapshot, relative to the run root
+    options: dict                    # worker limits and project-relative source/log paths
 ```
 
 Three properties make a job portable:

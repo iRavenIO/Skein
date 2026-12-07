@@ -26,6 +26,7 @@ class Result:
     message: str | None = None
     retryable: bool = True
     skipped: bool = False
+    pending: bool = False
 
     @classmethod
     def fail(cls, message: str) -> Result:

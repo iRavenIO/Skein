@@ -29,6 +29,7 @@ class StepJob:
     timeout_s: int
     dry_run: bool
     run_view: str | None = None  # watchers only; relative to the run root
+    options: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.phase not in PHASES:
