@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skein"
+version = "0.0.1"
+description = "Run AI and data pipelines from checked feature files."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["PyYAML>=6"]
+
+[project.scripts]
+skein = "skein.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skein"]
