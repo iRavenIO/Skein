@@ -63,6 +63,8 @@ class RunState:
     path: list[str] = field(default_factory=list)
     in_handler: bool = False
     skip_reason: str | None = None
+    # A line still to decide on before the next line runs, set by resume.
+    decision: Decision | None = None
 
 
 @dataclass(frozen=True)
@@ -188,14 +190,20 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
             items=list(action.items),
             keep_going=action.line.line.sublines.keep_going,
         )
-        return _next_pass(state, rt)
+        return next_pass(state, rt)
     elif isinstance(action, ReturnValue):
         frame = state.stack[-1]
         frame.value = action.value
         frame.index = len(frame.lines)
     elif isinstance(action, Unwind):
         frame = state.stack.pop()
-        rt.journal.append("return", frame=frame.frame_id, value=None, failed=True)
+        rt.journal.append(
+            "return",
+            frame=frame.frame_id,
+            value=None,
+            failed=True,
+            failure=to_json(action.failure),
+        )
         caller = state.stack[-1]
         pending = caller.pending
         assert pending is not None, "an unwound frame always has a caller"
@@ -204,7 +212,7 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
             if pending.keep_going:
                 pending.results.append(None)
                 pending.failed += 1
-                return _next_pass(state, rt)
+                return next_pass(state, rt)
         caller.pending = None
         failure = action.failure
         if pending.each:
@@ -255,7 +263,7 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
     if pending.each:
         pending.results.append(frame.value)
         _add_pass_metrics(pending, frame)
-        return _next_pass(state, rt)
+        return next_pass(state, rt)
     caller.pending = None
     caller.ctx = frame.ctx
     result = Result(0)
@@ -265,7 +273,7 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
     return pending.line, Outcome.ok(result), caller
 
 
-def _next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
+def next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
     caller = state.stack[-1]
     pending = caller.pending
     assert pending is not None

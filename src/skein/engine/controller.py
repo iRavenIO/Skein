@@ -51,14 +51,19 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
         state.path = [plan.entry]
         rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
 
+    decision: frames.Decision | None = state.decision
+    state.decision = None
+    while decision is not None:
+        decision = frames.apply(decide.next(*decision, state, rt), state, rt)
+
     while state.stack:
         frame = state.stack[-1]
         line = frame.next_line()
-        decision: frames.Decision | None
         if line is None:
             decision = frames.end(state, rt)  # hands the frame's value to the caller
         else:
             outcome = guarded(rt.kind(line).execute, line, frame, rt)
+            rt.end_replay()
             if outcome.is_paused:
                 rt.wait_async_watchers()
                 return finish(state, "paused", rt)

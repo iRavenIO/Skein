@@ -285,3 +285,10 @@ Added while building V1. One row per decision.
 | How does replay restore `state.failed` of a finished run? | The `run.finished` record carries the failure (or null). | T8.1 |
 | What does a full replay compare against? | The controller writes `context/root.json` at the end of every run that is not paused. | T8.1 |
 | Is an async watcher job a pending record? | No. Nothing waits for it again, so replay leaves it out of the open attempts. | T8.1 |
+| How does resume continue a line that started but was not decided? | It runs the line again with the same execution number and no new `line.started`. Jobs the journal shows finished give their journaled result without running; the unfinished attempt follows the table of docs/03 §7. Events and retry delays of that part are not sent or waited again, and a commit already journaled is not written again. | T8.2 |
+| How does resume finish a line whose called frame returned? | The `return` record is enough: the engine decides the caller's line from it (and from the value commit if one followed). A failed `return` record carries its failure for this. | T8.2 |
+| What happens to an unfinished watcher job on resume? | It is not resumed. A gate runs again when its line starts again. | T8.2 |
+| Where does an attempt run again? | In `<folder>-r<n>` next to the first folder, with the same job id and attempt number. The worker takes the newest folder for the job id. | T8.2 |
+| When does resume kill a job process before running it again? | Never in V1: an executor that finds the job alive waits for it (case 2), so a rerun never meets a live process of the same job. | T8.2 |
+| Can a run interrupted in its `When` line resume? | Only if the When line committed. Otherwise resume refuses; start a new run. | T8.2 |
+| Which result does an interrupted attempt that is not safe get? | Code 1, reason `interrupted`, not retryable, journaled as its `attempt.finished`; hooks then run as for any failure. | T8.2 |

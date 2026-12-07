@@ -15,7 +15,7 @@ from typing import Any
 
 from skein.engine import controller
 from skein.engine.frames import RunState
-from skein.engine.resume import ResumeError, resume_paused
+from skein.engine.resume import ResumeError, resume_run
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
 from skein.env.masking import Masker
@@ -254,9 +254,12 @@ class Skein:
         driver_objects: Mapping[str, Driver] | None = None,
         console: Console | None = None,
         force: bool = False,
+        rerun_interrupted: bool = False,
     ) -> Run:
-        """Continue a paused run with its next check. It waits in exit mode unless `wait`
-        says otherwise, so a run that is still not done pauses again."""
+        """Continue a paused or interrupted run (docs/03 §7). It keeps its id and folder.
+        It waits in exit mode unless `wait` says otherwise, so a run whose wait is still
+        not done pauses again. `rerun_interrupted` runs an interrupted attempt of a step
+        that is not safe again instead of failing its line."""
         folder = self.runs_dir() / run_id
         if not (folder / "journal.jsonl").is_file() or not (folder / "run.json").is_file():
             return Run(
@@ -288,7 +291,7 @@ class Skein:
             driver_objects,
             console,
             self.wait or "exit",
-            lambda rt: resume_paused(built, records, rt, force),
+            lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
         )
 
     def runs_dir(self) -> Path:

@@ -7,12 +7,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from skein.engine import frames
-from skein.engine.frames import Frame, PendingCall, RunState
+from skein.engine.frames import Decision, Frame, PendingCall, RunState
 from skein.model.context import RunContext
 from skein.model.events import RUN_RESUMED
 from skein.model.feature import Each
 from skein.model.plan import BoundLine, Plan
-from skein.model.result import Failure, WaitState
+from skein.model.result import Failure, Outcome, Result, WaitState
 from skein.model.serialize import from_json
 
 if TYPE_CHECKING:
@@ -33,6 +33,12 @@ class Rebuilt:
     wait: WaitState | None = None
     finished: bool = False
     open: dict[str, dict[str, Any]] = field(default_factory=dict)
+    results: dict[str, Result] = field(default_factory=dict)
+    # The execution number of the top frame's line that started and was not decided yet.
+    started: int | None = None
+    committed: bool = False
+    # The caller's line after a called frame returned, until the caller moves on.
+    returned: dict[str, Any] | None = None
 
     @property
     def pending(self) -> dict[str, Any] | None:
@@ -95,6 +101,7 @@ def _replay(
         out.line_execution = record["execution"]
         out.current = top.lines[top.index], top
         out.wait = None
+        out.started, out.committed, out.returned = record["execution"], False, None
     elif kind == "attempt.started":
         jobs[record["job_id"]] = record["job"]["step"]
         step = rt.steps.get(record["job"]["step"])
@@ -104,6 +111,7 @@ def _replay(
         out.execution = max(out.execution, int(record["job_id"].rsplit("/", 3)[1]))
     elif kind == "attempt.finished":
         out.open.pop(record["job_id"], None)
+        out.results[record["job_id"]] = from_json(Result, record["result"])
         result = record["result"]
         step = rt.steps.get(jobs.get(record["job_id"], ""))
         failed = result["code"] == 1 or result.get("pending")
@@ -111,6 +119,7 @@ def _replay(
             _add(metrics, result.get("metrics", {}))
     elif kind == "hook.finished":
         out.open.pop(record["job_id"], None)
+        out.results[record["job_id"]] = from_json(Result, record["result"])
     elif kind == "commit":
         assert top is not None
         ref = record["reference"]
@@ -120,12 +129,17 @@ def _replay(
                 updated, outputs={k: v for k, v in updated.outputs.items() if k != ""}
             )
         top.ctx = updated
+        if out.started is not None:
+            out.committed = True
+        elif out.returned is not None:
+            out.returned["commit"] = record
         if record.get("count", True):
             _add(metrics, record["metrics"])
         pending = top.pending
         if pending is not None and pending.each and len(pending.results) == len(pending.items):
             top.pending = None
     elif kind == "jump":
+        out.started, out.returned = None, None
         if record.get("handler"):
             failure = from_json(Failure, record["failure"])
             state.failed, state.failure, state.in_handler = True, failure, True
@@ -150,6 +164,7 @@ def _replay(
         _entered(state, record["scenario"])
     elif kind == "call":
         assert top is not None
+        out.started, out.returned = None, None
         _call(plan, record, top, state, rt)
         _entered(state, record["scenario"])
     elif kind == "return":
@@ -157,6 +172,14 @@ def _replay(
         caller = state.stack[-1]
         pending = caller.pending
         assert pending is not None, "a returned frame always has a caller"
+        out.started = None
+        out.returned = {
+            "line": pending.line,
+            "record": record,
+            "each": pending.each,
+            "pass": len(pending.results) + 1,
+            "commit": None,
+        }
         if pending.each:
             frames._add_pass_metrics(pending, frame)
             if not record["failed"]:
@@ -222,16 +245,77 @@ def _add(totals: dict[str, float], more: dict[str, float]) -> None:
         totals[name] = totals.get(name, 0) + value
 
 
-def resume_paused(
-    plan: Plan, records: list[dict[str, Any]], rt: EngineRuntime, force: bool = False
+def resume_run(
+    plan: Plan,
+    records: list[dict[str, Any]],
+    rt: EngineRuntime,
+    force: bool = False,
+    rerun_interrupted: bool = False,
 ) -> RunState:
-    """Rebuild a paused run and set up its wait line to go on with the next check."""
-    if not records or records[-1]["type"] != "run.paused":
-        raise ResumeError("the run is not paused; only paused runs can resume yet")
+    """Rebuild a paused or interrupted run and set it up to go on (docs/03 §7)."""
+    if records and records[-1]["type"] == "run.finished":
+        raise ResumeError("the run already finished, so it is not paused or interrupted")
     rebuilt = rebuild(plan, records, rt, force)
-    if rebuilt.wait is None or rebuilt.current is None:
-        raise ResumeError("the journal has no wait state for the paused line")
+    state = rebuilt.state
+    if not state.stack:
+        raise ResumeError("the journal has no frame left to run")
+    top = state.stack[-1]
+    if (
+        plan.start is not None
+        and top.frame_id == "root"
+        and top.index == 0
+        and len(state.path) == 1
+        and not state.in_handler
+    ):
+        if rebuilt.started is None or not rebuilt.committed:
+            raise ResumeError("the run stopped before its When line finished; start a new run")
+        top.index, rebuilt.started = 1, None
     rt.journal.append("run.resumed")
-    rt.resume_state = rebuilt.wait
-    rt.emit(RUN_RESUMED, at=rebuilt.current[1])
-    return rebuilt.state
+    rt.emit(RUN_RESUMED, at=top)
+    if rebuilt.started is not None:
+        prefix = f"{rt.layout.run_id}/{rebuilt.started}/"
+        results = {k: v for k, v in rebuilt.results.items() if k.startswith(prefix)}
+        pending = rebuilt.pending
+        if pending is not None and not pending["job_id"].startswith(prefix):
+            pending = None
+        for result in results.values():
+            # Running the line again counts these once more.
+            if result.code == 1 or result.pending:
+                _add(rt.metrics, {k: -v for k, v in result.metrics.items()})
+        rt.start_replay(rebuilt.started, results, pending, rebuilt.committed, rerun_interrupted)
+        rt.resume_state = rebuilt.wait
+    elif rebuilt.returned is not None:
+        state.decision = _returned(rebuilt.returned, state, rt)
+    return state
+
+
+def _returned(returned: dict[str, Any], state: RunState, rt: EngineRuntime) -> Decision | None:
+    """Finish the caller's line of a frame that returned before the engine stopped."""
+    line: BoundLine = returned["line"]
+    record = returned["record"]
+    caller = state.stack[-1]
+    commit = returned["commit"]
+    if commit is not None:
+        result = Result(0, outputs=commit["outputs"], metrics=commit["metrics"])
+        return line, Outcome.ok(result), caller
+    if returned["each"] and caller.pending is not None:
+        return frames.next_pass(state, rt)
+    if record["failed"]:
+        saved = record.get("failure")
+        failure = (
+            from_json(Failure, saved)
+            if saved is not None
+            else Failure("error", "the called scenario failed")
+        )
+        if returned["each"]:
+            number = returned["pass"]
+            failure = dataclasses.replace(
+                failure, message=f"pass {number}, item index {number - 1}: {failure.message}"
+            )
+        return line, Outcome.failed(failure), caller
+    value = record["value"]
+    if value is None:
+        return line, Outcome.ok(Result(0)), caller
+    outputs = {"value": value}
+    rt.commit_outputs(caller, line.ref_name, outputs, {}, count=False)
+    return line, Outcome.ok(Result(0, outputs=outputs)), caller

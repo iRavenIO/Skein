@@ -28,16 +28,20 @@ def find_job(store: DirectoryStore, job_id: str) -> str:
     else:
         folder = f"attempt-{attempt}"
     prefix = f"steps/{int(execution):04d}-"
+    found: list[tuple[int, str]] = []
     for path in store.list("steps") if store.exists("steps") else []:
         parts = PurePosixPath(path).parts
-        if (
-            path.startswith(prefix)
-            and parts[-1] == "job.json"
-            and parts[-2] == folder
-            and json.loads(store.read_bytes(path)).get("job_id") == job_id
-        ):
-            return path
-    raise FileNotFoundError(f"no job.json for {job_id}")
+        if not path.startswith(prefix) or parts[-1] != "job.json":
+            continue
+        # A resumed run runs an attempt again in `<folder>-r<n>`; the newest one is the job.
+        name, _, rerun = parts[-2].partition("-r") if parts[-2] != folder else (folder, "", "0")
+        if name != folder or not rerun.isdigit():
+            continue
+        if json.loads(store.read_bytes(path)).get("job_id") == job_id:
+            found.append((int(rerun), path))
+    if not found:
+        raise FileNotFoundError(f"no job.json for {job_id}")
+    return max(found)[1]
 
 
 @contextmanager

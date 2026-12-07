@@ -19,7 +19,7 @@ from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
 from skein.model.protocols import Executor, FrameView, Handle, Kind
 from skein.model.result import Result, WaitState
-from skein.model.serialize import to_json
+from skein.model.serialize import from_json, to_json
 from skein.registry import Registry
 from skein.sdk.contract import step_hash
 from skein.sdk.patterns import convert_literal
@@ -63,6 +63,13 @@ class EngineRuntime:
         self.retries = 0
         self.warnings: list[str] = []
         self.active: tuple[Executor, Handle, StepJob] | None = None
+        # Resume runs the interrupted line again; its journaled jobs give their results.
+        self.replaying = False
+        self.replay: dict[str, Result] = {}
+        self.replay_pending: dict[str, Any] | None = None
+        self.replay_commit = False
+        self.resume_execution: int | None = None
+        self.rerun_interrupted = False
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -76,7 +83,36 @@ class EngineRuntime:
     def kind(self, line: BoundLine) -> Kind:
         return self.registry.kinds[line.line.kind]
 
+    def start_replay(
+        self,
+        execution: int,
+        results: dict[str, Result],
+        pending: dict[str, Any] | None,
+        committed: bool,
+        rerun_interrupted: bool,
+    ) -> None:
+        """Set up running the started line `execution` again after a resume."""
+        self.replaying = True
+        self.replay, self.replay_pending = dict(results), pending
+        self.replay_commit, self.resume_execution = committed, execution
+        self.rerun_interrupted = rerun_interrupted
+
+    def end_replay(self) -> None:
+        self.replaying = False
+        self.replay, self.replay_pending = {}, None
+        self.replay_commit, self.resume_execution = False, None
+
     def begin_line(self, line: BoundLine, frame: FrameView) -> None:
+        if self.resume_execution is not None:
+            # The line started before the engine stopped: same execution, no new record.
+            self.line_execution, self.resume_execution = self.resume_execution, None
+            self.current = line, frame
+            if self.console:
+                where = line.line.location.line
+                self.console.engine(
+                    f"line {where}: resumed {line.line.written_keyword} {line.line.text}"
+                )
+            return
         self.execution += 1
         self.line_execution = self.execution
         self.current = line, frame
@@ -257,12 +293,58 @@ class EngineRuntime:
         )
 
     def run_job(self, job: StepJob) -> Result:
+        if job.job_id in self.replay:
+            return self.replay.pop(job.job_id)
+        pending = self.replay_pending
+        if pending is not None and pending["job_id"] == job.job_id:
+            self.replay_pending = None
+            self.replaying = False
+            return self._resume_job(from_json(StepJob, pending["job"]))
+        self.replaying = False
         executor, handle = self.submit_job(job)
         self.active = executor, handle, job
         result = executor.wait(handle)
         self.active = None
         self.finish_job(executor, handle, job, result)
         return result
+
+    def _resume_job(self, job: StepJob) -> Result:
+        """The attempt that started before the engine stopped, by docs/03 §7."""
+        executor = self.executors[job.options["executor"]]
+        read_result = getattr(executor, "read_result", None)
+        saved: Result | None = read_result(job) if read_result is not None else None
+        if saved is not None:
+            self.finish_job(executor, None, job, saved)
+            return saved
+        handle = executor.find(job.job_id)
+        if handle is not None:
+            self.active = executor, handle, job
+            result = executor.wait(handle)
+            self.active = None
+            self.finish_job(executor, handle, job, result)
+            return result
+        line = self.current[0] if self.current else None
+        safe = job.phase != "run" or (line is not None and line.safe)
+        if safe or self.rerun_interrupted:
+            return self.run_job(self._rerun(job))
+        result = Result(
+            1,
+            reason="interrupted",
+            message="the engine stopped while this attempt ran; it may or may not have happened",
+            retryable=False,
+        )
+        self.finish_job(executor, None, job, result)
+        return result
+
+    def _rerun(self, job: StepJob) -> StepJob:
+        """The same attempt in a new folder `<folder>-r<n>`."""
+        options = dict(job.options)
+        logdir = str(options.get("logdir", ""))
+        number = 1
+        while self.store.exists(f"{logdir}-r{number}"):
+            number += 1
+        options["logdir"] = f"{logdir}-r{number}"
+        return dataclasses.replace(job, options=options)
 
     def submit_job(self, job: StepJob) -> tuple[Executor, Handle]:
         executor = self.executors[job.options["executor"]]
@@ -284,14 +366,17 @@ class EngineRuntime:
             )
         return executor, handle
 
-    def finish_job(self, executor: Executor, handle: Handle, job: StepJob, result: Result) -> None:
+    def finish_job(
+        self, executor: Executor, handle: Handle | None, job: StepJob, result: Result
+    ) -> None:
         step = self.steps.get(job.step)
         if step is not None and step.keyword == "Watch":
             ref = step.name
         else:
             ref = (self.current[0].ref_name if self.current else None) or job.step
         # Only a job with secrets can have a masked output.
-        lines = list(executor.logs(handle)) if self.console or job.secret_names else []
+        wanted = handle is not None and (self.console or job.secret_names)
+        lines = list(executor.logs(handle)) if handle is not None and wanted else []
         if any(OUTPUT_MASKED in text for text in lines):
             self.warnings.append(f"{ref}: {OUTPUT_MASKED}")
         if self.console:
@@ -327,6 +412,10 @@ class EngineRuntime:
     ) -> None:
         """Commit a new context version. `count` is false when the run totals already hold
         the metrics, as for the summed metrics of the passes of an `Each` line."""
+        if self.replay_commit:
+            # Journaled and replayed before the engine stopped.
+            self.replay_commit = False
+            return
         updated = frame.ctx.commit(ref or "", outputs, metrics)
         if ref is None:
             updated = dataclasses.replace(
@@ -367,6 +456,9 @@ class EngineRuntime:
         self.bus.submit(job)
 
     def emit(self, event: str, **data: Any) -> bool:
+        if self.replaying:
+            # The events of the part of the line that ran before the engine stopped.
+            return True
         if event == "step.retrying" and not self.bus.busy:
             self.retries += 1
             if self.console:
@@ -393,7 +485,8 @@ class EngineRuntime:
         return True
 
     def sleep(self, seconds: float) -> None:
-        time.sleep(seconds)
+        if not self.replaying:
+            time.sleep(seconds)
 
     def now(self) -> datetime:
         return datetime.now(UTC)

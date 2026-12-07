@@ -125,7 +125,12 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
     worst = 0
     for run_id in ids:
-        run = sk.resume(run_id, console=Console(), force=args.force)
+        run = sk.resume(
+            run_id,
+            console=Console(),
+            force=args.force,
+            rerun_interrupted=args.rerun_interrupted,
+        )
         if run.problems:
             _problems(run.problems)
         worst = max(worst, run.exit_status)
@@ -157,6 +162,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("run_id", nargs="?")
     resume.add_argument("--paused", action="store_true")
     resume.add_argument("--force", action="store_true")
+    resume.add_argument("--rerun-interrupted", action="store_true")
     resume.add_argument("--env")
     resume.add_argument("--wait", choices=("block", "exit"))
     runs = commands.add_parser("runs")
