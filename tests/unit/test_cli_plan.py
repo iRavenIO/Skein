@@ -1,0 +1,129 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from skein import Skein
+from skein.cli import main
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: Any) -> Path:
+    (tmp_path / "steps").mkdir()
+    (tmp_path / "features").mkdir()
+    (tmp_path / "skein.toml").write_text(
+        '[executors.local]\ntype="local"\noffers=["gpu"]\n[executors.local.tags.gpu]\nworkers=2\n'
+    )
+    (tmp_path / "steps/work.py").write_text(
+        'from skein import then\n@then("work {value:int}", needs=["gpu"])\n'
+        'def work(ctx, value):\n    """Do the work."""\n'
+        '    raise AssertionError("planning must not run steps")\n'
+    )
+    (tmp_path / "features/work.feature").write_text(
+        "Feature: Work\n  Scenario: Main\n    Then work {input.value}\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_plan_inputs_placement_and_lock(project: Path, capsys: Any) -> None:
+    assert main(["plan", "features/work.feature", "--input", "value=42", "--lock"]) == 0
+    output = capsys.readouterr().out
+    assert "Required inputs: value" in output
+    assert "Placement: line | step | executor instance | tags | settings" in output
+    assert 'local | gpu | {"workers": 2}' in output
+    assert "Accepted, not enforced: gpu" in output
+    assert (project / "skein.lock").is_file()
+    assert main(["check", "features"]) == 0
+    result = Skein(project).plan("features/work.feature", {"value": 42})
+    assert not result.problems and result.lines and result.plan.hash
+
+
+def test_missing_input_and_file_are_problems(project: Path, capsys: Any) -> None:
+    assert main(["plan", "features/work.feature"]) == 2
+    output = capsys.readouterr().out
+    assert "work.feature:3:5: input value was not given" in output
+    assert "  Run it with --input value=<value>." in output
+    assert main(["plan", "missing.feature"]) == 2
+    assert "cannot read" in capsys.readouterr().out
+    assert main(["check", "missing"]) == 2
+    assert "no feature files found" in capsys.readouterr().out
+
+
+def test_check_reports_all_features(project: Path, capsys: Any) -> None:
+    for name in ("a", "b"):
+        (project / f"features/{name}.feature").write_text(
+            f"Feature: {name}\n  Scenario: Main\n    Then unknown {name}\n"
+        )
+    assert main(["check", "features"]) == 2
+    output = capsys.readouterr().out
+    assert "a.feature:3:5:" in output and "b.feature:3:5:" in output
+
+
+def test_strict_import_scan(project: Path, capsys: Any) -> None:
+    path = project / "steps/work.py"
+    path.write_text(path.read_text() + "\nimport urllib.parse\n")
+    assert main(["check", "features"]) == 0
+    assert main(["check", "features", "--strict"]) == 2
+    assert "step module imports urllib.parse directly" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("category", ["steps", "drivers", "kinds", "executors"])
+def test_list_json(project: Path, capsys: Any, category: str) -> None:
+    assert main(["list", category, "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert isinstance(data, list)
+    if category != "drivers":
+        assert data
+    assert main(["list", category]) == 0
+
+
+def test_invalid_input_syntax(project: Path) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["plan", "features/work.feature", "--input", "value"])
+    assert error.value.code == 2
+
+
+def test_shell_inputs_and_lock_errors(project: Path, monkeypatch: Any, capsys: Any) -> None:
+    config = project / "skein.toml"
+    config.write_text(config.read_text() + '\n[inputs.env]\nvalue="WORK_VALUE"\n')
+    monkeypatch.setenv("WORK_VALUE", "42")
+    assert main(["plan", "features/work.feature"]) == 0
+    (project / "skein.lock").write_text("not valid toml")
+    assert main(["check", "features"]) == 2
+    assert "cannot read skein.lock" in capsys.readouterr().out
+    assert main(["plan", "features/work.feature", "--lock"]) == 2
+    assert "cannot write skein.lock" in capsys.readouterr().out
+
+
+def test_literal_file_cannot_escape_project(project: Path) -> None:
+    (project / "steps/work.py").write_text(
+        'from skein import then\n@then("read {path:file}")\n'
+        'def read(ctx, path):\n    """Read a file."""\n'
+    )
+    feature = project / "features/work.feature"
+    feature.write_text("Feature: Work\n  Scenario: Main\n    Then read ../outside.txt\n")
+    assert "P024" in {p.code for p in Skein(project).plan(feature).problems}
+
+
+def test_missing_configuration(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["list", "steps"]) == 2
+    assert "cannot load skein.toml" in capsys.readouterr().out
+
+
+def test_file_globs_expand_and_reject_symlinks(project: Path) -> None:
+    (project / "steps/work.py").write_text(
+        'from skein import then\n@then("read {paths:files}")\n'
+        'def read(ctx, paths):\n    """Read files."""\n'
+    )
+    (project / "b.txt").write_text("b")
+    (project / "a.txt").write_text("a")
+    feature = project / "features/work.feature"
+    feature.write_text("Feature: Work\n  Scenario: Main\n    Then read *.txt\n")
+    result = Skein(project).plan(feature)
+    assert not result.problems
+    assert result.lines[0].params["paths"].value == ["a.txt", "b.txt"]
+    (project / "escape.txt").symlink_to(project.parent / "outside.txt")
+    assert "P024" in {p.code for p in Skein(project).plan(feature).problems}

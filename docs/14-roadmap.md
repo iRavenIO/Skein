@@ -10,13 +10,15 @@ flowchart LR
     P4 --> P5["Phase 5<br/>Argo and Airflow"]
 ```
 
-| Phase | Delivers | Done when |
-|---|---|---|
-| **1 · Local proof of concept** | The core, the five kinds, the `local` and `inline` executors, the journal and resume, `skein.testing`, the CLI and the Python API, the sample package on fakes. | Every row of the [test matrix](12-testing.md#the-test-matrix) passes. |
-| **2 · Real drivers** | `git`, GitLab and model driver packages (contract, implementation, fixtures). A first step package for review and evaluation. Memory and traces as drivers. The GitLab CI/CD component. | The route-new-merge-requests feature runs on a real repository in CI. |
-| **3 · Docker executor** | The `docker` executor type: one container per job, settings from tags, a bind-mounted store. Closes the "step code can open sockets" gap. | The smoke tests pass on the Docker executor. |
-| **4 · Server and Temporal** | An object store with `sync` access and project snapshots; run inputs from events; waits that survive without a scheduled resume; the `temporal` executor type. | A wait of several days survives a restart of every component. |
-| **5 · Argo and Airflow** | Their executor types; compiling a `Plan`, or the part placed on one instance, to a native workflow. | The same feature runs unchanged on each. |
+| Phase | Delivers | Done when | Status |
+|---|---|---|---|
+| **1 · Local proof of concept** | The core, the five kinds, the `local` and `inline` executors, the journal and resume, `skein.testing`, the CLI and the Python API, the sample package on fakes. | Every row of the [test matrix](12-testing.md#the-test-matrix) passes. | Done (version 0.1.0) |
+| **2 · Real drivers** | `git`, GitLab and model driver packages (contract, implementation, fixtures). A first step package for review and evaluation. Memory and traces as drivers. The GitLab CI/CD component. | The route-new-merge-requests feature runs on a real repository in CI. | Not started |
+| **3 · Docker executor** | The `docker` executor type: one container per job, settings from tags, a bind-mounted store. Closes the "step code can open sockets" gap. | The smoke tests pass on the Docker executor. | Not started |
+| **4 · Server and Temporal** | An object store with `sync` access and project snapshots; run inputs from events; waits that survive without a scheduled resume; the `temporal` executor type. | A wait of several days survives a restart of every component. | Not started |
+| **5 · Argo and Airflow** | Their executor types; compiling a `Plan`, or the part placed on one instance, to a native workflow. | The same feature runs unchanged on each. | Not started |
+
+Phase 1 is done: every row of the test matrix has a passing test (`tests/test_matrix_complete.py` checks that each row has one).
 
 Nothing in a later phase changes the feature language or the step contract.
 

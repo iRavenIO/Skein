@@ -1,0 +1,259 @@
+"""Parse command-line arguments."""
+
+import argparse
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from skein import __version__
+from skein.api import PlanResult, Skein
+from skein.model.plan import Problem
+from skein.registry.catalog import catalog_json, catalog_markdown
+from skein.storage.logs import Console
+
+
+def _root(path: str | None) -> Path:
+    start = Path(path).resolve() if path else Path.cwd()
+    if not start.is_dir():
+        start = start.parent
+    return next((p for p in (start, *start.parents) if (p / "skein.toml").is_file()), Path.cwd())
+
+
+def _problems(problems: Sequence[Problem]) -> None:
+    for problem in problems:
+        at = problem.location
+        prefix = f"{at.file}:{at.line}:{at.column}" if at else "<project>:1:1"
+        print(f"{prefix}: {problem.message}")
+        if problem.hint:
+            print(f"  {problem.hint}")
+
+
+def _plan(result: PlanResult) -> None:
+    for bound in result.lines:
+        line = bound.line
+        print(f"{line.location.line}: {line.keyword} {line.text} -> {bound.step_id or 'control'}")
+    print("Required inputs: " + (", ".join(result.required_inputs) or "none"))
+    print("Placement: line | step | executor instance | tags | settings")
+    for bound in result.lines:
+        print(
+            f"{bound.line.location.line} | {bound.ref_name or '-'} | "
+            f"{bound.executor or '-'} | {', '.join(bound.tags) or '-'} | "
+            f"{json.dumps(bound.settings, sort_keys=True)}"
+        )
+        if bound.not_enforced:
+            print("  Accepted, not enforced: " + ", ".join(bound.not_enforced))
+
+
+def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
+    if category == "steps":
+        return sk.catalog()
+    if category == "drivers":
+        return [
+            {
+                "name": name,
+                "contract": contract.name,
+                "capabilities": [cap.name for cap in contract.capabilities],
+            }
+            for name, contract in sk.registry.contracts.items()
+        ]
+    if category == "kinds":
+        return [
+            {"name": name, "keywords": list(kind.keywords)}
+            for name, kind in sk.registry.kinds.items()
+        ]
+    return [
+        {"name": name, "type": instance.type, "offers": list(instance.offers)}
+        for name, instance in sk.config.executors.items()
+    ]
+
+
+def _run_inputs(items: Sequence[str], parser: argparse.ArgumentParser) -> dict[str, Any]:
+    """`k=v` gives the text v; `k=@file` gives the text of the file. Binding converts types."""
+    inputs: dict[str, Any] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            parser.error("--input must be k=v or k=@file")
+        if value.startswith("@"):
+            try:
+                value = Path(value[1:]).read_text().removesuffix("\n")
+            except OSError as error:
+                parser.error(f"--input {key}: cannot read {value[1:]}: {error}")
+        inputs[key] = value
+    return inputs
+
+
+def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    drivers: dict[str, str] = {}
+    for item in args.driver:
+        name, sep, use = item.partition("=")
+        if not sep or not name or not use:
+            parser.error("--driver must be name=fake:FILE")
+        drivers[name] = use
+    target = Path(args.feature).resolve()
+    if target.is_dir() and not args.all:
+        print(f"{args.feature} is a folder; add --all to run every feature in it")
+        return 2
+    try:
+        sk = Skein(_root(args.feature), env_file=args.env, drivers=drivers, wait=args.wait)
+    except ValueError as error:
+        print(f"skein: {error}")
+        return 2
+    inputs = _run_inputs(args.input, parser)
+    features = sk.features(target) if target.is_dir() else [target]
+    if not features:
+        print(f"no feature files found in {args.feature}")
+        return 2
+    worst = 0
+    for feature in features:
+        try:
+            run = sk.run(feature, inputs, console=Console(), dry_run=args.dry_run)
+        except ValueError as error:
+            print(f"skein: {error}")
+            worst = max(worst, 2)
+            continue
+        if run.problems:
+            _problems(run.problems)
+        worst = max(worst, run.exit_status)
+    return worst
+
+
+def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if bool(args.run_id) == args.paused:
+        parser.error("give a run id or --paused")
+    sk = Skein(_root(None), env_file=args.env, wait=args.wait)
+    ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
+    worst = 0
+    for run_id in ids:
+        run = sk.resume(
+            run_id,
+            console=Console(),
+            force=args.force,
+            rerun_interrupted=args.rerun_interrupted,
+        )
+        if run.problems:
+            _problems(run.problems)
+        worst = max(worst, run.exit_status)
+    return worst
+
+
+def _runs(args: argparse.Namespace) -> int:
+    sk = Skein(_root(None))
+    for entry in sk.list_runs(args.status):
+        print(
+            f"{entry['id']} | {entry['feature']} | {entry['status']} | {entry['started']} | "
+            f"{entry['waiting_for'] or '-'}"
+        )
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="skein")
+    parser.add_argument("--version", action="version", version=f"skein {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run")
+    run.add_argument("feature")
+    run.add_argument("--input", action="append", default=[])
+    run.add_argument("--env")
+    run.add_argument("--driver", action="append", default=[])
+    run.add_argument("--wait", choices=("block", "exit"))
+    run.add_argument("--all", action="store_true")
+    run.add_argument("--dry-run", action="store_true")
+    resume = commands.add_parser("resume")
+    resume.add_argument("run_id", nargs="?")
+    resume.add_argument("--paused", action="store_true")
+    resume.add_argument("--force", action="store_true")
+    resume.add_argument("--rerun-interrupted", action="store_true")
+    resume.add_argument("--env")
+    resume.add_argument("--wait", choices=("block", "exit"))
+    runs = commands.add_parser("runs")
+    runs.add_argument("--status", choices=("running", "passed", "failed", "skipped", "paused"))
+    plan = commands.add_parser("plan")
+    plan.add_argument("feature")
+    plan.add_argument("--input", action="append", default=[])
+    plan.add_argument("--env")
+    plan.add_argument("--lock", action="store_true")
+    check = commands.add_parser("check")
+    check.add_argument("folder", nargs="?")
+    check.add_argument("--env")
+    check.add_argument("--strict", action="store_true")
+    catalog = commands.add_parser("catalog")
+    catalog.add_argument("--format", choices=("md", "json"), default="md")
+    describe = commands.add_parser("describe")
+    describe.add_argument("text")
+    step = commands.add_parser("step")
+    step.add_argument("line")
+    step.add_argument("--input", action="append", default=[])
+    step.add_argument("--env")
+    listing = commands.add_parser("list")
+    listing.add_argument("category", choices=("steps", "drivers", "kinds", "executors"))
+    listing.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    path = args.folder if args.command == "check" else getattr(args, "feature", None)
+    if args.command == "run":
+        return _run(args, parser)
+    if args.command == "resume":
+        return _resume(args, parser)
+    if args.command == "runs":
+        return _runs(args)
+    sk = Skein(_root(path), env_file=getattr(args, "env", None))
+    if args.command == "catalog":
+        entries = sk.catalog()
+        print(catalog_json(entries) if args.format == "json" else catalog_markdown(entries), end="")
+        _problems(sk.problems)
+        return 2 if sk.problems else 0
+    if args.command == "describe":
+        found = sk.describe(args.text)
+        if found.step is None:
+            _problems(found.problems)
+            return 2
+        print(found.markdown(), end="")
+        return 0
+    if args.command == "step":
+        alone = sk.step(args.line, _run_inputs(args.input, parser), console=Console())
+        if alone.problems:
+            _problems(alone.problems)
+        return alone.exit_status
+    if args.command == "plan":
+        inputs: dict[str, Any] = {}
+        for item in args.input:
+            key, sep, value = item.partition("=")
+            if not sep or not key:
+                parser.error("--input must be k=v")
+            try:
+                inputs[key] = json.loads(value)
+            except json.JSONDecodeError:
+                inputs[key] = value
+        result = sk.plan(Path(args.feature).resolve(), inputs)
+        _plan(result)
+        _problems(result.problems)
+        if result.problems:
+            return 2
+        if args.lock:
+            try:
+                print(f"Lock written: {sk.lock(result)}")
+            except (OSError, ValueError) as error:
+                _problems(
+                    [
+                        Problem(
+                            "P023",
+                            f"cannot write skein.lock: {error}",
+                            hint="Correct skein.lock and check folder permissions.",
+                        )
+                    ]
+                )
+                return 2
+        return 0
+    if args.command == "check":
+        problems = sk.check(Path(args.folder).resolve() if args.folder else None, args.strict)
+        _problems(problems)
+        return 2 if problems else 0
+    data = _list(sk, args.category)
+    if args.json:
+        print(json.dumps(data, indent=2))
+    else:
+        for entry in data:
+            print(" | ".join(f"{key}: {value}" for key, value in entry.items()))
+    _problems(sk.problems)
+    return 2 if sk.problems else 0

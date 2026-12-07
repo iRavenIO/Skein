@@ -1,0 +1,10 @@
+answers:
+  changed_files: ["src/pay.py", "tests/test_pay.py"]
+  diff: |
+    --- a/src/pay.py
+    +++ b/src/pay.py
+    @@ -1 +1 @@
+    -amount = 1
+    +amount = 2
+  assign_reviewers: ["platform-reviewer-1", "platform-reviewer-2"]
+  post_note: "note-42"

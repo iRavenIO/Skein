@@ -1,0 +1,81 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skein"
+version = "0.1.0"
+description = "Run AI and data pipelines from checked feature files."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["PyYAML>=6"]
+
+[project.scripts]
+skein = "skein.cli:main"
+
+[project.entry-points."skein.kinds"]
+start = "skein.kinds.start:StartKind"
+task = "skein.kinds.task:TaskKind"
+scenario = "skein.kinds.scenario:ScenarioKind"
+wait = "skein.kinds.wait:WaitKind"
+watch = "skein.kinds.watch:WatchKind"
+
+[project.entry-points."skein.executors"]
+local = "skein.executors.local:LocalExecutor"
+inline = "skein.executors.inline:InlineExecutor"
+
+[project.entry-points.pytest11]
+skein = "skein.testing.plugin"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML", "skein-sample"]
+
+[tool.uv.sources]
+skein-sample = { path = "examples/skein_sample", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skein"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["skein", "skein.*"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["smoke: runs the real CLI and subprocesses"]
+[tool.importlinter]
+root_packages = ["skein"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: static imports point down only"
+type = "layers"
+layers = [
+    "skein.cli",
+    "skein.testing",
+    "skein.api",
+    "skein.planner | skein.engine",
+    "skein.registry",
+    "skein.kinds | skein.executors",
+    "skein.worker",
+    "skein.sdk",
+    "skein.language | skein.env | skein.storage",
+    "skein.model",
+]
+
+[[tool.importlinter.contracts]]
+name = "The registry loads kinds and executors through entry points only"
+type = "forbidden"
+source_modules = ["skein.registry"]
+forbidden_modules = ["skein.kinds", "skein.executors"]

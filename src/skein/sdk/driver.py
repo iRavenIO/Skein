@@ -1,0 +1,140 @@
+"""Driver, capability and the driver store."""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from dataclasses import is_dataclass
+from pathlib import Path
+from typing import Any, ClassVar, TypeVar, get_type_hints
+
+from skein.model.definitions import CapabilityDef, DriverDef
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+def capability(read_only: bool = False, idempotent: bool = False) -> Callable[[F], F]:
+    def decorate(fn: F) -> F:
+        fn.__dict__["_skein_capability"] = (read_only, idempotent or read_only)
+        return fn
+
+    return decorate
+
+
+class DriverError(Exception):
+    def __init__(self, message: str, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.message = message
+        self.retryable = retryable
+
+
+class DriverStore:
+    def __init__(self, root: str | Path, mask: Callable[[str], str] | None = None) -> None:
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.mask = mask or (lambda value: value)
+
+    @staticmethod
+    def key(*parts: object) -> str:
+        data = json.dumps(parts, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return hashlib.sha256(data.encode()).hexdigest()
+
+    def _path(self, key: str) -> Path:
+        return self.root / (self.key(key) + ".json")
+
+    def get(self, key: str) -> Any:
+        try:
+            return json.loads(self._path(key).read_text())
+        except FileNotFoundError:
+            return None
+
+    def put(self, key: str, value: object) -> None:
+        data = self.mask(json.dumps(value, allow_nan=False))
+        fd, name = tempfile.mkstemp(dir=self.root, prefix=".write-")
+        try:
+            with os.fdopen(fd, "w") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(name, self._path(key))
+        finally:
+            Path(name).unlink(missing_ok=True)
+
+    def get_or(self, key: str, fn: Callable[[], Any]) -> Any:
+        if self._path(key).exists():
+            return self.get(key)
+        value = fn()
+        self.put(key, value)
+        return value
+
+    def record_call(self, name: str, kwargs: dict[str, Any]) -> None:
+        with (self.root / "calls.jsonl").open("a") as stream:
+            stream.write(self.mask(json.dumps([name, kwargs], allow_nan=False)) + "\n")
+
+
+class Driver:
+    env: ClassVar[list[str]] = []
+    store: DriverStore | None = None
+    calls: list[tuple[str, dict[str, Any]]]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        for name, method in cls.__dict__.items():
+            flags = getattr(method, "_skein_capability", None)
+            if flags is None:
+                continue
+            for base in cls.__mro__[1:]:
+                inherited = getattr(base.__dict__.get(name), "_skein_capability", None)
+                if inherited is not None and flags != inherited:
+                    raise TypeError(f"capability {name} must keep its contract flags")
+
+    @classmethod
+    def contract_class(cls) -> type[Driver]:
+        for base in reversed(cls.__mro__):
+            if issubclass(base, Driver) and any(
+                hasattr(value, "_skein_capability") for value in base.__dict__.values()
+            ):
+                return base
+        raise TypeError(f"{cls.__name__} has no driver contract")
+
+    @classmethod
+    def contract(cls) -> DriverDef:
+        contract = cls.contract_class()
+        capabilities = []
+        for name, method in contract.__dict__.items():
+            flags = getattr(method, "_skein_capability", None)
+            if flags is None:
+                continue
+            signature = inspect.signature(method)
+            returns = get_type_hints(method).get("return")
+            return_name = (
+                f"{returns.__module__}:{returns.__qualname__}"
+                if isinstance(returns, type) and is_dataclass(returns)
+                else None
+            )
+            capabilities.append(
+                CapabilityDef(
+                    name,
+                    flags[0],
+                    flags[1],
+                    tuple(p for p in signature.parameters if p != "self"),
+                    return_name,
+                )
+            )
+        return DriverDef(
+            f"{contract.__module__}:{contract.__qualname__}",
+            tuple(contract.env),
+            tuple(capabilities),
+        )
+
+    @classmethod
+    def implements(cls, other_contract: type[Driver] | DriverDef) -> bool:
+        wanted = other_contract.contract() if isinstance(other_contract, type) else other_contract
+        actual = cls.contract()
+        return actual.name == wanted.name and all(
+            actual.capability(cap.name) == cap for cap in wanted.capabilities
+        )

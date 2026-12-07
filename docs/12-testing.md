@@ -10,9 +10,13 @@ Shipped with the library, generic, and free of any real system:
 | `fake(Contract, answers=… \| from_yaml=…)` | Builds an implementation of any driver contract that answers from a script and records calls. |
 | `contract_suite(Contract, make)` | One test class that every implementation of a contract must pass, the real one and the fake. |
 | `plan_feature(path, inputs)` | Plans only; returns the problems. |
-| pytest plugin | Loaded through the `pytest11` entry point: the `skein_project` fixture, readable failures with the run's path and the failing step's log. |
+| pytest plugin | Loaded through the `pytest11` entry point. `skein_project` returns a function that copies a project without `.runs`, `__pycache__` or `.git` into the test's temporary folder. |
 
-On the command line, `--driver gitlab=fake:fixtures/mr42.yaml` gives the same fake to a real run on the local executor.
+Use `assert run.status == "passed", run.explain()` for failures with the run's path and the failing attempt's log. `contract_suite` calls capabilities with sample values from their parameter annotations and checks return types one level into containers.
+
+`run_feature` accepts `root=` and `dry_run=`. Its temporary runs folder stays after the call so a test can inspect it; delete that folder when finished. `plan_feature` also accepts `root=`.
+
+On the command line, `--driver gitlab=fake:fixtures/gitlab.yaml` gives the same fake to a real run on the local executor. A fake keeps each `$sequence` position in its driver store so it continues across jobs.
 
 ## A test
 
@@ -22,7 +26,7 @@ from skein_sample.drivers import GitLab, Model, Chat
 
 
 def test_high_risk_asks_for_approval():
-    gitlab = fake(GitLab, from_yaml="fixtures/mr42.yaml")
+    gitlab = fake(GitLab, from_yaml="fixtures/gitlab.yaml")
     model = fake(Model, answers={"classify": {"label": "high", "reason": "touches payments", "tokens": 120}})
     chat = fake(Chat, answers={"ask_approval": "request-1", "approval_state": "approved"})
 
@@ -32,8 +36,8 @@ def test_high_risk_asks_for_approval():
         drivers={"gitlab": gitlab, "model": model, "chat": chat},
     )
 
-    assert run.status == "passed"
-    assert run.path == ["Main", "Ask for approval", "Assign reviewers"]
+    assert run.status == "passed", run.explain()
+    assert run.path == ("Main", "Ask for approval", "Assign reviewers")
     assert run.outputs("classify")["risk"] == "high"
     assert ("post_note", {"mr": 42, "text": "touches payments"}) in gitlab.calls
 ```
@@ -48,6 +52,8 @@ flowchart LR
 
 Smoke tests exist because the inline executor does not exercise environment isolation, timeouts by signal, or crash handling.
 
+`tests/conftest.py` replaces retry sleeps and records their delays. Crash tests in rows 27 and 28 kill the engine and the worker's process group, as a machine crash would. Killing only the engine leaves the worker alive, so resume waits for it.
+
 ## What phase 1 builds
 
 The core, the five kinds, both executors, the journal, and a sample package `skein_sample` with driver contracts (`GitLab`, `Model`, `Chat`), steps and features, all running on fakes:
@@ -55,11 +61,13 @@ The core, the five kinds, both executors, the journal, and a sample package `ske
 | Keyword | Sample step patterns |
 |---|---|
 | `When` | a merge request is opened in {repo} |
-| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} |
+| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} about {text} |
 | `Wait` | {d:duration}; until {f} exists; for approval from {user} |
 | `Watch` | every step; the budget before each step |
 
 Sample features: route new merge requests, readiness score, fix loop, wait demo, failure demo.
+
+The sample assignment targets merge request 42 with generated reviewers. Fix requests a scripted patch with an empty check list; judge uses sample fix text and the doc-string rubric. These steps do not read hidden run context.
 
 ## The test matrix
 
@@ -78,7 +86,7 @@ Every row is one feature test unless marked (smoke).
 | 7 | call returns | `Run "S"`, S jumps to T, T ends | control continues after the `Run` line |
 | 8 | once per item | readiness with 3 checks | 3 passes in order; `results` is `[8, 5, 9]` |
 | 9 | a pass fails | pass 2 fails, no `Keep going` | pass 3 does not run; the line fails |
-| 10 | keep going | pass 2 fails, `Keep going` | 3 passes; `results` has an empty entry; `failed` is 1 |
+| 10 | keep going | pass 2 fails, `Keep going` | 3 passes; `results` has a `None` entry; `failed` is 1 |
 | 11 | same step twice | two lines, one with `As:` | both outputs readable |
 | 12 | not matched | the `When` step returns skip | skipped; exit 0; nothing else ran |
 
@@ -91,7 +99,7 @@ Every row is one feature test unless marked (smoke).
 | 15 | no retry on `Result.fail` | a safe step returns fail | 1 attempt |
 | 16 | timeout (smoke) | a step sleeps past its timeout | killed; `cleanup` still runs; reason `timeout` |
 | 17 | worker crash (smoke) | a step calls `os._exit(9)` | reason `crashed`; retried if safe |
-| 18 | local handler | `On fail go to` under the line | recovery scenario runs; passed |
+| 18 | local handler | `On fail go to:` under the line | recovery scenario runs; passed |
 | 19 | global handler | no local handler | handler runs once; failed; exit 1 |
 | 20 | handler fails | the handler's own step fails | the run ends failed; no loop |
 | 21 | gate says no | budget used up | the step does not run; reason `vetoed`; no hooks |

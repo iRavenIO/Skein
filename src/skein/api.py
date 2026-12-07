@@ -1,0 +1,673 @@
+"""The Skein class: the Python API."""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import hashlib
+import json
+import os
+import tempfile
+import traceback
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from skein.engine import controller
+from skein.engine.frames import RunState
+from skein.engine.resume import ResumeError, resume_run
+from skein.engine.runtime import EngineRuntime
+from skein.env.config import DriverBinding, load_config
+from skein.env.masking import Masker
+from skein.env.resolve import ResolvedEnv, resolve_env
+from skein.executors.base import BaseExecutor
+from skein.executors.inline import InlineExecutor
+from skein.model.binding import Binding, Literal, Reference
+from skein.model.context import RunContext
+from skein.model.definitions import StepDef
+from skein.model.feature import Location
+from skein.model.job import HOOK_PHASES
+from skein.model.plan import BoundLine, Plan, Problem
+from skein.model.protocols import Executor
+from skein.model.result import Failure
+from skein.model.serialize import to_json
+from skein.planner.dataflow import line_references
+from skein.planner.lock import check_lock, entries_of, write_lock
+from skein.planner.plan import plan as plan_feature
+from skein.planner.plan import steps_of
+from skein.planner.validation import check_step_imports
+from skein.registry import Registry
+from skein.registry.catalog import step_markdown
+from skein.sdk.driver import Driver
+from skein.storage.journal import Journal
+from skein.storage.layout import RunLayout, new_run_id
+from skein.storage.lock import RunLock, RunLocked
+from skein.storage.logs import Console, append_log, summary_lines
+from skein.storage.store import DirectoryStore, open_store
+
+
+@dataclass(frozen=True)
+class PlanResult:
+    """What `Skein.plan` answers: the plan, and why it is or is not usable."""
+
+    path: Path
+    plan: Plan | None
+    problems: tuple[Problem, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    @property
+    def lines(self) -> tuple[BoundLine, ...]:
+        return self.plan.lines if self.plan else ()
+
+    @property
+    def required_inputs(self) -> tuple[str, ...]:
+        return self.plan.required_inputs if self.plan else ()
+
+
+@dataclass(frozen=True)
+class Run:
+    """A finished, paused or refused run."""
+
+    id: str | None
+    dir: Path | None
+    status: str
+    exit_status: int
+    path: tuple[str, ...] = ()
+    problems: tuple[Problem, ...] = ()
+    failure: Failure | None = None
+    context: RunContext | None = field(default=None, repr=False)
+    reason: str | None = None  # why the When step skipped the run
+
+    def outputs(self, ref: str) -> dict[str, Any]:
+        """The committed outputs of one reference name."""
+        if self.context is None or ref not in self.context.outputs:
+            raise KeyError(f"no outputs for {ref!r}")
+        return dict(self.context.outputs[ref])
+
+    @property
+    def executions(self) -> list[dict[str, Any]]:
+        """Every line execution, with its attempts and results, from the journal."""
+        if self.dir is None or not (self.dir / "journal.jsonl").exists():
+            return []
+        found: dict[int, dict[str, Any]] = {}
+        for record in Journal(self.dir / "journal.jsonl").read():
+            if record["type"] == "line.started":
+                found[record["execution"]] = {
+                    "execution": record["execution"],
+                    "frame": record["frame"],
+                    "line": record["line"],
+                    "attempts": [],
+                    "hooks": [],
+                    "outputs": None,
+                }
+            elif record["type"] in ("attempt.started", "attempt.finished", "hook.finished"):
+                _, execution, phase, attempt = record["job_id"].rsplit("/", 3)
+                if int(execution) not in found:
+                    continue  # a watcher job: its own execution, not a line
+                group = "hooks" if phase in HOOK_PHASES else "attempts"
+                attempts = found[int(execution)][group]
+                entry = next((a for a in attempts if a["job_id"] == record["job_id"]), None)
+                if entry is None:
+                    entry = {
+                        "job_id": record["job_id"],
+                        "phase": phase,
+                        "attempt": int(attempt),
+                        "result": None,
+                    }
+                    attempts.append(entry)
+                if record["type"] != "attempt.started":
+                    entry["result"] = record["result"]
+            elif record["type"] == "commit" and found:
+                found[max(found)]["outputs"] = record["outputs"]
+        return list(found.values())
+
+    def explain(self) -> str:
+        """A readable account of the run: where it went and the failing step's log."""
+        lines = [f"run {self.id}: {self.status} (exit status {self.exit_status})"]
+        lines += [f"  {problem.code} {problem.message}" for problem in self.problems]
+        if self.dir is not None:
+            lines.append(f"folder: {self.dir}")
+        if self.path:
+            lines.append("path: " + " > ".join(self.path))
+        if self.failure is not None:
+            lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
+        if self.reason is not None:
+            lines.append(f"skipped: {self.reason}")
+        failing = next(
+            (
+                execution
+                for execution in reversed(self.executions)
+                if execution["attempts"]
+                and (execution["attempts"][-1]["result"] or {}).get("code", 1) == 1
+            ),
+            None,
+        )
+        if failing is not None and self.dir is not None:
+            attempt = failing["attempts"][-1]
+            for log in sorted(self.dir.glob(f"steps/{failing['execution']:04d}-*/*/step.log")):
+                if log.parent.name == f"attempt-{attempt['attempt']}":
+                    lines.append(f"log of {log.parent.parent.name}:")
+                    lines += ["  " + text for text in log.read_text().splitlines()]
+        return "\n".join(lines)
+
+
+@dataclass
+class Skein:
+    """A project: its configuration, its steps and drivers, and its features."""
+
+    root: str | Path = "."
+    # The file given with --env; relative to the current directory.
+    env_file: str | Path | None = None
+    # Where run folders go; replaces the [store] url when given.
+    runs: str | Path | None = None
+    # Driver name -> `use` value, from --driver; replaces the binding in skein.toml.
+    drivers: Mapping[str, str] | None = None
+    # --wait block | exit; the [skein] wait setting when not given.
+    wait: str | None = None
+    registry: Registry = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.root = Path(self.root).resolve()
+        self.config = load_config(self.root)
+        if self.drivers:
+            bindings = dict(self.config.drivers)
+            for name, use in self.drivers.items():
+                if name not in bindings:
+                    raise ValueError(f"--driver names an unknown driver {name!r}")
+                bindings[name] = dataclasses.replace(bindings[name], use=use)
+            self.config = dataclasses.replace(self.config, drivers=bindings)
+        self.registry = Registry(self.config, self.root)
+
+    @property
+    def problems(self) -> list[Problem]:
+        """Problems of the project itself: its configuration and its step sources."""
+        return list(self.registry.problems)
+
+    @property
+    def environment(self) -> ResolvedEnv:
+        return resolve_env(os.environ, self.env_file, self.config.env_defaults)
+
+    def plan(self, path: str | Path, inputs: Mapping[str, Any] | None = None) -> PlanResult:
+        return self._plan(path, inputs, self.registry)
+
+    def _plan(
+        self,
+        path: str | Path,
+        inputs: Mapping[str, Any] | None,
+        registry: Registry,
+        dry_run: bool = False,
+    ) -> PlanResult:
+        feature = Path(path)
+        if not feature.is_absolute():
+            feature = Path(self.root) / feature
+        built, problems = plan_feature(
+            feature,
+            registry,
+            self.input_values(inputs),
+            self.environment,
+            registry.config,
+            self.root,
+            dry_run,
+        )
+        return PlanResult(feature, built, tuple(self.problems + problems))
+
+    def run(
+        self,
+        path: str | Path,
+        inputs: Mapping[str, Any] | None = None,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
+        dry_run: bool = False,
+    ) -> Run:
+        """Run a feature. With a console, step logs, engine messages and a summary are printed.
+        A dry run executes only the steps whose capabilities are all read-only (docs/03 §8)."""
+        registry = self._registry_with(driver_objects)
+        planned = self._plan(path, inputs, registry, dry_run)
+        if planned.plan is None or planned.problems:
+            return Run(None, None, "invalid", 2, problems=planned.problems)
+        built = planned.plan
+        run_id = new_run_id()
+        store = open_store(f"file://{self.runs_dir()}", run_id)
+        root = RunContext(
+            run_id,
+            inputs=self.input_values(inputs),
+            config=self.config.config,
+            path=[built.entry],
+        )
+
+        def start(rt: EngineRuntime) -> RunState:
+            store.write_bytes(
+                rt.layout.plan_json,
+                (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
+            )
+            return RunState([], root)
+
+        return self._drive(
+            built,
+            registry,
+            store,
+            executor,
+            driver_objects,
+            console,
+            self.wait or self.config.wait,
+            start,
+            dry_run,
+        )
+
+    def resume(
+        self,
+        run_id: str,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
+        force: bool = False,
+        rerun_interrupted: bool = False,
+    ) -> Run:
+        """Continue a paused or interrupted run (docs/03 §7). It keeps its id and folder.
+        It waits in exit mode unless `wait` says otherwise, so a run whose wait is still
+        not done pauses again. `rerun_interrupted` runs an interrupted attempt of a step
+        that is not safe again instead of failing its line."""
+        folder = self.runs_dir() / run_id
+        if not (folder / "journal.jsonl").is_file() or not (folder / "run.json").is_file():
+            return Run(
+                run_id,
+                None,
+                "invalid",
+                2,
+                problems=(
+                    Problem(
+                        "R001",
+                        f"no run {run_id!r} in {self.runs_dir()}",
+                        hint="List the runs with skein runs.",
+                    ),
+                ),
+            )
+        data = json.loads((folder / "run.json").read_text())
+        records = list(Journal(folder / "journal.jsonl").read())
+        registry = self._registry_with(driver_objects)
+        dry_run = bool(data.get("dry_run"))
+        planned = self._plan(data["feature"], records[0].get("inputs", {}), registry, dry_run)
+        if planned.plan is None or planned.problems:
+            return Run(run_id, folder, "invalid", 2, problems=planned.problems)
+        built = planned.plan
+        store = open_store(f"file://{self.runs_dir()}", run_id)
+        return self._drive(
+            built,
+            registry,
+            store,
+            executor,
+            driver_objects,
+            console,
+            self.wait or "exit",
+            lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
+            dry_run,
+        )
+
+    def runs_dir(self) -> Path:
+        runs = Path(self.runs or self.config.store_url.removeprefix("file://"))
+        return runs if runs.is_absolute() else Path(self.root) / runs
+
+    def list_runs(self, status: str | None = None) -> list[dict[str, Any]]:
+        """Every run in the run store, oldest first: id, feature, status, started, waiting for."""
+        found = []
+        folder = self.runs_dir()
+        for path in sorted(folder.glob("*/run.json")) if folder.is_dir() else []:
+            try:
+                data = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if status is not None and data.get("status") != status:
+                continue
+            waiting = data.get("waiting") or {}
+            found.append(
+                {
+                    "id": data.get("id", path.parent.name),
+                    "feature": data.get("feature"),
+                    "status": data.get("status"),
+                    "started": data.get("started"),
+                    "waiting_for": waiting.get("text"),
+                    "deadline": waiting.get("deadline"),
+                }
+            )
+        return found
+
+    def _drive(
+        self,
+        built: Plan,
+        registry: Registry,
+        store: DirectoryStore,
+        executor: Executor | str | None,
+        driver_objects: Mapping[str, Driver] | None,
+        console: Console | None,
+        wait_mode: str,
+        setup: Callable[[EngineRuntime], RunState],
+        dry_run: bool = False,
+    ) -> Run:
+        """Run the controller on a new or rebuilt state, under the run's lock."""
+        run_id = store.root.name
+        layout = RunLayout(run_id, store)
+        chosen = self._executors(executor, driver_objects)
+        environment = self.environment
+        for instance in chosen.values():
+            if isinstance(instance, BaseExecutor):
+                instance.environment = environment
+        masker = Masker(
+            environment[name] for name in plan_secrets(built, registry) if name in environment
+        )
+        if console is not None:
+            console.mask = masker.mask
+        state = RunState([], RunContext(run_id))
+        status, exit_status = "failed", 4
+        lock = RunLock(layout)
+        try:
+            lock.acquire()
+        except RunLocked as error:
+            problem = Problem("R002", str(error), hint="Wait for the other engine to finish.")
+            return Run(run_id, store.root, "invalid", 2, problems=(problem,))
+        rt: EngineRuntime | None = None
+        try:
+            rt = EngineRuntime(
+                built,
+                registry,
+                layout,
+                chosen,
+                console=console,
+                mask=masker.mask,
+                wait_mode=wait_mode,
+                dry_run=dry_run,
+            )
+            state = setup(rt)
+            status = controller.run(built, state, rt)
+            exit_status = controller.EXIT_STATUS[status]
+        except ResumeError as error:
+            problem = Problem("R003", str(error), hint="Check the run with skein runs.")
+            return Run(run_id, store.root, "invalid", 2, problems=(problem,))
+        except KeyboardInterrupt:
+            status, exit_status = "failed", 1
+            state.failed = True
+            state.failure = Failure("interrupted", "stopped by Ctrl-C")
+            if rt is not None:
+                with suppress(Exception):
+                    rt.interrupt()
+                # No run.finished record: the run stays resumable.
+                with suppress(Exception):
+                    controller.write_run_json(rt, state, status, exit_status)
+        except Exception:
+            # The engine itself failed: keep the run inspectable, report exit status 4.
+            with suppress(Exception):
+                append_log(store, layout.core_log, traceback.format_exc(), masker.mask)
+            if rt is not None:
+                with suppress(Exception):
+                    controller.write_run_json(rt, state, status, exit_status)
+        finally:
+            lock.release()
+        run = Run(
+            run_id,
+            store.root,
+            status,
+            exit_status,
+            tuple(state.root.path),
+            failure=state.failure,
+            context=state.root,
+            reason=state.skip_reason,
+        )
+        if console is not None:
+            console.summary(
+                summary_lines(
+                    status,
+                    exit_status,
+                    run.path,
+                    len(run.executions),
+                    rt.retries if rt else 0,
+                    rt.metrics if rt else {},
+                    str(store.root),
+                    rt.warnings if rt else (),
+                    state.skip_reason,
+                    rt.dry_skipped if rt and dry_run else None,
+                )
+            )
+        return run
+
+    def _executors(
+        self, executor: Executor | str | None, driver_objects: Mapping[str, Driver] | None
+    ) -> dict[str, Executor]:
+        if executor is None and driver_objects is None:
+            return dict(self.registry.executors)
+        chosen: Executor
+        if executor is None or executor == "inline":
+            chosen = InlineExecutor(dict(driver_objects or {}))
+        elif isinstance(executor, str):
+            if driver_objects is not None:
+                raise ValueError("driver objects need the inline executor")
+            if executor not in self.registry.executor_types:
+                raise ValueError(f"unknown executor type {executor!r}")
+            chosen = self.registry.executor_types[executor]()
+        else:
+            chosen = executor
+        # One chosen executor replaces every configured one for this run.
+        return {name: chosen for name in self.registry.executors}
+
+    def _registry_with(self, objects: Mapping[str, Driver] | None) -> Registry:
+        """The registry with driver objects in place of their skein.toml bindings."""
+        if not objects:
+            return self.registry
+        drivers = dict(self.config.drivers)
+        contracts = dict(self.registry.contracts)
+        for name, driver in objects.items():
+            if not isinstance(driver, Driver):
+                raise TypeError(f"driver object {name!r} must be a Driver")
+            definition = type(driver).contract()
+            contracts[name] = definition
+            old = drivers.get(name)
+            drivers[name] = DriverBinding(
+                f"{type(driver).__module__}:{type(driver).__qualname__}",
+                old.env_map if old else {},
+                {},
+                definition.name,
+            )
+        registry = copy.copy(self.registry)
+        registry.config = dataclasses.replace(self.config, drivers=drivers)
+        registry.contracts = contracts
+        return registry
+
+    def input_values(self, inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        environment = self.environment
+        values = {
+            name: environment[variable]
+            for name, variable in self.config.inputs_env.items()
+            if variable in environment
+        }
+        values.update(inputs or {})
+        return values
+
+    def features(self, folder: str | Path | None = None) -> list[Path]:
+        where = Path(folder) if folder else Path(self.root) / self.config.features
+        if not where.is_absolute():
+            where = Path(self.root) / where
+        if where.is_file():
+            return [where]
+        return sorted(where.rglob("*.feature"))
+
+    def check(self, folder: str | Path | None = None, strict: bool = False) -> list[Problem]:
+        problems = self.problems
+        features = self.features(folder)
+        if not features:
+            where = Path(self.root) / (folder or self.config.features)
+            problems.append(
+                Problem(
+                    "P005",
+                    "no feature files found",
+                    Location(str(where), 1),
+                    "Give an existing feature file or folder.",
+                )
+            )
+        for feature in features:
+            result = self.plan(feature)
+            # Checking a feature lists required run inputs but does not require run values.
+            problems += [p for p in result.problems if p.code != "P012" and p not in self.problems]
+            if result.plan is not None:
+                try:
+                    problems += check_lock(
+                        self.root,
+                        self.feature_key(feature),
+                        result.lines,
+                        self.steps_of(result.plan),
+                    )
+                except (OSError, ValueError) as error:
+                    problems.append(
+                        Problem(
+                            "P023",
+                            f"cannot read skein.lock: {error}",
+                            Location(str(Path(self.root) / "skein.lock"), 1),
+                            "Correct skein.lock or regenerate it.",
+                        )
+                    )
+        if strict:
+            problems += check_step_imports(self.source_files())
+        return problems
+
+    def source_files(self) -> Sequence[Path]:
+        return sorted(
+            {Path(step.source_file) for step in self.registry.sources.all() if step.source_file}
+        )
+
+    def catalog(self) -> list[dict[str, Any]]:
+        return self.registry.catalog()
+
+    def describe(self, text: str) -> Description:
+        """One step by its name or id, or the step a feature line matches and how each
+        parameter of that line is bound."""
+        entries = self.catalog()
+        found = next((e for e in entries if text in (e["name"], e["id"])), None)
+        if found is not None:
+            return Description(found)
+        with tempfile.TemporaryDirectory(prefix="skein-describe-") as folder:
+            result = self.plan(_line_feature(text, Path(folder)))
+            bound = result.lines[0] if result.lines else None
+            if bound is None or bound.step_id is None:
+                # The one-line feature is gone after this call; its location means nothing.
+                problems = tuple(
+                    dataclasses.replace(p, location=None)
+                    for p in result.problems
+                    if p not in self.problems
+                )
+                return Description(None, problems=problems or (_no_step(text),))
+        entry = next(e for e in entries if e["id"] == bound.step_id)
+        bindings = {name: binding_text(value) for name, value in bound.params.items()}
+        return Description(entry, bindings)
+
+    def step(
+        self,
+        text: str,
+        inputs: Mapping[str, Any] | None = None,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+        console: Console | None = None,
+    ) -> Run:
+        """Run one feature line alone, wrapped in a one-line feature. It may read only
+        `input` and `config`."""
+        path = _line_feature(text, self.runs_dir() / ".steps")
+        planned = self._plan(path, inputs, self._registry_with(driver_objects))
+        problems = [
+            Problem(
+                "P029",
+                f"skein step reads only input and config, not {binding_text(reference)}",
+                bound.line.location,
+                "Give the value as --input instead.",
+            )
+            for bound in planned.lines
+            for reference in line_references(bound)
+            if reference.namespace not in ("input", "config")
+        ]
+        if problems:
+            return Run(None, None, "invalid", 2, problems=tuple(problems))
+        return self.run(path, inputs, executor, driver_objects, console)
+
+    def feature_key(self, path: Path) -> str:
+        return str(path.relative_to(self.root)) if path.is_relative_to(self.root) else str(path)
+
+    def lock(self, result: PlanResult) -> Path:
+        if result.plan is None or result.problems:
+            raise ValueError("cannot lock an invalid plan")
+        return write_lock(
+            self.root,
+            self.feature_key(result.path),
+            entries_of(result.lines, self.steps_of(result.plan)),
+        )
+
+    def steps_of(self, built: Plan) -> dict[str, StepDef]:
+        return steps_of(built, self.registry)
+
+
+@dataclass(frozen=True)
+class Description:
+    """What `Skein.describe` answers: the step's catalog entry, and for a line how each
+    parameter is bound."""
+
+    step: dict[str, Any] | None
+    bindings: dict[str, str] = field(default_factory=dict)
+    problems: tuple[Problem, ...] = ()
+
+    def markdown(self) -> str:
+        if self.step is None:
+            return ""
+        lines = step_markdown(self.step)
+        if self.bindings:
+            lines += ["| Parameter | Bound to |", "|---|---|"]
+            lines += [f"| {name} | {value} |" for name, value in self.bindings.items()]
+            lines.append("")
+        return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def binding_text(binding: Binding) -> str:
+    """A bound parameter as the feature line writes it."""
+    if isinstance(binding, Literal):
+        return f"the value {json.dumps(binding.value, ensure_ascii=False)}"
+    if isinstance(binding, Reference):
+        mark = "?" if binding.optional else ""
+        # A reference to a line's outputs is written without its namespace.
+        parts = binding.path if binding.namespace == "ref" else (binding.namespace, *binding.path)
+        return "{" + ".".join(parts) + mark + "}"
+    text = "".join(part if isinstance(part, str) else binding_text(part) for part in binding.parts)
+    return f"the text {json.dumps(text, ensure_ascii=False)}"
+
+
+def _line_feature(text: str, folder: Path) -> Path:
+    """A feature with one scenario of one line, in `folder`, named after the line."""
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(text.encode()).hexdigest()[:12]
+    path = folder / f"step-{name}.feature"
+    path.write_text(f"Feature: skein step\n  Scenario: Step\n    {text.strip()}\n")
+    return path
+
+
+def _no_step(text: str) -> Problem:
+    return Problem(
+        "P002",
+        f"no step is named {text!r} and no step matches it as a line",
+        hint="Give a step name from skein list steps, or a line with its keyword.",
+    )
+
+
+def plan_secrets(plan: Plan, registry: Registry) -> list[str]:
+    """Every secret variable a line of the plan reads, after a binding's env map."""
+    found: list[str] = []
+    steps = {step.id: step for step in registry.sources.all()}
+    for line in plan.lines:
+        step = steps.get(line.step_id or "")
+        if step is not None:
+            found += [d.split(":")[0] for d in step.env if d.endswith(":secret")]
+        for binding_name in line.drivers.values():
+            contract = registry.contracts.get(binding_name)
+            binding = registry.config.drivers.get(binding_name)
+            for declared in contract.env if contract else ():
+                if declared.endswith(":secret"):
+                    name = declared.split(":")[0]
+                    found.append(binding.env_map.get(name, name) if binding else name)
+    return list(dict.fromkeys(found))

@@ -6,7 +6,6 @@
 skein/
 ├── README.md
 ├── LICENSE                          # Apache License 2.0
-├── NOTICE
 ├── CONTRIBUTING.md
 ├── AGENTS.md                        # how a coding agent works in this repository
 ├── CLAUDE.md                        # points to AGENTS.md
@@ -14,36 +13,45 @@ skein/
 ├── .github/workflows/ci.yml
 ├── tasks/                           # the build plan for V1: README, STATUS, one file per stage
 ├── pyproject.toml                   # package metadata, entry points, import-linter contract
+├── uv.lock                          # dependencies from public PyPI
+├── skein.toml                       # selects the sample steps and fake drivers
+├── .gitignore
 ├── docs/                            # these documents
 │
 ├── src/skein/
 │   ├── __init__.py                  # public names: Skein, When, Then, Wait, Watch, when, then, wait, watch, Result, Retry, File, Driver, capability
-│   ├── api.py                       # class Skein
+│   ├── api.py                       # Skein, PlanResult, Run, Description
 │   ├── cli.py                       # argument parsing only
 │   │
 │   ├── model/                       # layer 0: data and protocols, no I/O
-│   │   ├── feature.py               # Feature, Scenario, Line, SubLine, Route
+│   │   ├── __init__.py
+│   │   ├── feature.py               # Feature, Scenario, Line, SubLines, Route
+│   │   ├── binding.py               # Reference, Literal, Template, Binding
 │   │   ├── definitions.py           # StepDef, DriverDef, CapabilityDef
 │   │   ├── plan.py                  # Plan, BoundLine, Binding, Problem
-│   │   ├── result.py                # Result, Outcome, Failure
-│   │   ├── job.py                   # StepJob
+│   │   ├── result.py                # Result, Outcome, Failure, WaitState, FrameRequest
+│   │   ├── job.py                   # StepJob, RunInfo
 │   │   ├── context.py               # RunContext
 │   │   ├── events.py                # Event names and payloads
-│   │   └── protocols.py             # Kind, Executor, Runtime
+│   │   ├── protocols.py             # Kind, Executor, Runtime
+│   │   └── serialize.py             # to_json, from_json
 │   │
 │   ├── language/                    # layer 1: text to model
+│   │   ├── __init__.py
 │   │   ├── lexer.py
 │   │   ├── parser.py
-│   │   ├── keywords.py              # applies the keyword table it is given; And and But
-│   │   ├── references.py            # parse {…} into Binding
+│   │   ├── keywords.py              # keyword matching; controls, conditions, literals, durations
+│   │   ├── references.py            # parse {…} into Reference
 │   │   └── errors.py                # SyntaxProblem with file, line, column
 │   │
 │   ├── env/                         # layer 1
+│   │   ├── __init__.py
 │   │   ├── config.py                # load skein.toml
 │   │   ├── resolve.py               # shell > --env file > [env]
-│   │   └── masking.py               # the secret set, mask(text)
+│   │   └── masking.py               # Masker.mask(text), Masker.mask_json(value)
 │   │
 │   ├── storage/                     # layer 1
+│   │   ├── __init__.py
 │   │   ├── store.py                 # the RunStore interface and the directory store
 │   │   ├── layout.py                # paths inside a run's folder
 │   │   ├── journal.py               # append, replay
@@ -52,14 +60,18 @@ skein/
 │   │   └── logs.py                  # skein.log, step.log, console prefixing
 │   │
 │   ├── sdk/                         # layer 2: what authors import
+│   │   ├── __init__.py
 │   │   ├── step.py                  # the decorators when, then, wait, watch and their base classes; Retry, File
 │   │   ├── result.py                # Result helpers
 │   │   ├── driver.py                # Driver, capability, the driver store
 │   │   ├── patterns.py              # compile a pattern, parameter types
 │   │   ├── fakes.py                 # fake(Contract, …): the generic fake builder
+│   │   ├── contract.py              # shared step contract hash
+│   │   ├── routes.py                # route matching and validation
 │   │   └── loading.py               # import the step files of a folder; used by registry and worker
 │   │
 │   ├── kinds/                       # layer 4
+│   │   ├── __init__.py
 │   │   ├── base.py
 │   │   ├── attempts.py              # the shared attempt loop and hook jobs
 │   │   ├── start.py
@@ -69,31 +81,38 @@ skein/
 │   │   └── watch.py
 │   │
 │   ├── executors/                   # layer 4
+│   │   ├── __init__.py
 │   │   ├── base.py
 │   │   ├── local.py                 # subprocess per job
 │   │   └── inline.py                # in-process, for tests
 │   │
 │   ├── worker/                      # layer 3: the second entry point
-│   │   ├── __main__.py              # python -m skein.worker job.json
-│   │   ├── execute.py               # execute(job) -> Result
+│   │   ├── __init__.py
+│   │   ├── __main__.py              # python -m skein.worker <job-id> --project <dir> --store <url>
+│   │   ├── execute.py               # execute(job, project_root, store, …) -> Result
+│   │   ├── values.py                # parameter conversion and output validation
 │   │   └── context.py               # the ctx object given to a step
 │   │
 │   ├── registry/                    # layer 5
+│   │   ├── __init__.py              # Registry
 │   │   ├── discover.py              # project folders and entry points
 │   │   ├── sources.py               # [use] steps, precedence
 │   │   ├── bindings.py              # [drivers.*]
 │   │   └── catalog.py               # the data behind list, describe, catalog
 │   │
 │   ├── planner/                     # layer 6
+│   │   ├── __init__.py
 │   │   ├── match.py                 # line to step
 │   │   ├── bind.py                  # parameters: literals and references
 │   │   ├── graph.py                 # the scenario graph: lines, jumps, calls
 │   │   ├── dataflow.py              # is every reference produced on every path
 │   │   ├── checks.py                # names, loops, handlers, drivers, env, tags, retry, dry run
+│   │   ├── validation.py            # strict import scanning and root-aware file checks
 │   │   ├── lock.py                  # skein.lock
-│   │   └── plan.py                  # plan(feature, registry, inputs, env) -> Plan
+│   │   └── plan.py                  # plan(feature, registry, inputs, env, …) -> (Plan | None, problems)
 │   │
 │   ├── engine/                      # layer 6
+│   │   ├── __init__.py
 │   │   ├── controller.py            # the run loop
 │   │   ├── frames.py                # the frame stack and its actions
 │   │   ├── decide.py                # routes, loop caps, handlers: the only place
@@ -102,27 +121,41 @@ skein/
 │   │   └── resume.py                # rebuild state from the journal
 │   │
 │   └── testing/                     # layer 8
+│       ├── __init__.py
 │       ├── run.py                   # run_feature, plan_feature
 │       ├── fakes.py                 # re-exports fake from skein.sdk
 │       ├── contract.py              # contract_suite
 │       └── plugin.py                # the pytest plugin
 │
 ├── examples/
+│   ├── quickstart/                  # standalone project for the quickstart
+│   │   ├── skein.toml
+│   │   ├── features/hello.feature
+│   │   └── steps/hello.py
 │   └── skein_sample/                # an installable sample package, used by docs and tests
+│       ├── README.md
 │       ├── pyproject.toml
 │       ├── skein_sample/
+│       │   ├── __init__.py
 │       │   ├── drivers.py           # contracts: GitLab, Model, Chat
 │       │   └── steps/               # one file per step
-│       ├── features/                # route-new-mr, readiness, fix-loop, wait-demo, failure-demo
-│       ├── fixtures/                # mr42.yaml and other fake scripts
+│       ├── features/                # route-new-mr.feature, readiness.feature, fix-loop.feature, wait-demo.feature, failure-demo.feature
+│       ├── fixtures/                # gitlab.yaml, model.yaml, chat.yaml
+│       ├── checks.yaml
 │       └── skein.toml
 │
 └── tests/
+    ├── __init__.py
+    ├── conftest.py                  # sample project setup and recorded retry sleeps
+    ├── test_docs_examples.py        # feature examples and docs/11 TOML
+    ├── test_matrix_complete.py      # one test_row_NN function for each matrix row
     ├── unit/                        # mirrors src/skein: tests/unit/<module>/
     ├── features/                    # the test matrix, inline executor
     ├── smoke/                       # the real CLI, local executor
     └── contract/                    # contract_suite for the sample drivers
 ```
+
+Every Python package has `__init__.py`, including the sample's `steps/` and the test packages. Generated run folders and tool caches are not shown.
 
 ### Entry points in `pyproject.toml`
 
@@ -149,6 +182,8 @@ A step package registers its modules under `skein.steps`; a driver package regis
 
 ## A project that uses Skein
 
+This is a suggested project layout, not another package in this repository.
+
 ```text
 pet-shop/
 ├── skein.toml
@@ -162,9 +197,12 @@ pet-shop/
 │   └── model.py
 ├── fixtures/                        # optional: fake scripts for tests and dry demos
 └── .runs/                           # written by Skein, not committed
+    └── .steps/                      # one-line features written by `skein step`
 ```
 
 ## A step or driver package
+
+These are suggested layouts for external packages. V1 ships only the sample package and no real driver implementations.
 
 ```text
 skein-steps-review/

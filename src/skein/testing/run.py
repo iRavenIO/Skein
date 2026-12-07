@@ -1,0 +1,47 @@
+"""run_feature and plan_feature."""
+
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from skein.api import Run, Skein
+from skein.model.plan import Problem
+from skein.sdk.driver import Driver
+
+
+def _root(feature: Path, root: str | Path | None) -> Path:
+    """The given root, else the nearest folder above the feature with a skein.toml."""
+    if root is not None:
+        return Path(root)
+    start = feature.resolve().parent if feature.is_absolute() else Path.cwd()
+    return next(
+        (folder for folder in (start, *start.parents) if (folder / "skein.toml").exists()),
+        Path.cwd(),
+    )
+
+
+def run_feature(
+    path: str | Path,
+    inputs: Mapping[str, Any] | None = None,
+    drivers: Mapping[str, Driver] | None = None,
+    root: str | Path | None = None,
+    dry_run: bool = False,
+) -> Run:
+    """Plan and run a feature on the inline executor in a temporary runs folder."""
+    feature = Path(path)
+    # The folder outlives the call so a test can inspect the run.
+    project = Skein(_root(feature, root), runs=tempfile.mkdtemp(prefix="skein-runs-"))
+    return project.run(feature, inputs, executor="inline", driver_objects=drivers, dry_run=dry_run)
+
+
+def plan_feature(
+    path: str | Path,
+    inputs: Mapping[str, Any] | None = None,
+    root: str | Path | None = None,
+) -> list[Problem]:
+    """Plan a feature without running it; return the problems."""
+    feature = Path(path)
+    return list(Skein(_root(feature, root)).plan(feature, inputs).problems)

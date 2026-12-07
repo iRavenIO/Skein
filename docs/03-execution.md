@@ -16,17 +16,18 @@ flowchart LR
     G --> H(["Run loop"])
 ```
 
-All problems are reported together, each with file, line and a suggestion. The plan checks are listed in [04](04-feature-language.md#plan-checks).
+Problems are collected before execution. The CLI prints their locations and hints when available. The plan checks are listed in [04](04-feature-language.md#plan-checks). `--input k=v` supplies text; `--input k=@file` supplies the file's text. Running a folder needs `--all`; the command returns the highest exit status of its runs.
 
 ## 2. The run loop
 
-The engine keeps a **stack of frames**. A frame is one activation of a scenario with its own position and context.
+The engine keeps a **stack of frames**. A frame is one activation of a scenario with its own position and context. The journal's `run.started` record comes before the `When` job, so a skipped run still has a journal. The watcher event of that name comes only after a match. `run.json` initially records `running` with no exit status; `skein runs --status running` lists runs the engine has not finished.
 
 ```mermaid
 flowchart TB
     S0{"When line present?"} -- no --> RS["run.started"]
     S0 -- yes --> S1["Run the When step"]
     S1 --> S2{"Matched?"}
+    S1 -- "job failed" --> SF(["failed, exit 1; no handler"])
     S2 -- no --> SK(["skipped, exit 0"])
     S2 -- yes --> RS
     RS --> N{"Top frame has a next line?"}
@@ -35,8 +36,8 @@ flowchart TB
     DEC --> N
     N -- no --> POP["End the frame<br/>keep its Return value"]
     POP --> ST{"Stack empty?"}
-    ST -- no --> N
-    ST -- yes --> FIN["Wait for async watchers<br/>write run.json"]
+    ST -- no --> CD["Decide the finished Run or Each line"] --> N
+    ST -- yes --> FIN["Emit run.finished to watchers<br/>wait for async watchers<br/>write run.json"]
     FIN --> EXIT(["passed: exit 0 · failed: exit 1"])
 ```
 
@@ -45,7 +46,7 @@ flowchart TB
 | Line | Effect on the stack | Context |
 |---|---|---|
 | `Go to: S`, or a route | The current frame continues at the first line of S. No frame is added. | unchanged |
-| `Run "S"` | Push a frame for S. When S ends, pop and continue after the `Run` line. | shared with the caller: outputs stay |
+| `Run "S"` | Push a frame for S. When S ends, pop and decide the `Run` line. | starts with the caller's frame id and context; hands its updated context back on success |
 | `Each x in {list} run "S"` | For each item in order, push a frame, run it to its end, pop. Passes run one after another. | each pass gets a branch: a copy with `{each.x}` set |
 | `Return {ref}` | Ends the frame and sets its value. | — |
 | `Fail with "reason"` | Fails the line. No retries, no hooks. | — |
@@ -54,9 +55,13 @@ flowchart TB
 
 When the entry frame ends, the run ends.
 
+A `Run` line stores a return value other than `None` as `{ref.value}`. An entry-frame `Return` ends the run without committing that value. Each `Each` branch starts at context version 1; only its returned value and metric growth are merged into the caller. A failed pass reports its pass number and zero-based item index.
+
+A `When` line runs one job with no retries or hooks. A `Result.skip` ends the run as skipped; its explanation is in `Run.reason`, `run.json` and the summary. Any nonzero code fails the run before handlers or watchers start.
+
 ## 3. Executing one step line
 
-This is the task kind (`Then`). The wait kind uses the same chart with `begin` and `check` jobs in place of `run`.
+This is the task kind (`Then`). The wait kind shares gates, hooks and commits; its polling rules are in section 6.
 
 ```mermaid
 flowchart TB
@@ -83,6 +88,10 @@ Rules:
 - **Retry applies to errors, timeouts and worker crashes.** A step that returns code `1` on purpose is not retried unless its `retry_on` includes `failed`. An error that says it is not retryable (a `DriverError(retryable=False)`, a wrong output type, an oversized output) is never retried. Declared codes `2`–`99` are outcomes, never retried.
 - **A vetoed step never ran**, so it has no hooks.
 - Nothing is committed for a failed line.
+
+A veto writes no `line.started`, `step.failed` or `step.after`. A `Retry` sub-line sets the attempt limit and a fixed delay (backoff 1); retry reasons still come from the step's policy. Hooks write `hook.finished` rather than `attempt.finished`, and their metrics are not committed.
+
+Watchers get a frozen frame context in `steps/<NNNN>-<watcher>/run_view.json`, with metrics set to the run totals. Each watcher job has its own execution number but no `line.started`, so `Run.executions` lists only lines. The `only` filter applies to `step.*` events, not run or scenario events. Watcher results, including metrics, stay in the journal and logs and do not change the context.
 
 ## 4. Deciding what is next
 
@@ -116,9 +125,9 @@ The two handlers mean different things:
 
 A failure in a called scenario that has no local handler on the failing line ends that frame and becomes the failure of the calling `Run` or `Each` line, which may have its own `On fail go to:`. This repeats outward, frame by frame; the global handler is asked last. Inside a pass of `Each` with `Keep going`, an unhandled failure ends only that pass.
 
-A failure inside the global handler ends the run at once, so the handler cannot loop. A failure inside a local recovery scenario follows the same chart again. To fail the run on purpose from a recovery scenario, use `Fail with "reason"`.
+An unhandled failure inside the global handler ends the run instead of starting the global handler again. Local handlers and called frames are checked first, even inside the global handler. A failure inside a local recovery scenario follows the same chart again. To fail the run on purpose from a recovery scenario, use `Fail with "reason"`.
 
-The failing line is available to the handler as `{run.failure.step}`, `{run.failure.reason}` and `{run.failure.message}`. Reasons: `failed`, `error`, `timeout`, `crashed`, `vetoed`, `loop_cap`, `interrupted`, `fail_line`.
+The failing line is available to the handler as `{run.failure.step}`, `{run.failure.reason}` and `{run.failure.message}`. `step` keeps the first failing line's reference name (or its text when unnamed) as the failure moves outward. The handler's `jump` record carries this failure for resume. If the global handler fails, the run still reports the original failure and logs the handler's failure. Reasons: `failed`, `error`, `timeout`, `crashed`, `vetoed`, `loop_cap`, `interrupted`, `fail_line`.
 
 ## 5. Run status
 
@@ -144,7 +153,9 @@ stateDiagram-v2
 | failed | 1 |
 | invalid | 2 |
 | paused | 3 |
-| the engine itself crashed | 4 |
+| failed because the engine itself crashed | 4 |
+
+Ctrl-C cancels the active job, journals its interrupted result and exits 1 with reason `interrupted`. It writes no `run.finished`, so the run can resume. Other engine exceptions, including journal write failures, exit 4 and write a traceback to `skein.log` and `run.json` when possible.
 
 ## 6. Waiting
 
@@ -153,7 +164,11 @@ A `Wait` step has `begin()` (optional, runs once) and `check()` (polled).
 - `Timeout` on a `Wait` line is the **total deadline**, not a per-attempt limit. The default in the `Wait` base class is 1 h.
 - `poll` is the interval between checks (default 30 s). Each check is its own short job with `check_timeout` (default 60 s).
 - A `Wait` step may declare only capabilities that are read-only or idempotent. The planner enforces it, so `begin` and `check` are always safe to repeat.
-- Deadline passed: the line fails with reason `timeout`.
+- A check still pending at or after the deadline fails the line with reason `timeout`.
+
+`begin` uses the retry policy and `check_timeout`. If it fails after its attempts, hooks run and no check runs. Jobs live in `steps/<NNNN>-<ref>/begin-<n>/` and `check-<n>/`; a check's `ctx.attempt` is its poll number.
+
+A pending check commits nothing and resets the consecutive-failure count. Errors, timeouts and crashes are retried at the next poll; three in a row fail the line. A returned result, including code 1, finishes the line like a task. The next poll is at the earlier of now plus `poll` and the deadline; a check still pending at or after the deadline fails with reason `timeout`. `wait.checked` records the `WaitState` (deadline, checks, failures, next check) after `begin` and each pending or failed check.
 
 How the engine waits depends on `--wait`:
 
@@ -162,57 +177,86 @@ How the engine waits depends on `--wait`:
 | `block` (default) | The process stays, shows what it waits for and a countdown, polls. | laptop, short waits |
 | `exit` | After a check that is not done, the engine writes the journal and exits with status 3. | CI |
 
-V1 has no server, so nothing calls `resume` by itself. In CI a scheduled job runs `skein resume --paused`, which checks every paused run once: done, then continue; not done, then exit 3 again; deadline passed, then follow the failure path. The run store must survive between jobs (`[store] url` on a cache or a shared volume). Durable waits without this come with the server in phase 4.
+V1 has no server, so nothing calls `resume` by itself. In CI a scheduled job runs `skein resume --paused`, which checks every paused run once: done, then continue; still pending at or after the deadline, then follow the failure path; otherwise exit 3 again. The run store must survive between jobs (`[store] url` on a cache or a shared volume). Durable waits without this come with the server in phase 4.
+
+Resume uses exit mode unless `--wait block` is given; `[skein] wait` applies only to `run`. Before pausing, the engine waits for async watchers. Its last record is `run.paused`; it emits no `run.finished`. `run.json` includes `waiting`: line, step, text, deadline and next check.
 
 ## 7. Resume
 
-`skein resume <run-id>` continues any run that is `paused` or was interrupted. The engine takes the run's lock (a second engine on the same run is refused), rebuilds the frame stack and the context from the journal and looks at the last record:
+`skein resume <run-id>` continues a run that is `paused` or was interrupted. Unknown, finished or locked runs are refused as `invalid`, exit 2. A run stopped in its `When` line can resume only if that line committed; otherwise start a new run. The engine takes the run's lock, rebuilds the frame stack and the context from the journal and looks at the last record:
 
 | Last record | Action |
 |---|---|
-| a commit, or `run.paused` | continue with the next line or the next check |
+| a commit, or `run.paused` | finish deciding the committed line, or continue with the next check |
 | `attempt.started` with no `attempt.finished` | in this order: (1) if `result.json` of that attempt exists, use it; (2) if the executor finds the job still running, wait for it; (3) if the step is **safe**, run the attempt again; (4) otherwise the line fails with reason `interrupted` and follows the failure path |
-| a hook job that did not finish | the hook runs again |
+| a hook job that did not finish | use its saved result or wait for its running job; otherwise run the hook again |
+| an unfinished watcher job | do not resume it; a gate runs again when its line starts again |
 
 So safe steps run at least once, steps that are not safe at most once, and a step is declared `interrupted` only when the engine cannot know whether it ran. `--rerun-interrupted` overrides case (4) when the operator knows the effect did not happen. Every other way a run can break is in [15](15-failure-modes.md).
+
+Resume reads inputs from `run.started` and configuration again from `skein.toml`. It replans and refuses a changed plan hash unless `--force` is given. A started line keeps its execution number: journaled job results and commits are reused, without repeating their events or retry delays. A `return` record lets the engine finish deciding the caller's line. Rerun attempts use `<folder>-r<n>` with the same job id and attempt number. V1 waits for a live job instead of killing it to rerun it. An unknown attempt of a step that is not safe gets code 1, reason `interrupted`, not retryable; hooks still run.
 
 ## 8. Dry run
 
 `skein run --dry-run` answers "which path would this take, and what would it touch?"
 
-- Steps whose declared capabilities are all read-only (or that declare none) run normally.
+- Steps other than `Wait` whose declared capabilities are all read-only (or that declare none) run normally.
 - Every other step is not executed. Its result is code `0` with the step's declared `dry_outputs`.
-- A step that has outputs but no `dry_outputs` cannot be dry-run. The planner reports all such steps and exits 2 before anything runs.
+- A step that will not execute and has outputs needs `dry_outputs` for every output with its declared type. The planner reports `P028` for each such line with missing or wrong values and exits 2 before anything runs.
 - `Wait` lines are treated as done at once.
 - The run is recorded with `dry_run: true`, and the summary lists every skipped capability call.
+
+A skipped line writes one `attempt.finished` with `skipped: "dry-run"` and capability names, but no `attempt.started` or hooks. Only read-only watchers run. Resume reads `dry_run` from `run.json` and keeps the run dry.
 
 ## 9. The controller
 
 ```python
 # engine/controller.py
-def run(plan, state, rt):                    # state: new, or rebuilt by resume
+def run(plan, state, rt):
     if state.is_new:
-        if plan.start and not start_matches(plan.start, state, rt):
-            return finish(state, "skipped")
-        rt.emit("run.started")
-        state.stack = [Frame(plan.entry, ctx=state.root)]
+        state.is_new = False
+        rt.journal.append("run.started", plan_hash=plan.hash, inputs=state.root.inputs)
+        write_run_json(rt, state, "running", None)
+        root = frames.enter(plan, plan.entry, state.root, "root")
+        if plan.start is not None:
+            outcome = guarded(rt.kind(plan.start).execute, plan.start, root, rt)
+            state.root = root.ctx
+            if outcome.is_failed:
+                state.failed, state.failure = True, outcome.failure
+                return finish(state, "failed", rt)
+            if outcome.result is not None and outcome.result.skipped:
+                state.skip_reason = outcome.result.message
+                return finish(state, "skipped", rt)
+            root.index = 1
+        rt.emit("run.started", at=root)
+        state.stack = [root]
+        rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
+
+    decision = state.decision
+    state.decision = None
+    while decision is not None:
+        decision = frames.apply(decide.next(*decision, state, rt), state, rt)
 
     while state.stack:
         frame = state.stack[-1]
         line = frame.next_line()
-        if line is None:                     # the scenario ended
-            frames.end(state)                # Return value to the caller, pop
-            continue
+        if line is None:
+            decision = frames.end(state, rt)
+        else:
+            outcome = guarded(rt.kind(line).execute, line, frame, rt)
+            rt.end_replay()
+            if outcome.is_paused:
+                rt.wait_async_watchers()
+                return finish(state, "paused", rt)
+            decision = line, outcome, frame
+        while decision is not None:
+            action = decide.next(*decision, state, rt)
+            decision = frames.apply(action, state, rt)
 
-        outcome = guarded(rt.kind(line).execute, line, frame, rt)   # retries and hooks inside; an exception becomes a failed line
-        if outcome.paused:
-            return finish(state, "paused")
-
-        action = decide.next(line, outcome, frame, state)  # section 4, the only place
-        frames.apply(action, state)          # next | jump | call | handler | end
-
+    status = "failed" if state.failed else "passed"
+    rt.emit("run.finished", status=status, at=RootView(state.root))
     rt.wait_async_watchers()
-    return finish(state, "failed" if state.failed else "passed")
+    return finish(state, status, rt)
 ```
 
-`guarded` is the controller's own safety net: a kind must not raise, and if one does, the line fails with reason `error` instead of the engine dying. `kind.execute` covers section 3 and commits on success. `decide.next` covers section 4. Nothing else in the engine reads routes or handlers.
+This pseudocode omits path bookkeeping and failure-message defaults. `guarded` is the controller's own safety net: a kind must not raise, and if one does, the line fails with reason `error` instead of the engine dying. Journal write failures escape this guard and stop the engine. `kind.execute` covers section 3 and commits on success. `decide.next` covers section 4. Nothing else in the engine reads routes or handlers. `finish` writes `context/root.json` for every run that is not paused; `run.json` has status and failure data, not outputs.

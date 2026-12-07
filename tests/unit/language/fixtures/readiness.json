@@ -1,0 +1,263 @@
+{
+  "name": "Readiness score",
+  "description": "",
+  "tags": [],
+  "background": {
+    "watch_lines": [],
+    "on_fail": null,
+    "location": null
+  },
+  "scenarios": [
+    {
+      "name": "Main",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "list the checks in {config.checks_file}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 4,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Each",
+          "written_keyword": "Each",
+          "kind": "scenario",
+          "text": "check in {list_checks.checks} run \"Score one check\"",
+          "control": {
+            "type": "Each",
+            "var": "check",
+            "source": {
+              "namespace": "ref",
+              "path": [
+                "list_checks",
+                "checks"
+              ],
+              "optional": false
+            },
+            "target": "Score one check"
+          },
+          "sublines": {
+            "as_name": "scores",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 5,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "sum {scores.results}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "type": "OutputCondition",
+                  "output": "total",
+                  "op": "<",
+                  "value": 60
+                },
+                "target": "Fix",
+                "cap": null,
+                "location": {
+                  "file": "readiness.feature",
+                  "line": 8,
+                  "column": 7
+                }
+              }
+            ],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 7,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.feature",
+        "line": 3,
+        "column": 3
+      }
+    },
+    {
+      "name": "Score one check",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "score the check {each.check}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 11,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Return",
+          "written_keyword": "Return",
+          "kind": "scenario",
+          "text": "{score.value}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "score",
+                "value"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 12,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.feature",
+        "line": 10,
+        "column": 3
+      }
+    },
+    {
+      "name": "Fix",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "Then",
+          "written_keyword": "Then",
+          "kind": "task",
+          "text": "fix the failing checks",
+          "control": null,
+          "sublines": {
+            "as_name": "fix_patch",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 15,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "Then",
+          "written_keyword": "And",
+          "kind": "task",
+          "text": "judge the fix with the rubric",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "type": "CodeCondition",
+                  "code": "rejected"
+                },
+                "target": "Fix",
+                "cap": 3,
+                "location": {
+                  "file": "readiness.feature",
+                  "line": 21,
+                  "column": 7
+                }
+              }
+            ],
+            "on_fail": null,
+            "keep_going": false,
+            "doc_string": "Pass if every failing check passes and none was removed."
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.feature",
+            "line": 17,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.feature",
+        "line": 14,
+        "column": 3
+      }
+    }
+  ],
+  "location": {
+    "file": "readiness.feature",
+    "line": 1,
+    "column": 1
+  }
+}

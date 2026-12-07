@@ -1,0 +1,80 @@
+"""Discover project folders and entry points."""
+
+from __future__ import annotations
+
+import importlib
+from importlib.metadata import entry_points
+from pathlib import Path
+from typing import Any, cast
+
+from skein.model.definitions import StepDef
+from skein.model.feature import Location
+from skein.model.plan import Problem
+from skein.model.protocols import Kind
+from skein.sdk.loading import collect_steps, load_folder, project_path
+from skein.sdk.step import Step
+
+
+def load_kinds() -> dict[str, Kind]:
+    return {entry.name: cast(Kind, entry.load()()) for entry in entry_points(group="skein.kinds")}
+
+
+def load_executors() -> dict[str, Any]:
+    return {entry.name: entry.load() for entry in entry_points(group="skein.executors")}
+
+
+def load_step_source(
+    entry: str, root: str | Path, problems: list[Problem] | None = None
+) -> list[StepDef]:
+    errors = problems if problems is not None else []
+    path = Path(root) / entry
+    classes: list[type[Step]] = []
+    if entry.endswith("/") or path.is_dir():
+        classes, found = load_folder(path, root)
+        errors.extend(found)
+    else:
+        selected = [
+            ep
+            for ep in entry_points(group="skein.steps")
+            if ep.dist is not None
+            and ep.dist.name.lower().replace("_", "-") == entry.lower().replace("_", "-")
+        ]
+        if not selected:
+            errors.append(
+                Problem(
+                    "R003",
+                    f"step distribution {entry!r} has no skein.steps entry points",
+                    Location(str(Path(root) / "skein.toml"), 1),
+                    "Install the distribution or correct [use] steps.",
+                )
+            )
+        for ep in selected:
+            try:
+                with project_path(root):
+                    module = importlib.import_module(ep.value)
+                    classes.extend(collect_steps(module))
+            except Exception as error:
+                errors.append(
+                    Problem(
+                        "R002",
+                        f"cannot import {ep.value}: {error}",
+                        Location(ep.value, 1),
+                        "Correct this module or install its dependencies.",
+                    )
+                )
+    definitions = []
+    for cls in dict.fromkeys(classes):
+        try:
+            definitions.append(cls.to_def())
+        except Exception as error:
+            errors.append(
+                Problem(
+                    "R004",
+                    f"invalid step {cls.__name__}: {error}",
+                    Location(str(path), 1),
+                    "Correct the step's fields or signature.",
+                )
+            )
+    if problems is None and errors:
+        raise ValueError("; ".join(problem.message for problem in errors))
+    return definitions

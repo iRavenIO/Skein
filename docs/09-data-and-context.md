@@ -7,7 +7,7 @@
 @dataclass(frozen=True)
 class RunContext:                    # data only, JSON
     run_id: str
-    frame: str                       # "root", or "root/4.2": line 4, pass 2
+    frame: str                       # "root", or "root/4.2": plan line position 4, pass 2
     version: int                     # +1 with every commit in this frame
     inputs: dict                     # --input values and mapped CI variables
     config: dict                     # [config] from skein.toml
@@ -34,11 +34,13 @@ Rules:
 |---|---|
 | `Then` or `Wait` line | parameters are resolved from the current version; on success its outputs are committed |
 | `Go to: S`, or a route | the same frame and context continue in S |
-| `Run "S"` | S runs in a new frame on the **same** context; its commits stay |
+| `Run "S"` | S runs in a new frame with the caller's frame id and context; its context is handed back when it ends |
 | `Each x in {list} run "S"` | one frame per item, each on a **branch**: a copy with `each.x` set |
 | `Return {ref}` | sets the value of the frame; nothing is committed in the frame |
 | gate (`step.before`) | reads a snapshot; adds nothing |
 | other watchers | read a snapshot; add nothing |
+
+A named `Run` line produces `value` when the called scenario returns a value. The planner treats it as available on every path if every exit is a `Return`, or on some paths if only some are. A `Return` in the entry scenario ends the run without committing the root frame's value.
 
 ## Branches
 
@@ -57,6 +59,8 @@ flowchart LR
 - The caller gets exactly one commit from the whole `Each` line: `results` (the returned values in item order) and `failed`. Metrics of all passes are added to the totals.
 - Nested `Each` works the same way; an inner branch sees the outer `each` items too.
 - Two branches never merge in any other way.
+
+Each branch starts at version 1. V1 runs passes one after another, in item order. The first failure fails the `Each` line; `Keep going` runs all passes and puts `None` in `results` for failed passes. A failed pass's message includes its 1-based pass number and 0-based item index. The `Each` commit carries `count=False`, because the run totals already counted its passes' committed metrics.
 
 ## Where a value comes from
 
@@ -77,25 +81,33 @@ The data-flow check uses the scenario graph, which is fixed at plan time:
 | some paths | plan problem, unless the reference ends in `?` |
 | no path | plan problem |
 
+In a global handler, optional references skip the path check but still check the output name. `each` references must name a loop variable visible in that frame. `run` references may read `id`, `failure.step`, `failure.reason` and `failure.message`. The failing step remains the line that failed first as failure moves outward through `Run` or `Each`.
+
 ## The journal
 
-`journal.jsonl` is append-only and flushed to disk after every record. It is written ahead: an intention is journaled before the engine acts on it, and a result before the engine uses it. If a record cannot be written, the engine stops with exit status 4. It is the only thing resume reads (plus the `result.json` of an attempt whose finish was not journaled).
+`journal.jsonl` is append-only and flushed to disk after every record. It is written ahead: an intention is journaled before the engine acts on it, and a result before the engine uses it. If a record cannot be written, the engine stops with exit status 4. The journal is the source for replay; resume also reads an unfinished attempt's `result.json` when present, `run.json` for `dry_run`, and the current project configuration.
+
+Reading ignores an unterminated final record. Appending removes that partial tail before writing the next complete record. A corrupt complete record raises `JournalError`.
 
 | Record | Written |
 |---|---|
-| `run.started` | once, with the plan hash |
+| `run.started` | once, with the plan hash and the run inputs |
 | `line.started` | frame, line, execution number |
 | `attempt.started` | before a job is submitted; with the `job_id`, and the executor's locator once known |
 | `attempt.finished` | with the result |
-| `hook.finished` | for `on_failure` and `cleanup` jobs |
-| `commit` | frame, version, reference name, outputs, metrics |
-| `jump`, `call`, `return` | every change of the frame stack |
-| `wait.checked` | each poll, with the deadline |
-| `run.paused`, `run.resumed` | around a wait in exit mode |
-| `run.finished` | status and exit status |
+| `hook.finished` | for `on_failure` and `cleanup` jobs: job id, phase, `ok` (code 0), result; each hook also has `attempt.started` |
+| `commit` | `frame`, `version`, `reference`, `outputs`, `metrics`, `count` (false when totals already counted these metrics) |
+| `jump`, `call`, `return` | frame changes; `jump` also carries loop counters and handler failure; a failed `return` carries its failure |
+| `wait.checked` | after `begin` and every check: `execution` and `state` (`deadline`, `checks`, `failures`, `next_check`) |
+| `run.paused`, `run.resumed` | around a wait in exit mode; `run.paused` is the last record of a paused run |
+| `run.finished` | status, exit status and failure (or null); absent for paused or interrupted runs |
 
-Replaying the journal rebuilds every frame, every context version and every loop counter. `context/<frame>.json` holds the latest snapshot of each frame for people and tools; it is a convenience, not a source.
+Replaying the journal rebuilds every frame, every context version and every loop counter. `context/<frame>.json` holds the latest snapshot of each frame, with `/` in the frame id replaced by `.` (for example `context/root.4.2.json`). It is a convenience, not a source. The controller writes `context/root.json` at the end of every run that is not paused.
 
-One engine at a time works on a run: the run folder has a lock file with the engine's process id; a lock whose process is gone is taken over.
+The controller writes `run.json` with status `running` after `run.started`. A paused run ends with `run.paused`, after async watchers finish, and has `waiting` in `run.json` (`line`, `step`, `text`, `deadline`, `next_check`). Watcher jobs are not replayed as unfinished work. A dry-run line that does not execute writes only `attempt.finished`, with `skipped: "dry-run"` and capability names, not `attempt.started`.
+
+One engine at a time works on a run: the run folder has `lock` with the engine's process id. A POSIX advisory lock protects takeover; a dead owner's process id is rewritten in place.
 
 Resume refuses to continue when the feature or the resolved steps changed since the run started (the plan hash differs), unless `--force` is given.
+
+Resume gets inputs from `run.started` and reads config again from `skein.toml`. It continues an undecided line with the same execution number and no new `line.started`. Finished jobs return their journaled results; events and retry delays are not repeated, and an existing commit is not written again. A journaled `return` lets resume decide its caller's line. An unfinished unsafe attempt gets code 1, reason `interrupted`, not retryable, then runs failure hooks. An interrupted `When` can resume only if it committed; otherwise start a new run. Unknown, finished or locked runs return status `invalid`, exit status 2.

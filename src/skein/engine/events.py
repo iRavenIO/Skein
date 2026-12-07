@@ -1,0 +1,131 @@
+"""The event bus, gates and async watchers."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from skein.model.context import RunContext
+from skein.model.definitions import StepDef
+from skein.model.events import RUN_RESUMED, RUN_STARTED, STEP_BEFORE
+from skein.model.job import StepJob
+from skein.model.plan import BoundLine
+from skein.model.protocols import Executor, FrameView, Handle
+
+if TYPE_CHECKING:
+    from skein.engine.runtime import EngineRuntime
+
+DEFAULT_ONLY = ("Then", "Wait")
+
+
+@dataclass
+class RootView:
+    """A frame view for events that belong to no line, such as `run.started`."""
+
+    ctx: RunContext
+    frame_id: str = "root"
+    scenario: str = ""
+
+
+@dataclass
+class Watcher:
+    line: BoundLine
+    step: StepDef
+
+    @property
+    def name(self) -> str:
+        return self.line.ref_name or self.step.name
+
+
+@dataclass
+class Running:
+    """An async watcher job that was submitted and not waited for yet."""
+
+    watcher: str
+    event: str
+    executor: Executor
+    handle: Handle
+    job: StepJob
+
+
+@dataclass
+class Bus:
+    rt: EngineRuntime
+    watchers: list[Watcher] = field(default_factory=list)
+    running: list[Running] = field(default_factory=list)
+    event: dict[str, Any] | None = None  # the event a watcher job is built for
+    veto: str = ""
+    started: bool = False
+    busy: bool = False
+
+    def subscribe(self, watch_line: BoundLine) -> None:
+        self.watchers.append(Watcher(watch_line, self.rt.definition(watch_line)))
+
+    def emit(self, event: str, **data: Any) -> bool:
+        """Run the watchers of one event. False when a gate said no."""
+        line: BoundLine | None = data.pop("line", None)
+        frame: FrameView | None = data.pop("at", None)
+        if self.busy:  # watchers do not trigger watchers
+            return True
+        if event in (RUN_STARTED, RUN_RESUMED) and not self.started:
+            self.started = True
+            background = self.rt.plan.feature.background.watch_lines
+            for bound in self.rt.plan.lines:
+                if bound.line in background:
+                    self.subscribe(bound)
+        if frame is None:
+            frame = (
+                self.rt.current[1]
+                if self.rt.current
+                else RootView(RunContext(self.rt.layout.run_id))
+            )
+        self.veto = ""
+        self.busy = True
+        try:
+            for watcher in self.watchers:
+                if event not in watcher.step.events:
+                    continue
+                if line is not None and line.line.keyword not in (
+                    watcher.step.only or DEFAULT_ONLY
+                ):
+                    continue
+                self.event = {"name": event, **data}
+                outcome = self.rt.kind(watcher.line).execute(watcher.line, frame, self.rt)
+                if event == STEP_BEFORE and watcher.step.blocking and not outcome.is_ok:
+                    failure = outcome.failure
+                    message = failure.message if failure else ""
+                    self.veto = f"{watcher.name}: {message}".rstrip(": ")
+                    return False
+            return True
+        finally:
+            self.event = None
+            self.busy = False
+
+    def submit(self, job: StepJob) -> None:
+        executor, handle = self.rt.submit_job(job)
+        watcher = self.rt.steps[job.step].name
+        event = (self.event or {}).get("name", "")
+        self.running.append(Running(watcher, event, executor, handle, job))
+
+    def wait_async(self) -> None:
+        """Wait for every async watcher up to its timeout. Results are logged only."""
+        running, self.running = self.running, []
+        for item in running:
+            result = item.executor.wait(item.handle)
+            if result.reason == "timeout":
+                item.executor.cancel(item.handle)
+                self.rt.log(
+                    f"async watcher {item.watcher} on {item.event} was killed after "
+                    f"{item.job.timeout_s:g} s",
+                    logging.WARNING,
+                )
+            elif result.code != 0:
+                self.rt.log(
+                    f"async watcher {item.watcher} on {item.event} failed: "
+                    f"{result.reason or 'failed'}: {result.message or ''}".rstrip(": "),
+                    logging.WARNING,
+                )
+            else:
+                self.rt.log(f"async watcher {item.watcher} on {item.event}: ok", logging.INFO)
+            self.rt.finish_job(item.executor, item.handle, item.job, result)

@@ -7,14 +7,16 @@ Skein pipelines read content that nobody on the team wrote (a diff, an issue, a 
 | Rule | How |
 |---|---|
 | A secret is an environment variable declared with `:secret` by a step or a driver. | `env = ["GITLAB_TOKEN:secret"]` |
-| Secrets come only from the environment. | shell > `--env` file > nothing. `[env]` in `skein.toml` is for non-secret defaults; a secret name there is a plan problem. |
-| A step job never holds a secret value. | `job.env` holds names only; the worker reads values where it runs. |
+| Secrets come only from the environment. | shell > `--env` file > nothing. `[env]` in `skein.toml` is for non-secret defaults; a secret name there is plan problem `P027`, using the source name after a driver's `env` map. |
+| A step job never holds a secret value. | `job.env` maps the name the step sees to the name to read; the worker reads values where it runs. |
 | A step gets only what it declared. | The local executor builds the subprocess environment from the declared names. |
 | Secrets cannot be referenced from a feature. | There is no `{env.…}`. Run inputs are non-secret by definition. |
 | Secrets do not reach the run folder. | The worker replaces every secret value (and its base64 and URL-encoded forms) with `***` in outputs, metrics, logs and the driver store before writing them. An output that needed masking also raises a warning. |
-| Secrets do not reach the console. | The same masking is applied to streamed log lines. |
+| Secrets do not reach the console. | The same masking is applied to log lines printed when a job ends. Live streaming is not implemented in V1. |
 
 Masking by value is a safety net, not a proof: a step that transforms a secret before printing it defeats it. The real control is the declaration: review what each step declares in `env`.
+
+The URL-encoded form uses `urllib.parse.quote(value, safe="")`. Masking also covers dictionary keys. The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
 
 ## Untrusted data
 
@@ -44,7 +46,7 @@ The engine's responsibility ends there. Skein is a workflow system: it keeps the
 |---|---|
 | Step code can open sockets and files by itself. | Docker executor with network policy tags (phase 3). `skein check --strict` flags direct network imports now. |
 | Step packages are trusted code. | Only packages listed in `[use]` are loaded; `skein.lock` pins which step answers each line. |
-| The inline executor does not isolate the environment. | It is for tests only: it can be chosen through `skein.testing` and the Python API, never in `skein.toml` or on the command line. |
+| The inline executor does not isolate the environment. | It is for tests only: it can be chosen through `skein.testing` and the Python API, never in `skein.toml` or on the command line. Configuring it gives project problem `R005`. |
 
 ## The run folder
 
