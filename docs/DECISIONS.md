@@ -140,3 +140,4 @@ Added while building V1. One row per decision.
 | Which package index does `uv.lock` record? | Public PyPI (`https://pypi.org/simple`), so the lock installs on any machine. Regenerate it with `uv lock --no-config --default-index https://pypi.org/simple` if a machine-wide uv config points elsewhere. | T0.1 |
 | Ruff also formats code blocks inside Markdown, which would rewrite the spec. | Ruff excludes `*.md`; it checks and formats Python files only. | T0.2 |
 | `lint-imports` fails with no contracts before T0.3. | Add one contract that holds already: `skein` must not import `pytest`. T0.3 adds the layer contracts. | T0.2 |
+| How are test packages named so that `tests/unit/<module>/` does not clash between folders? | `tests/` and `tests/unit/` have `__init__.py`; every test module has a unique dotted name. | T0.3 |

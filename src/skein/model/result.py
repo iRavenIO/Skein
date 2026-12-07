@@ -1,0 +1,1 @@
+"""Result, Outcome and Failure."""

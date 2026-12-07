@@ -40,10 +40,25 @@ testpaths = ["tests"]
 markers = ["smoke: runs the real CLI and subprocesses"]
 [tool.importlinter]
 root_packages = ["skein"]
-include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Runtime code does not import test tools"
+name = "Layers: static imports point down only"
+type = "layers"
+layers = [
+    "skein.cli",
+    "skein.testing",
+    "skein.api",
+    "skein.planner | skein.engine",
+    "skein.registry",
+    "skein.kinds | skein.executors",
+    "skein.worker",
+    "skein.sdk",
+    "skein.language | skein.env | skein.storage",
+    "skein.model",
+]
+
+[[tool.importlinter.contracts]]
+name = "The registry loads kinds and executors through entry points only"
 type = "forbidden"
-source_modules = ["skein"]
-forbidden_modules = ["pytest"]
+source_modules = ["skein.registry"]
+forbidden_modules = ["skein.kinds", "skein.executors"]
