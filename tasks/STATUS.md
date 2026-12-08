@@ -105,27 +105,27 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T10.12 · Docs and handover
 - [x] T10.13 · Version 0.1.1
 
-## Stage 11 · Version 0.2.0: settings and services
+## Stage 11 · Version 0.1.2: `Each` over large sources
 
-- [ ] T11.1 · The settings schema
-- [ ] T11.2 · Resolving settings
-- [ ] T11.3 · Settings in planning and in the job
-- [ ] T11.4 · Services on drivers
-- [ ] T11.5 · `StepLog` and `step.jsonl`
-- [ ] T11.6 · The run log and the log service settings
-- [ ] T11.7 · CLI, catalog and testing helpers
-- [ ] T11.8 · The interface number
-- [ ] T11.9 · `skein lint`
-- [ ] T11.10 · `skein docs`: wiki pages
-- [ ] T11.11 · Docs in sync
-- [ ] T11.12 · Version 0.2.0
+- [ ] T11.1 · `Rows`, `Slice`, `Chunk`
+- [ ] T11.2 · The language and the planner
+- [ ] T11.3 · `EachSource` in the engine
+- [ ] T11.4 · Snapshots of byte sources
+- [ ] T11.5 · Resume
+- [ ] T11.6 · The cap on `results`
+- [ ] T11.7 · Docs, version 0.1.2
 
-## Stage 12 · Version 0.3.0: `Each` over large sources
+## Stage 12 · Version 0.2.0: settings and services
 
-- [ ] T12.1 · `Rows`, `Slice`, `Chunk`
-- [ ] T12.2 · The language and the planner
-- [ ] T12.3 · `EachSource` in the engine
-- [ ] T12.4 · Snapshots of byte sources
-- [ ] T12.5 · Resume
-- [ ] T12.6 · The cap on `results`
-- [ ] T12.7 · Docs, version 0.3.0
+- [ ] T12.1 · The settings schema
+- [ ] T12.2 · Resolving settings
+- [ ] T12.3 · Settings in planning and in the job
+- [ ] T12.4 · Services on drivers
+- [ ] T12.5 · `StepLog` and `step.jsonl`
+- [ ] T12.6 · The run log and the log service settings
+- [ ] T12.7 · CLI, catalog and testing helpers
+- [ ] T12.8 · The interface number
+- [ ] T12.9 · `skein lint`
+- [ ] T12.10 · `skein docs`: wiki pages
+- [ ] T12.11 · Docs in sync
+- [ ] T12.12 · Version 0.2.0

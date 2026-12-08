@@ -140,7 +140,7 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 | How do packages stay compatible with the core? | One interface number, `skein.INTERFACE` (0 today). Every step and driver package declares `SKEIN_INTERFACE`; the major version of the core and of every package equals it. A breaking change moves everything to the next major version together; mixing is refused (`R008`). | [18](18-interface-and-packages.md) |
 | How is a package checked, and where are its docs? | `skein lint` checks the interface rules `L001`–`L026`; `skein docs` generates one wiki page per driver and step into `wiki/`, and `--check` fails CI when a page is stale. Both run in every step and driver repository's CI. | [18](18-interface-and-packages.md#the-checks-in-ci) |
 
-## Version 0.3.0: large sources
+## Version 0.1.2: large sources
 
 Discussed in Dec 2026 from a first proposal (AI defaults: large files by reference, very many files, stated resources). Full text: [19](19-large-sources.md).
 
@@ -154,7 +154,7 @@ Discussed in Dec 2026 from a first proposal (AI defaults: large files by referen
 | Multi-line CSV records? | Not supported; indexing fails at the record. | [19](19-large-sources.md#the-rules) |
 | What does a pass return? | Something small. `results` of every `Each` is capped at `max_output_bytes`; large values are files. | [19](19-large-sources.md#the-rules) |
 | Do data files have to be `file` parameters? | Yes, so the planner lists them in `job.inputs` and a remote worker gets them. Steps write into `ctx.workdir`, not into the project. | [19](19-large-sources.md#the-rules) |
-| S3? | The design is ready now (sources are strings that can become URIs); `S3Files` comes in the version after 0.3.0. | [19](19-large-sources.md#remote-storage-s3) |
+| S3? | The design is ready now (sources are strings that can become URIs); `S3Files` comes in a later version, after 0.2.0. | [19](19-large-sources.md#remote-storage-s3) |
 
 ## Still open
 

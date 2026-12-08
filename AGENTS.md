@@ -6,9 +6,9 @@ This repository holds **Skein**: its design in `docs/`, its code in `src/skein/`
 
 - **Version 0.1.1.** V1, the local proof of concept and phase 1 of the [roadmap](docs/14-roadmap.md), is built (Stages 0 to 9, version 0.1.0). Stage 10 fixed the problems found in the review of 0.1.0 (version 0.1.1).
 - Stages 0 to 10 in `tasks/STATUS.md` are ticked. Each task has a report in `tasks/reports/T<id>.md`.
-- **Next: Stage 11, version 0.2.0** (`tasks/11-v0.2.0.md`): driver settings, core services, the run log, the interface number, `skein lint` and `skein docs`. It starts phase 2.
-- After Stage 11 the work continues in `../skein-drivers` and then `../skein-steps`, each with its own `AGENTS.md` and `tasks/`. Clone them beside this repository.
-- **Then Stage 12, version 0.3.0** (`tasks/12-v0.3.0.md`): `Each` over large sources. It starts only when the 0.2.0 work is done in all three repositories, and it continues in their `tasks/06-large.md`.
+- **Next: Stage 11, version 0.1.2** (`tasks/11-v0.1.2.md`): `Each` over large sources (list files by index, other files by byte chunks, snapshots). Tag `v0.1.2` when it is done.
+- **Then Stage 12, version 0.2.0** (`tasks/12-v0.2.0.md`): driver settings, core services, the run log, the interface number, `skein lint` and `skein docs`. It starts phase 2.
+- After Stage 12 the work continues in `../skein-drivers` and then `../skein-steps`, each with its own `AGENTS.md` and `tasks/`. Clone them beside this repository.
 - Items still open for review before phase 2 are listed under "Fixed in 0.1.1" in `tasks/reports/T9.2.md`.
 
 ## Before you change anything
