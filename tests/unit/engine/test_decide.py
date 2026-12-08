@@ -1,11 +1,12 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from skein import Skein
 from skein.engine import decide
 from skein.engine.frames import End, Jump, Next, RunState
+from skein.engine.runtime import EngineRuntime
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
 from skein.model.feature import CodeCondition, OutputCondition
@@ -136,10 +137,11 @@ def test_decide_maps_requests_and_failures(project: Skein) -> None:
     line = planned.plan.lines[0]
     state = RunState([], RunContext("r"))
     frame: Any = type("F", (), {"called": False})()
+    no_runtime = cast(EngineRuntime, None)
     assert decide.next(
-        line, Outcome.ok(Result(0), FrameRequest("jump", "Big")), frame, state, None
-    ) == Jump("Big")  # type: ignore[arg-type]
-    assert decide.next(line, Outcome.ok(None), frame, state, None) == Next()  # type: ignore[arg-type]
+        line, Outcome.ok(Result(0), FrameRequest("jump", "Big")), frame, state, no_runtime
+    ) == Jump("Big")
+    assert decide.next(line, Outcome.ok(cast(Result, None)), frame, state, no_runtime) == Next()
     failure = Failure("failed", "no")
     rt: Any = type("R", (), {"plan": planned.plan})()
     assert decide.next(line, Outcome.failed(failure), frame, state, rt) == End(

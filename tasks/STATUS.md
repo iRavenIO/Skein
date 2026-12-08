@@ -91,16 +91,16 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 10 · Version 0.1.1: fixes
 
-- [ ] T10.1 · Public lock file and tooling
-- [ ] T10.2 · Masking values, not text
-- [ ] T10.3 · Run lock and resume order
-- [ ] T10.4 · Unknown names and wrong bindings are plan problems
-- [ ] T10.5 · Loop caps
-- [ ] T10.6 · Lexer and parser
-- [ ] T10.7 · Watchers never fail a line they did not veto
-- [ ] T10.8 · References are checked at plan time
-- [ ] T10.9 · Wait
-- [ ] T10.10 · Smaller engine gaps
-- [ ] T10.11 · Tests that prove what they claim
-- [ ] T10.12 · Docs and handover
-- [ ] T10.13 · Version 0.1.1
+- [x] T10.1 · Public lock file and tooling
+- [x] T10.2 · Masking values, not text
+- [x] T10.3 · Run lock and resume order
+- [x] T10.4 · Unknown names and wrong bindings are plan problems
+- [x] T10.5 · Loop caps
+- [x] T10.6 · Lexer and parser
+- [x] T10.7 · Watchers never fail a line they did not veto
+- [x] T10.8 · References are checked at plan time
+- [x] T10.9 · Wait
+- [x] T10.10 · Smaller engine gaps
+- [x] T10.11 · Tests that prove what they claim
+- [x] T10.12 · Docs and handover
+- [x] T10.13 · Version 0.1.1

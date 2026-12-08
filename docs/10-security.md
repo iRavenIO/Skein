@@ -11,7 +11,7 @@ Skein pipelines read content that nobody on the team wrote (a diff, an issue, a 
 | A step job never holds a secret value. | `job.env` maps the name the step sees to the name to read; the worker reads values where it runs. |
 | A step gets only what it declared. | The local executor builds the subprocess environment from the declared names. |
 | Secrets cannot be referenced from a feature. | There is no `{env.…}`. Run inputs are non-secret by definition. |
-| Secrets do not reach the run folder. | The worker replaces every secret value (and its base64 and URL-encoded forms) with `***` in outputs, metrics, logs and the driver store before writing them. An output that needed masking also raises a warning. |
+| Secrets do not reach the run folder. | The worker replaces every secret value with `***` in outputs, metric names, the result message, logs and the driver store before writing them. Outputs, metric names and driver-store values are masked as values (each string of the JSON value), never as serialized JSON text. Forms masked for each secret: the value; standard, URL-safe and unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped form. A multi-line secret also masks each of its lines of 8 or more characters, so a key printed line by line is masked. Secrets shorter than 4 characters are not masked. An output that needed masking also raises a warning. |
 | Secrets do not reach the console. | The same masking is applied to log lines printed when a job ends. Live streaming is not implemented in V1. |
 
 Masking by value is a safety net, not a proof: a step that transforms a secret before printing it defeats it. The real control is the declaration: review what each step declares in `env`.
@@ -46,6 +46,7 @@ The engine's responsibility ends there. Skein is a workflow system: it keeps the
 |---|---|
 | Step code can open sockets and files by itself. | Docker executor with network policy tags (phase 3). `skein check --strict` flags direct network imports now. |
 | Step packages are trusted code. | Only packages listed in `[use]` are loaded; `skein.lock` pins which step answers each line. |
+| Files written by steps (a `File` output, the work directory) are not masked. | Out of scope for V1; a step must not write a secret to a file. |
 | The inline executor does not isolate the environment. | It is for tests only: it can be chosen through `skein.testing` and the Python API, never in `skein.toml` or on the command line. Configuring it gives project problem `R005`. |
 
 ## The run folder

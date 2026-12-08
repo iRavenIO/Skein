@@ -91,13 +91,56 @@ Feature: Loops
     problems = check_loops(graph)
     assert [p.code for p in problems] == ["P013", "P013"]
     assert problems[0].message == "the route to 'Main' can come back to this line"
-    assert problems[0].location.line == 4
+    location = problems[0].location
+    assert location is not None
+    assert location.line == 4
     assert problems[1].message == "Go to: Main can come back to this line"
     graph, _ = build("""\
 Feature: Loops
   Scenario: Main
     Then fix
       On rejected go to: Main, at most 3 times
+""")
+    assert check_loops(graph) == []
+
+
+def test_a_jump_from_the_global_handler_back_into_the_feature_needs_a_cap() -> None:
+    graph, _ = build("""\
+Feature: Loops
+  Background:
+    On fail go to: Recover
+  Scenario: Main
+    Then work
+  Scenario: Recover
+    Then repair
+    Go to: Main
+""")
+    problems = check_loops(graph)
+    assert [p.code for p in problems] == ["P013"]
+    assert problems[0].message == "Go to: Main can come back to this line"
+    graph, _ = build("""\
+Feature: Loops
+  Background:
+    On fail go to: Recover
+  Scenario: Main
+    Then work
+  Scenario: Recover
+    Then repair
+      On rejected go to: Main, at most 2 times
+""")
+    assert check_loops(graph) == []
+
+
+def test_a_forward_route_is_not_a_loop_when_the_back_edge_is_capped() -> None:
+    graph, _ = build("""\
+Feature: Loops
+  Scenario: Main
+    Then first
+      On high go to: Later
+    Then second
+  Scenario: Later
+    Then third
+      On rejected go to: Main, at most 2 times
 """)
     assert check_loops(graph) == []
 

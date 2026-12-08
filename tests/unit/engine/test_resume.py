@@ -39,7 +39,8 @@ BODY = """  Background:
 def drivers() -> dict[str, Any]:
     def answers(name: str) -> dict[str, Any]:
         loaded: dict[str, Any] = yaml.safe_load((FIXTURES / f"{name}.yaml").read_text())
-        return loaded["answers"]
+        answers: dict[str, Any] = loaded["answers"]
+        return answers
 
     return {
         "gitlab": fake(GitLab, answers=answers("gitlab")),
@@ -247,3 +248,73 @@ def test_a_run_locked_by_a_live_engine_cannot_resume(project: Skein, finished: A
         lock.release()
     assert (run.status, run.exit_status) == ("invalid", 2)
     assert run.problems[0].code == "R002"
+
+
+def test_an_empty_journal_is_an_invalid_run_not_an_exception(project: Skein, finished: Any) -> None:
+    (finished.dir / "journal.jsonl").write_text("")
+    run = project.resume(finished.id, executor="inline", driver_objects=drivers())
+    assert (run.status, run.exit_status) == ("invalid", 2)
+    assert "journal.jsonl" in run.problems[0].message
+
+
+def test_a_journal_that_does_not_start_with_run_started_is_invalid(
+    project: Skein, finished: Any
+) -> None:
+    lines = [json.loads(line) for line in (finished.dir / "journal.jsonl").read_text().splitlines()]
+    lines[0]["type"] = "line.started"
+    (finished.dir / "journal.jsonl").write_text("".join(json.dumps(r) + "\n" for r in lines))
+    run = project.resume(finished.id, executor="inline", driver_objects=drivers())
+    assert (run.status, run.exit_status) == ("invalid", 2)
+    assert "journal.jsonl" in run.problems[0].message and "run.started" in run.problems[0].message
+
+
+def test_resume_takes_the_lock_before_it_reads_the_run(project: Skein, finished: Any) -> None:
+    (finished.dir / "run.json").write_text("{half written")
+    lock = RunLock(RunLayout(finished.id, open_store(f"file://{project.runs_dir()}", finished.id)))
+    lock.acquire()
+    try:
+        run = project.resume(finished.id, executor="inline", driver_objects=drivers())
+    finally:
+        lock.release()
+    assert (run.status, run.exit_status) == ("invalid", 2)
+    assert run.problems[0].code == "R002"
+
+
+def test_the_journal_says_finished_before_run_json_does(
+    project: Skein, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from skein.engine import controller
+
+    seen: list[tuple[str, str]] = []
+    original = controller.write_run_json
+
+    def spy(rt: Any, state: Any, status: str, exit_status: int | None) -> None:
+        last = list(Journal(rt.layout.journal, rt.store).read())[-1]["type"]
+        seen.append((status, last))
+        original(rt, state, status, exit_status)
+
+    monkeypatch.setattr(controller, "write_run_json", spy)
+    run = project.run(
+        Path(project.root) / "features/test.feature",
+        executor="inline",
+        driver_objects=drivers(),
+    )
+    assert run.status == "passed", run.explain()
+    assert seen[0] == ("running", "run.started")
+    assert seen[-1] == ("passed", "run.finished")
+
+
+def test_a_run_whose_run_json_was_not_written_after_run_finished_is_completed_by_resume(
+    project: Skein, finished: Any
+) -> None:
+    final = json.loads((finished.dir / "run.json").read_text())
+    stale = {**final, "status": "running", "exit_status": None, "metrics": {}, "path": ["Main"]}
+    (finished.dir / "run.json").write_text(json.dumps(stale))
+    before = (finished.dir / "journal.jsonl").read_text()
+    run = project.resume(finished.id, executor="inline", driver_objects=drivers())
+    assert (run.status, run.exit_status) == ("passed", 0), run.explain()
+    repaired = json.loads((finished.dir / "run.json").read_text())
+    assert repaired["status"] == "passed" and repaired["exit_status"] == 0
+    assert repaired["metrics"] == final["metrics"] and repaired["path"] == final["path"]
+    assert (finished.dir / "journal.jsonl").read_text() == before
+    assert [r["id"] for r in project.list_runs(status="running")] == []

@@ -119,10 +119,29 @@ def test_row_14_no_retry_when_not_safe(sample: Path) -> None:
     assert (run.status, run.exit_status) == ("failed", 1)
     assert len(calls(used["gitlab"], "post_note")) == 1
     assert len(attempts(run)) == 2  # the comment once, then the handler's notify
+    assert run.dir is not None
     assert (run.dir / "steps/0001-comment/on_failure/job.json").exists()
+    assert run.dir is not None
     assert (run.dir / "steps/0001-comment/cleanup/job.json").exists()
     assert "Report the failure" in run.path
     assert calls(used["chat"], "post") == [{"channel": "#platform-alerts", "text": "comment"}]
+    # The order of the journal: the failed attempt, the hooks, then the handler is entered
+    # (the `scenario.started` event of the handler is the `jump` record with `handler`).
+    records = list(Journal(run.dir / "journal.jsonl").read())
+    steps = [
+        (r["type"], r.get("phase"), r.get("result", {}).get("code") == 1)
+        for r in records
+        if r["type"] in ("attempt.finished", "hook.finished", "jump")
+        and "/1/" in r.get("job_id", "/1/")
+    ]
+    assert steps[:4] == [
+        ("attempt.finished", None, True),
+        ("hook.finished", "on_failure", False),
+        ("hook.finished", "cleanup", False),
+        ("jump", None, False),
+    ]
+    jump = next(r for r in records if r["type"] == "jump")
+    assert jump["handler"] is True and jump["scenario"] == "Report the failure"
 
 
 def test_row_15_no_retry_on_result_fail(sample: Path) -> None:
@@ -192,6 +211,7 @@ def test_row_22_hook_fails(sample: Path) -> None:
     assert run.status == "passed", run.explain()
     hooks = run.executions[0]["hooks"]
     assert [(h["phase"], h["result"]["code"]) for h in hooks] == [("cleanup", 1)]
+    assert run.dir is not None
     assert (
         "cleanup hook of line 3 failed: error: cleanup broke" in (run.dir / "skein.log").read_text()
     )
@@ -299,6 +319,7 @@ def test_row_53_async_watcher_fails(sample: Path) -> None:
     local_steps(sample, WATCHERS.split("\n\n\n@watch(\n")[0] + "\n")
     run = run_feature(sample / "features" / ROUTE, MR, route_drivers(), root=sample)
     assert (run.status, run.exit_status) == ("passed", 0), run.explain()
+    assert run.dir is not None
     log = (run.dir / "skein.log").read_text()
     assert "async watcher watch_steps on step.after failed: error: cannot log collect" in log
 
@@ -312,6 +333,7 @@ def test_row_54_gate_fails(sample: Path) -> None:
     assert run.failure.step == "collect"
     assert "budget service down" in run.failure.message
     assert used["gitlab"].calls == []
+    assert run.dir is not None
     gate_attempts = [
         r
         for r in Journal(run.dir / "journal.jsonl").read()
@@ -319,4 +341,22 @@ def test_row_54_gate_fails(sample: Path) -> None:
     ]
     # Three attempts for collect, three for the handler's notify line, which is vetoed too.
     assert len(gate_attempts) == 6
+    # The order: the gate's three attempts, then the veto (the handler is entered with the
+    # failure `vetoed`), and the step itself never started.
+    records = list(Journal(run.dir / "journal.jsonl").read())
+    first_jump = next(i for i, r in enumerate(records) if r["type"] == "jump")
+    before = [
+        r
+        for r in records[:first_jump]
+        if r.get("job_id", "//").split("/")[1] != "1"  # execution 1 is the When line
+    ]
+    started = [r for r in before if r["type"] == "attempt.started"]
+    assert [r["job"]["step"].rsplit(":", 1)[1] for r in started] == ["watch_budget"] * 3
+    assert not any(r["job"]["step"].endswith(":collect") for r in started)
+    assert [r["type"] for r in before if r["type"].startswith("attempt")] == [
+        "attempt.started",
+        "attempt.finished",
+    ] * 3
+    assert records[first_jump]["failure"]["reason"] == "vetoed"
+    assert records[first_jump]["failure"]["step"] == "collect"
     assert run.path == ("Main", "Report the failure")

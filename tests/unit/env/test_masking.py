@@ -1,4 +1,5 @@
 import base64
+import json
 from urllib.parse import quote
 
 from skein.env.masking import Masker
@@ -27,3 +28,29 @@ def test_mask_json_reports_changes() -> None:
     assert changed
     assert masked == {"a": ["***", 1, None], "***": {"b": "safe"}, "n": 2.5}
     assert masker.mask_json({"a": ["safe"]}) == ({"a": ["safe"]}, False)
+
+
+def test_a_secret_with_json_special_characters_is_masked_in_json_text() -> None:
+    for secret in ['pa"ss-word', "pa\\ss-word", "line1\nline2"]:
+        masker = Masker([secret])
+        text = json.dumps({"out": f"token={secret}"}, ensure_ascii=False)
+        assert secret not in json.loads(masker.mask(text))["out"]
+
+
+def test_url_safe_and_unpadded_base64_are_masked() -> None:
+    secret = "ab?>cd~~~~"
+    raw = secret.encode()
+    masker = Masker([secret])
+    for form in (
+        base64.urlsafe_b64encode(raw).decode(),
+        base64.b64encode(raw).decode().rstrip("="),
+        base64.urlsafe_b64encode(raw).decode().rstrip("="),
+    ):
+        assert masker.mask(f"x {form} y") == "x *** y", form
+
+
+def test_each_long_line_of_a_multi_line_secret_is_masked() -> None:
+    secret = "-----BEGIN-----\nabcdefghijklmnop\nshort\n-----END-----\n"
+    masker = Masker([secret])
+    assert masker.mask("abcdefghijklmnop") == "***"
+    assert masker.mask("short") == "short"

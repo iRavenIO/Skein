@@ -117,7 +117,7 @@ After the `Each` line, `{scores.results}` is the list of returned values in item
 
 In Background, `On fail go to: <S>` is the global handler.
 
-Durations use `ms`, `s`, `min`, `h` or `d`, for example `500 ms` or `1.5 min`. Configuration also accepts `m`, but feature lines do not. Tabs and odd indentation are syntax problems (`S001`, `S002`); those lines are left out of the lexer output. `Keep going` under anything but `Each` is `S033`.
+Durations use `ms`, `s`, `min`, `h` or `d`, for example `500 ms` or `1.5 min`. Configuration also accepts `m`, but feature lines do not. Tabs and odd indentation are syntax problems (`S001`, `S002`); those lines are left out of the lexer output. `Keep going` under anything but `Each` is `S033`. Any other sub-line under a keyword the table above does not allow (for example `Retry` under `Run`, `Timeout` under `Go to:`) is `S034`.
 
 `Retry N times every <d>` sets the total attempt limit and a fixed delay. It does not change which reasons the step retries.
 
@@ -158,7 +158,7 @@ A reference needs at least two parts, such as `{input.repo}` or `{classify.reaso
 - A jump stays in the current frame ([03](03-execution.md#jumps-and-calls)).
 - Calls cannot be recursive: a scenario may not reach itself through `Run` or `Each`, directly or through other scenarios. Use a capped route to repeat.
 - Routes under one line are tried top to bottom; the first match wins. A route tests only the step it stands under.
-- A jump back to a scenario that can lead to this line again must carry `, at most N times`. The count is kept per frame and per route. Reaching the cap fails the line with reason `loop_cap`.
+- A jump back to a scenario that can lead to this line again must carry `, at most N times`. The count is kept per activation of a scenario (every `Run`, every `Each` pass, and the root frame is one activation) and per route, so a second `Run` of the same scenario counts from zero. Reaching the cap fails the line with reason `loop_cap`, and nothing of that line is committed. The check follows every jump, including a jump from the global handler back into the feature; a cycle that passes through a capped route is bounded and is not reported.
 - `Each`: passes run one after another, in item order. By default the first failed pass fails the line. With `Keep going`, every pass runs; the line ends with code 0, failed passes give a `None` entry in `results`, and `{ref.failed}` is their count.
 - A scenario used with `Each` should end with `Return`; without it each entry of `results` is `None`.
 
@@ -184,8 +184,10 @@ Every one of these is a plan problem: exit status 2, nothing ran.
 | Syntax | a line without a keyword, bad indentation, unterminated doc string |
 | Placement | `When` anywhere but first; `Watch` outside Background; `And` with no line above |
 | Matching | a line matches no pattern of its kind in use, or two in one source |
-| Parameters | a literal that does not fit the parameter type; a reference whose type does not fit |
-| Names | duplicate reference name; reserved word used; unknown scenario in a jump or call |
+| Parameters | a literal that does not fit the parameter type; a reference whose type does not fit, including a `{config.…}` value or a given `{input.…}` value (`D009`) |
+| Config (`D008`) | a `{config.a.b}` path that is not in `[config]`, unless it ends in `?` |
+| Nested paths (`D010`) | `{ref.output.key}` where the output is not a `dict` |
+| Names | duplicate reference name; reserved word used; unknown scenario (`K004`) in a jump, call, route, `On fail go to:` or the Background handler; the hint names the closest scenario |
 | Data flow | a reference whose producer runs on **no** path to this line; or on only **some** paths and the reference is not marked `?` |
 | Inputs | a referenced `{input.x}` that was not given |
 | Loops | a jump back without a cap |

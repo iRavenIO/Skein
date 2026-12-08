@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -18,6 +19,7 @@ from skein.engine.frames import (
 )
 from skein.engine.runtime import EngineRuntime
 from skein.model.context import RunContext
+from skein.model.protocols import Executor
 from skein.model.result import Failure, Result
 from skein.storage.layout import RunLayout
 from skein.storage.store import DirectoryStore
@@ -71,9 +73,8 @@ def rt(tmp_path: Path) -> EngineRuntime:
     assert not planned.problems, planned.problems
     store = DirectoryStore(tmp_path / "runs/run-1")
     assert planned.plan is not None
-    return EngineRuntime(
-        planned.plan, project.registry, RunLayout("run-1", store), {"local": Stub()}
-    )  # type: ignore[dict-item]
+    executors = cast(Mapping[str, Executor], {"local": Stub()})
+    return EngineRuntime(planned.plan, project.registry, RunLayout("run-1", store), executors)
 
 
 def start(rt: EngineRuntime) -> RunState:

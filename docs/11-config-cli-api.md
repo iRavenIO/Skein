@@ -93,7 +93,7 @@ skein resume --paused [--env .env] [--wait block|exit] # check every paused run 
 skein plan <feature> [--input k=v] [--env .env] [--lock] # print the plan; runs nothing
 skein check [folder] [--env .env] [--strict] # parse and plan every feature
 skein step "<line>" [--input k=v] [--input k=@file] [--env .env] # run one step alone
-skein list steps|drivers|kinds|executors [--json]
+skein list steps|drivers|kinds|executors [--json]   # drivers: the bound ones and the installed contracts (skein.drivers)
 skein describe "<line or step name>"
 skein catalog [--format md|json]   # every step in use, for people and AI agents
 skein runs [--status paused]       # list runs in the run store

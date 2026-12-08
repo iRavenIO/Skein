@@ -12,6 +12,8 @@ from skein.model.events import RUN_RESUMED, RUN_STARTED, STEP_BEFORE
 from skein.model.job import StepJob
 from skein.model.plan import BoundLine
 from skein.model.protocols import Executor, FrameView, Handle
+from skein.model.result import Failure, Outcome
+from skein.storage.journal import JournalError
 
 if TYPE_CHECKING:
     from skein.engine.runtime import EngineRuntime
@@ -25,6 +27,7 @@ class RootView:
 
     ctx: RunContext
     frame_id: str = "root"
+    activation: str = "root"
     scenario: str = ""
 
 
@@ -91,7 +94,7 @@ class Bus:
                 ):
                     continue
                 self.event = {"name": event, **data}
-                outcome = self.rt.kind(watcher.line).execute(watcher.line, frame, self.rt)
+                outcome = self._execute(watcher, event, frame)
                 if event == STEP_BEFORE and watcher.step.blocking and not outcome.is_ok:
                     failure = outcome.failure
                     message = failure.message if failure else ""
@@ -101,6 +104,23 @@ class Bus:
         finally:
             self.event = None
             self.busy = False
+
+    def _execute(self, watcher: Watcher, event: str, frame: FrameView) -> Outcome:
+        """Run one watcher. An error while building or submitting its job is logged and
+        journaled; a gate that fails this way gives no answer, so it vetoes."""
+        try:
+            return self.rt.kind(watcher.line).execute(watcher.line, frame, self.rt)
+        except JournalError:
+            raise
+        except Exception as error:
+            message = f"{type(error).__name__}: {error}"
+            self.rt.log(
+                f"watcher {watcher.name} on {event} could not run: {message}", logging.WARNING
+            )
+            self.rt.journal.append(
+                "watcher.failed", watcher=watcher.name, event=event, reason="error", message=message
+            )
+            return Outcome.failed(Failure("error", message))
 
     def submit(self, job: StepJob) -> None:
         executor, handle = self.rt.submit_job(job)

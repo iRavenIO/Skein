@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Iterable
 from typing import Any
 from urllib.parse import quote
 
 MASK = "***"
 MIN_SECRET_LENGTH = 4
+MIN_LINE_LENGTH = 8
 OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
 
 
 class Masker:
-    """Replaces secret values, and their base64 and URL-encoded forms, with `***`."""
+    """Replaces secret values and their encoded forms with `***`.
+
+    Forms of each secret of 4 or more characters: the value; standard, URL-safe and
+    unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped form. A
+    secret with newlines also masks each of its lines of 8 or more characters, so a
+    multi-line secret printed line by line is still found.
+    """
 
     def __init__(self, secret_values: Iterable[str]) -> None:
         forms: set[str] = set()
@@ -21,8 +29,19 @@ class Masker:
             if len(value) < MIN_SECRET_LENGTH:
                 continue
             forms.add(value)
-            forms.add(base64.b64encode(value.encode()).decode())
+            raw = value.encode()
+            for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
+                text = encoded.decode()
+                forms.add(text)
+                forms.add(text.rstrip("="))
             forms.add(quote(value, safe=""))
+            forms.add(json.dumps(value)[1:-1])
+            if "\n" in value.strip():
+                for line in value.splitlines():
+                    line = line.strip()
+                    if len(line) >= MIN_LINE_LENGTH:
+                        forms.add(line)
+        forms.discard("")
         # Longest first, so a form that contains another is replaced whole.
         self.forms = sorted(forms, key=len, reverse=True)
 

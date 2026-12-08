@@ -1,10 +1,11 @@
 import dataclasses
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
+from skein import Driver
 from skein.model.job import StepJob
 from skein.sdk.contract import step_hash
 from skein.sdk.fakes import fake
@@ -32,6 +33,12 @@ def work(ctx, value):
     ctx.metrics.add("tokens", 5)
     ctx.log.info("value %s", value)
     return Result(0, outputs={"value": value})
+
+@then("echo {text}", outputs={"text": str, "nested": dict})
+def echo(ctx, text):
+    """Return the text, and put it in a metric name."""
+    ctx.metrics.add("calls-" + text, 1)
+    return Result(0, outputs={"text": text, "nested": {"list": [text]}}, message=text)
 
 @then("wrong", outputs={"value": int})
 def wrong(ctx):
@@ -128,7 +135,7 @@ def project(tmp_path: Path) -> Path:
 
 def job(project: Path, step: str = "work", **changes: Any) -> StepJob:
     identifier = f"worker_steps:{step}"
-    cls = load_symbol(identifier, project)
+    cls: Any = load_symbol(identifier, project)
     base = StepJob(
         job_id="run-1/1/run/1",
         run_id="run-1",
@@ -169,6 +176,7 @@ def test_normal_result_metrics_and_logs(project: Path) -> None:
 )
 def test_invalid_outputs_are_not_retryable(project: Path, step: str, message: str) -> None:
     result = execute(job(project, step), project, DirectoryStore(project / "run"))
+    assert result.message is not None
     assert result.reason == "error" and not result.retryable and message in result.message
 
 
@@ -176,6 +184,7 @@ def test_contract_mismatch_does_not_run(project: Path) -> None:
     store = DirectoryStore(project / "run")
     result = execute(job(project, step_hash="changed"), project, store)
     assert result.reason == "error" and not result.retryable
+    assert result.message is not None
     assert "step contract differs" in result.message and not result.metrics
 
 
@@ -198,13 +207,13 @@ def test_driver_implementation_and_fake_binding(project: Path) -> None:
 
 
 def test_driver_objects_and_nonretryable_error(project: Path) -> None:
-    service = load_symbol("worker_steps:Service", project)
+    service = cast(type[Driver], load_symbol("worker_steps:Service", project))
     driver = fake(service, answers={"read": 99})
     store = DirectoryStore(project / "run")
     result = execute(job(project, "read", drivers=binding()), project, store, {"service": driver})
     assert result.outputs == {"value": 99} and driver.calls == [("read", {"key": "x"})]
     assert store.list("driver-state")
-    bad = fake(service, answers={"read": {"$raise": "permanent", "retryable": False}})
+    bad: Any = fake(service, answers={"read": {"$raise": "permanent", "retryable": False}})
 
     # Explicit DriverError keeps its flag regardless of how a fake is scripted.
     def permanent(key: str) -> int:
@@ -220,6 +229,7 @@ def test_driver_objects_and_nonretryable_error(project: Path) -> None:
 def test_undeclared_capability_and_step_exception(project: Path) -> None:
     store = DirectoryStore(project / "run")
     result = execute(job(project, "undeclared", drivers=binding()), project, store)
+    assert result.message is not None
     assert result.reason == "error" and "did not declare capability other" in result.message
     result = execute(job(project, "error"), project, store)
     assert result.reason == "error" and result.retryable
@@ -240,6 +250,7 @@ def test_file_outputs_and_parameters_are_portable(project: Path) -> None:
     assert result.outputs == {"text": "project data"}
     result = execute(job(project, "outside_file", params={"file": marker}), project, store)
     assert result.reason == "error" and not result.retryable
+    assert result.message is not None
     assert "workdir" in result.message
 
 
@@ -287,11 +298,33 @@ def test_watcher_snapshot_is_read_only(project: Path) -> None:
     )
     assert result.code == 0
     result = execute(job(project, run_view="context/root.json"), project, store)
+    assert result.message is not None
     assert result.reason == "error" and "only Watch" in result.message
 
 
 def test_masking_callback(project: Path) -> None:
     store = DirectoryStore(project / "run")
     result = execute(job(project), project, store, mask=lambda text: text.replace("42", "0"))
-    assert result.outputs == {"value": 0}
+    assert result.outputs == {"value": 42}  # values are masked, not the numbers of the JSON text
     assert b"value 0" in store.read_bytes("steps/0001-work/attempt-1/step.log")
+
+
+SECRETS = ['pa"ss-word', "pa\\ss-word", "line1\nline2", "geheimnisß€x"]
+
+
+@pytest.mark.parametrize("secret", SECRETS)
+def test_secrets_are_masked_as_values_not_as_json_text(project: Path, secret: str) -> None:
+    from skein.env.masking import Masker
+
+    store = DirectoryStore(project / "run")
+    result = execute(
+        job(project, "echo", params={"text": "token=" + secret}),
+        project,
+        store,
+        mask=Masker([secret]).mask,
+    )
+    assert result.outputs == {"text": "token=***", "nested": {"list": ["token=***"]}}
+    assert result.message == "token=***"
+    assert result.metrics == {"calls-token=***": 1}
+    log = store.read_bytes("steps/0001-work/attempt-1/step.log").decode()
+    assert "an output contained a secret value" in log

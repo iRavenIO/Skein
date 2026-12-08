@@ -38,6 +38,7 @@ def test_run_feature_on_a_straight_line_sample_feature(straight: Path) -> None:
 def test_run_feature_without_objects_uses_the_toml_bindings(straight: Path) -> None:
     run = run_feature(straight, {"mr_iid": 42}, root=ROOT)
     assert run.status == "passed", run.explain()
+    assert run.dir is not None
     calls = (run.dir / "driver-state/gitlab/calls.jsonl").read_text().splitlines()
     assert ["post_note", {"mr": 42, "text": "done"}] in [json.loads(c) for c in calls]
 
@@ -45,7 +46,8 @@ def test_run_feature_without_objects_uses_the_toml_bindings(straight: Path) -> N
 def test_driver_objects_are_checked_against_their_contract(straight: Path) -> None:
     class Other(Driver):
         @capability(read_only=True)
-        def changed_files(self, mr: int) -> list[str]: ...
+        def changed_files(self, mr: int) -> list[str]:
+            raise NotImplementedError
 
     run = run_feature(straight, {"mr_iid": 42}, drivers={"gitlab": fake(Other)}, root=ROOT)
     assert run.status == "invalid" and run.exit_status == 2
@@ -79,7 +81,8 @@ def test_skein_project_copies_a_folder(skein_project: Any, tmp_path: Path) -> No
 
 class Echo(Driver):
     @capability(read_only=True)
-    def echo(self, text: str, times: int) -> list[str]: ...
+    def echo(self, text: str, times: int) -> list[str]:
+        raise NotImplementedError
 
 
 class GoodEcho(Echo):

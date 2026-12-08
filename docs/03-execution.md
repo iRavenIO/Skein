@@ -55,7 +55,7 @@ flowchart TB
 
 When the entry frame ends, the run ends.
 
-A `Run` line stores a return value other than `None` as `{ref.value}`. An entry-frame `Return` ends the run without committing that value. Each `Each` branch starts at context version 1; only its returned value and metric growth are merged into the caller. A failed pass reports its pass number and zero-based item index.
+A `Run` line stores the value of a `Return` as `{ref.value}`, a null value included; a scenario with no `Return` stores nothing. An entry-frame `Return` ends the run without committing that value. Each `Each` branch starts at context version 1; only its returned value and metric growth are merged into the caller. A failed pass reports its pass number and zero-based item index.
 
 A `When` line runs one job with no retries or hooks. A `Result.skip` ends the run as skipped; its explanation is in `Run.reason`, `run.json` and the summary. Any nonzero code fails the run before handlers or watchers start.
 
@@ -103,7 +103,7 @@ flowchart TB
     RT -- no --> NX["Next line"]
     RT -- yes --> BK{"Route jumps back<br/>and its cap is used up?"}
     BK -- no --> JP["Jump"]
-    BK -- yes --> FL["Line failed, reason loop_cap"]
+    BK -- yes --> FL["Line failed, reason loop_cap<br/>nothing of the line is committed"]
     O -- "failed" --> FL2["Failure"]
     FL --> FL2
     FL2 --> LH{"On fail go to under this line,<br/>or under a Run or Each line that called it?"}
@@ -161,14 +161,14 @@ Ctrl-C cancels the active job, journals its interrupted result and exits 1 with 
 
 A `Wait` step has `begin()` (optional, runs once) and `check()` (polled).
 
-- `Timeout` on a `Wait` line is the **total deadline**, not a per-attempt limit. The default in the `Wait` base class is 1 h.
+- `Timeout` on a `Wait` line is the **total deadline**, not a per-attempt limit. It starts when the line starts, so the time `begin` takes counts, and it is journaled before `begin` runs; resume uses the journaled deadline. The default in the `Wait` base class is 1 h.
 - `poll` is the interval between checks (default 30 s). Each check is its own short job with `check_timeout` (default 60 s).
 - A `Wait` step may declare only capabilities that are read-only or idempotent. The planner enforces it, so `begin` and `check` are always safe to repeat.
 - A check still pending at or after the deadline fails the line with reason `timeout`.
 
 `begin` uses the retry policy and `check_timeout`. If it fails after its attempts, hooks run and no check runs. Jobs live in `steps/<NNNN>-<ref>/begin-<n>/` and `check-<n>/`; a check's `ctx.attempt` is its poll number.
 
-A pending check commits nothing and resets the consecutive-failure count. Errors, timeouts and crashes are retried at the next poll; three in a row fail the line. A returned result, including code 1, finishes the line like a task. The next poll is at the earlier of now plus `poll` and the deadline; a check still pending at or after the deadline fails with reason `timeout`. `wait.checked` records the `WaitState` (deadline, checks, failures, next check) after `begin` and each pending or failed check.
+A pending check commits nothing and resets the consecutive-failure count. Errors, timeouts and crashes are retried at the next poll; three in a row fail the line, and a failure the step marks not retryable (a `DriverError` with `retryable=False`) fails it at once. A returned result, including code 1, finishes the line like a task. The next poll is at the earlier of now plus `poll` and the deadline; a check still pending at or after the deadline fails with reason `timeout`. `wait.checked` records the `WaitState` (deadline, checks, failures, next check, whether `begin` has finished) when the line starts, after `begin`, and after every check, the one that completes the line included.
 
 How the engine waits depends on `--wait`:
 

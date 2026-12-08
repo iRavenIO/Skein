@@ -29,6 +29,7 @@ from skein.model.feature import (
     RetrySpec,
     Return,
     Route,
+    Run,
     Scenario,
     SubLines,
 )
@@ -39,6 +40,10 @@ SUBLINE_UNKNOWN = "S030"
 SUBLINE_TWICE = "S031"
 DURATION_BAD = "S032"
 KEEP_GOING_MISPLACED = "S033"
+SUBLINE_MISPLACED = "S034"
+DOC_TWICE = "S035"
+ON_FAIL_TWICE = "S036"
+WITH_TWICE = "S037"
 TAGS_MISPLACED = "S040"
 INDENT_DEEP = "S050"
 CONTINUATION_FIRST = "S060"
@@ -50,6 +55,20 @@ BACKGROUND_LATE = "S065"
 KEYWORD_MISSING = "S066"
 TOP_LEVEL_EXTRA = "S067"
 NAME_MISSING = "S068"
+
+# Which lines a sub-line may stand under: the "Under" column of the sub-lines table in
+# docs/04 (tests/unit/language/test_sublines.py keeps the two in step). `step` is any line
+# without a control keyword; `Then`, `Wait`, `Run` and `Each` name that keyword.
+SUBLINE_UNDER: dict[str, frozenset[str]] = {
+    "As:": frozenset({"step", "Run", "Each"}),
+    "Retry": frozenset({"Then", "Wait"}),
+    "Timeout": frozenset({"Then", "Wait"}),
+    "With": frozenset({"step"}),
+    "On <code> go to:": frozenset({"Then", "Wait"}),
+    "On fail go to:": frozenset({"Then", "Wait", "Run", "Each"}),
+    "Keep going": frozenset({"Each"}),
+    '"""': frozenset({"step"}),
+}
 
 _ROUTE = re.compile(r"On (.+?) go to: (.+?)(?:, at most (\d+) times?)?")
 _RETRY = re.compile(r"Retry (\d+) times? every (.+)")
@@ -68,6 +87,7 @@ class _Parser:
     keywords: KeywordTable
     path: str
     problems: list[Problem] = field(default_factory=list)
+    held: frozenset[str] = frozenset()
 
     def problem(self, code: str, message: str, loc: Location, hint: str | None = None) -> None:
         self.problems.append(syntax(code, message, loc, hint))
@@ -192,20 +212,38 @@ class _Parser:
     def background(self, node: _Node) -> Background:
         watch: list[Line] = []
         on_fail: str | None = None
-        previous: Line | None = None
+        previous: str | None = None
+        pending: tuple[str, ...] = ()
         for child in node.children:
             raw = child.raw
+            if raw.kind == "tags":
+                pending += raw.tags
+                continue
             if raw.kind != "line":
                 self.dangling(raw.location)
                 continue
             m = re.fullmatch(r"On fail go to: (.+)", raw.text)
             if m:
-                on_fail = m.group(1).strip()
+                if pending:
+                    self.dangling(raw.location)
+                    pending = ()
+                if on_fail is not None:
+                    self.problem(
+                        ON_FAIL_TWICE,
+                        "the Background has one 'On fail go to:'",
+                        raw.location,
+                        "Keep one global handler.",
+                    )
+                else:
+                    on_fail = m.group(1).strip()
                 continue
-            line = self.line(child, previous, (), first=previous is None)
+            line = self.line(child, previous, pending, first=previous is None)
+            pending = ()
+            previous = self.keyword_of(child, line, previous)
             if line is not None:
                 watch.append(line)
-                previous = line
+        if pending:
+            self.dangling(node.children[-1].raw.location)
         return Background(tuple(watch), on_fail, node.raw.location)
 
     def scenario(self, node: _Node, tags: tuple[str, ...]) -> Scenario:
@@ -215,7 +253,7 @@ class _Parser:
             self.problem(NAME_MISSING, "the Scenario has no name", raw.location)
         lines: list[Line] = []
         pending: tuple[str, ...] = ()
-        previous: Line | None = None
+        previous: str | None = None
         for child in node.children:
             if child.raw.kind == "tags":
                 pending += child.raw.tags
@@ -230,9 +268,9 @@ class _Parser:
                 continue
             line = self.line(child, previous, pending, first=previous is None)
             pending = ()
+            previous = self.keyword_of(child, line, previous)
             if line is not None:
                 lines.append(line)
-                previous = line
         if pending:
             self.dangling(node.children[-1].raw.location)
         for line in lines[:-1]:
@@ -254,8 +292,18 @@ class _Parser:
 
     # -- lines -------------------------------------------------------------------
 
+    def keyword_of(self, node: _Node, line: Line | None, previous: str | None) -> str | None:
+        """The keyword an `And` or `But` below this line repeats. A line that did not parse
+        still has its keyword; a line without one leaves the keyword above in force."""
+        if line is not None:
+            return line.keyword
+        found = match_keyword(node.raw.text, self.keywords)
+        if found is None or found[0] in CONTINUATIONS:
+            return previous
+        return found[0]
+
     def line(
-        self, node: _Node, previous: Line | None, tags: tuple[str, ...], first: bool
+        self, node: _Node, previous: str | None, tags: tuple[str, ...], first: bool
     ) -> Line | None:
         raw = node.raw
         found = match_keyword(raw.text, self.keywords)
@@ -278,7 +326,7 @@ class _Parser:
                     "Start the block with When, Then, Wait or Watch.",
                 )
                 return None
-            keyword = previous.keyword
+            keyword = previous
         kind = self.keywords[keyword]
         control = self.control(keyword, rest, raw.location)
         if control is None and keyword in CONTROL_SHAPES:
@@ -286,7 +334,7 @@ class _Parser:
         if control is None:
             for p in check_references(rest, _rest_location(raw, written)):
                 self.problems.append(p)
-        sublines = self.sublines(node, control)
+        sublines = self.sublines(node, control, keyword)
         return Line(keyword, written, kind, rest, control, sublines, tags, raw.location)
 
     def control(self, keyword: str, rest: str, loc: Location) -> Control | None:
@@ -298,10 +346,11 @@ class _Parser:
             self.problem(CONTROL_BAD, f"this {keyword} line is not well formed", loc, shape)
         return control
 
-    def sublines(self, node: _Node, control: Control | None) -> SubLines:
+    def sublines(self, node: _Node, control: Control | None, keyword: str = "") -> SubLines:
         values: dict[str, object] = {}
         routes: list[Route] = []
         with_drivers: dict[str, str] = {}
+        self.held = _held(control, keyword)
         for child in node.children:
             raw = child.raw
             for deeper in child.children:
@@ -311,7 +360,16 @@ class _Parser:
                     deeper.raw.location,
                 )
             if raw.kind == "doc":
-                self.set_once(values, "doc_string", raw.text, raw)
+                if self.allowed('"""', raw):
+                    if "doc_string" in values:
+                        self.problem(
+                            DOC_TWICE,
+                            "a line has one doc string",
+                            raw.location,
+                            "Merge the two doc strings or remove one.",
+                        )
+                    else:
+                        values["doc_string"] = raw.text
                 continue
             if raw.kind == "tags":
                 self.dangling(raw.location)
@@ -339,17 +397,27 @@ class _Parser:
     ) -> None:
         text, loc = raw.text, raw.location
         if m := _AS.fullmatch(text):
-            self.set_once(values, "as_name", m.group(1), raw)
+            if self.allowed("As:", raw):
+                self.set_once(values, "as_name", m.group(1), raw)
         elif m := _RETRY.fullmatch(text):
             every = self.duration(m.group(2), loc)
-            if every is not None:
+            if every is not None and self.allowed("Retry", raw):
                 self.set_once(values, "retry", RetrySpec(int(m.group(1)), every), raw)
         elif text.startswith("Timeout "):
             timeout = self.duration(text[len("Timeout ") :], loc)
-            if timeout is not None:
+            if timeout is not None and self.allowed("Timeout", raw):
                 self.set_once(values, "timeout", timeout, raw)
         elif m := _WITH.fullmatch(text):
-            with_drivers[m.group(1)] = m.group(2)
+            if self.allowed("With", raw):
+                if m.group(1) in with_drivers:
+                    self.problem(
+                        WITH_TWICE,
+                        f"With is given twice for the driver {m.group(1)!r}",
+                        loc,
+                        "Keep one binding per driver.",
+                    )
+                else:
+                    with_drivers[m.group(1)] = m.group(2)
         elif text == "Keep going":
             if not isinstance(control, Each):
                 self.problem(KEEP_GOING_MISPLACED, "Keep going belongs under an Each line", loc)
@@ -362,7 +430,8 @@ class _Parser:
                     self.problem(
                         SUBLINE_UNKNOWN, "On fail go to: cannot carry 'at most N times'", loc
                     )
-                self.set_once(values, "on_fail", target, raw)
+                if self.allowed("On fail go to:", raw):
+                    self.set_once(values, "on_fail", target, raw)
             else:
                 parsed = parse_condition(condition)
                 if parsed is None:
@@ -374,6 +443,8 @@ class _Parser:
                         "<op> is is, is not, <, <=, >, >= or contains.",
                     )
                 else:
+                    # Kept even when misplaced, so the planner also reports P026.
+                    self.allowed("On <code> go to:", raw)
                     routes.append(Route(parsed, target, int(cap) if cap else None, loc))
         else:
             self.problem(
@@ -384,11 +455,25 @@ class _Parser:
                 'or a """ doc string.',
             )
 
+    def allowed(self, subline: str, raw: RawLine) -> bool:
+        """Report a sub-line that stands under a keyword it does not belong to."""
+        if self.held & SUBLINE_UNDER[subline]:
+            return True
+        word = subline if subline != "On <code> go to:" else "On ... go to:"
+        under = ", ".join(sorted(SUBLINE_UNDER[subline]))
+        self.problem(
+            SUBLINE_MISPLACED,
+            f"{word} cannot stand under this line",
+            raw.location,
+            f"It belongs under: {under} (step means any step line).",
+        )
+        return False
+
     def set_once(self, values: dict[str, object], key: str, value: object, raw: RawLine) -> None:
         if key in values:
             self.problem(
                 SUBLINE_TWICE,
-                f"{raw.text.split(':')[0].split()[0]!r} is given twice for this line",
+                f"{(raw.text.split(':')[0].split() or ['this'])[0]!r} is given twice for this line",
                 raw.location,
             )
             return
@@ -404,6 +489,17 @@ class _Parser:
                 "Write a number and a unit: ms, s, min, h or d, for example '10 s'.",
             )
         return value
+
+
+def _held(control: Control | None, keyword: str) -> frozenset[str]:
+    """The names a line answers to in SUBLINE_UNDER."""
+    if control is None:
+        return frozenset({"step", keyword})
+    if isinstance(control, Each):
+        return frozenset({"Each"})
+    if isinstance(control, Run):
+        return frozenset({"Run"})
+    return frozenset()
 
 
 def _opt_str(value: object) -> str | None:

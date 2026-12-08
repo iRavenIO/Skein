@@ -1,7 +1,8 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -9,6 +10,7 @@ from skein import Skein
 from skein.engine.runtime import EngineRuntime
 from skein.model.context import RunContext
 from skein.model.job import StepJob
+from skein.model.protocols import Executor
 from skein.model.result import Result
 from skein.storage.layout import RunLayout
 from skein.storage.store import DirectoryStore
@@ -51,6 +53,7 @@ class Frame:
     ctx: RunContext
     scenario: str = "Main"
     frame_id: str = "root"
+    activation: str = "root"
 
 
 class PhaseExecutor:
@@ -87,11 +90,11 @@ def execute(
     feature.write_text("Feature: Test\n  Scenario: Main\n" + text)
     planned = project.plan(feature, {})
     assert not planned.problems
+    assert planned.plan is not None
     store = DirectoryStore(Path(project.root) / "runs/run-1")
     executor = PhaseExecutor(results)
-    rt = EngineRuntime(
-        planned.plan, project.registry, RunLayout("run-1", store), {"local": executor}
-    )
+    executors = cast(Mapping[str, Executor], {"local": executor})
+    rt = EngineRuntime(planned.plan, project.registry, RunLayout("run-1", store), executors)
     order: list[str] = []
     append = rt.journal.append
 

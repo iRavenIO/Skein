@@ -11,14 +11,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from skein.engine import decide
 from skein.engine.events import Bus
+from skein.engine.frames import Frame, RunState
 from skein.env.masking import OUTPUT_MASKED
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
 from skein.model.protocols import Executor, FrameView, Handle, Kind
-from skein.model.result import Result, WaitState
+from skein.model.result import Failure, Result, WaitState
 from skein.model.serialize import from_json, to_json
 from skein.registry import Registry
 from skein.sdk.contract import step_hash
@@ -71,6 +73,7 @@ class EngineRuntime:
         self.resume_execution: int | None = None
         self.rerun_interrupted = False
         self.dry_skipped: list[str] = []  # each line a dry run did not execute
+        self.state: RunState | None = None  # set by the controller
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -397,6 +400,11 @@ class EngineRuntime:
             )
         else:
             self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
+
+    def cap_failure(self, frame: FrameView, line: BoundLine, result: Result) -> Failure | None:
+        if self.state is None or not isinstance(frame, Frame):
+            return None
+        return decide.cap_failure(line, result, frame, self.state, self)
 
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None:
         if result.code == 1 or result.pending:

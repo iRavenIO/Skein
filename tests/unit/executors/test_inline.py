@@ -57,7 +57,9 @@ def test_timeout_does_not_get_overwritten_by_late_result(tmp_path: Path, monkeyp
         release.set()
     assert finished.wait(1)
     assert inline.wait(handle).reason == "timeout"
-    assert inline.read_result(submitted).reason == "timeout"
+    result = inline.read_result(submitted)
+    assert result is not None
+    assert result.reason == "timeout"
 
 
 def test_cancel_reports_interruption(tmp_path: Path, monkeypatch: Any) -> None:
@@ -90,3 +92,22 @@ def test_prepare_required(tmp_path: Path) -> None:
     (tmp_path / "worker_steps.py").write_text(SOURCE)
     with pytest.raises(RuntimeError, match="prepare"):
         InlineExecutor().submit(job(tmp_path))
+
+
+def test_steps_and_masking_read_the_same_resolved_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A value from an env file is in the resolved environment, not in os.environ."""
+    monkeypatch.delenv("FILE_TOKEN", raising=False)
+    monkeypatch.delenv("FILE_PLAIN", raising=False)
+    inline = executor(tmp_path)
+    inline.environment = {"FILE_TOKEN": "token-from-the-env-file", "FILE_PLAIN": "plain-value"}
+    submitted = dataclasses.replace(
+        job(tmp_path, "identity"),
+        env={"TOKEN": "FILE_TOKEN", "PLAIN": "FILE_PLAIN"},
+        secret_names=["TOKEN"],
+        options={"logdir": "steps/0001-work/attempt-1"},
+    )
+    result = inline.wait(inline.submit(submitted))
+    assert result.code == 0, result.message
+    assert result.outputs["env"] == {"TOKEN": "***", "PLAIN": "plain-value"}

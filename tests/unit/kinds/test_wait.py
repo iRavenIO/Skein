@@ -1,4 +1,6 @@
 import io
+import json
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -62,6 +64,29 @@ class AskFirst(Wait):
         return None
 
 
+class SlowAsk(Wait):
+    """Asking takes two seconds; the check never finishes."""
+
+    pattern = "after a slow ask"
+    poll = "10s"
+
+    def begin(self, ctx):
+        import builtins
+
+        builtins.skein_test_tick(2)
+
+    def check(self, ctx):
+        return False
+
+
+@wait("with a refusing service", poll="10s")
+def refusing(ctx):
+    """The check fails and says it must not be retried."""
+    from skein.sdk.driver import DriverError
+
+    raise DriverError("service refuses", retryable=False)
+
+
 class BrokenAsk(Wait):
     """Asking fails."""
 
@@ -83,6 +108,11 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[datetime]:
         now[0] += timedelta(seconds=seconds)
 
     monkeypatch.setattr(EngineRuntime, "now", lambda self: now[0])
+    monkeypatch.setattr(
+        "builtins.skein_test_tick",
+        lambda seconds: now.__setitem__(0, now[0] + timedelta(seconds=seconds)),
+        raising=False,
+    )
     monkeypatch.setattr(EngineRuntime, "sleep", sleep)
     return now
 
@@ -118,9 +148,10 @@ def test_done_on_the_third_check(project: Skein, clock: list[datetime]) -> None:
     checked = [
         r for r in Journal(result.dir / "journal.jsonl").read() if r["type"] == "wait.checked"
     ]
-    assert len(checked) == 3
+    # One record when the line starts, then one for every check, the last one included.
+    assert [c["state"]["checks"] for c in checked] == [0, 1, 2, 3]
     assert checked[0]["state"]["deadline"] == (start + timedelta(hours=1)).isoformat()
-    assert checked[-1]["state"]["checks"] == 2
+    assert checked[-1]["state"]["next_check"] is None
     assert "third: waiting for for the third check, next check in 10 s, 3600 s left" in (
         stream.getvalue()
     )
@@ -172,3 +203,53 @@ def test_a_pending_check_resets_the_failures(project: Skein) -> None:
     result = run(project, "    Wait for errors between pending checks\n")
     assert result.status == "passed"
     assert phases(result) == ["check"] * 6
+
+
+def test_the_deadline_starts_when_the_line_starts(project: Skein, clock: list[datetime]) -> None:
+    start = clock[0]
+    result = run(project, "    Wait after a slow ask\n      Timeout 3 s\n")
+    assert result.status == "failed" and result.failure.reason == "timeout"
+    assert clock[0] - start == timedelta(seconds=3)  # not 2 s of begin plus 3 s
+
+
+def test_the_deadline_is_journaled_before_begin_runs(project: Skein, clock: list[datetime]) -> None:
+    start = clock[0]
+    result = run(project, "    Wait after a slow ask\n      Timeout 3 s\n")
+    types = [
+        (r["type"], r.get("state", {}).get("deadline"))
+        for r in Journal(result.dir / "journal.jsonl").read()
+        if r["type"] in ("wait.checked", "attempt.started")
+    ]
+    assert types[0] == ("wait.checked", (start + timedelta(seconds=3)).isoformat())
+    assert types[1][0] == "attempt.started"
+
+
+def test_a_resumed_wait_uses_the_journaled_deadline(project: Skein, clock: list[datetime]) -> None:
+    start = clock[0]
+    result = run(project, "    Wait after a slow ask\n      Timeout 30 s\n")
+    assert result.status == "failed"
+    records = list(Journal(result.dir / "journal.jsonl").read())
+    first = next(i for i, r in enumerate(records) if r["type"] == "wait.checked")
+    # Cut right after the deadline was journaled, as a crash during begin would.
+    keep = records[: first + 1]
+    (result.dir / "journal.jsonl").write_text("".join(json.dumps(r) + "\n" for r in keep))
+    for record in records[first + 1 :]:
+        if record["type"] == "attempt.started":
+            shutil.rmtree(result.dir / record["job"]["options"]["logdir"], ignore_errors=True)
+    clock[0] = start + timedelta(seconds=20)
+    resumed = project.resume(result.id, executor="inline")
+    assert resumed.status == "paused"  # resume waits in exit mode; the deadline is unchanged
+    deadlines = {
+        r["state"]["deadline"]
+        for r in Journal(result.dir / "journal.jsonl").read()
+        if r["type"] == "wait.checked"
+    }
+    assert deadlines == {(start + timedelta(seconds=30)).isoformat()}
+    assert "begin" in phases(resumed)
+
+
+def test_a_check_that_must_not_be_retried_fails_the_line_at_once(project: Skein) -> None:
+    result = run(project, "    Wait with a refusing service\n")
+    assert result.status == "failed" and result.failure.reason == "error"
+    assert "service refuses" in result.failure.message
+    assert phases(result) == ["check"]

@@ -163,7 +163,9 @@ def test_a_producer_on_some_paths_needs_a_question_mark() -> None:
     problems = check_references(graph, plan)
     assert [p.code for p in problems] == ["D002", "D002"]
     assert "middle is produced on only some paths" in problems[0].message
-    assert problems[0].hint.endswith("{middle.value?}.")
+    hint = problems[0].hint
+    assert hint is not None
+    assert hint.endswith("{middle.value?}.")
     optional = BRANCHED.replace(
         "{middle.value} and {other.value}", "{middle.value?} and {other.value?}"
     )
@@ -310,7 +312,9 @@ Feature: Recovery
     assert definitely_produced(graph, node_of(graph, "repair")) == set()
     problems = check_references(graph, plan)
     assert [p.code for p in problems] == ["D001"]
-    assert problems[0].location.line == 10
+    location = problems[0].location
+    assert location is not None
+    assert location.line == 10
 
 
 def test_references_in_templates_and_returns_are_checked() -> None:

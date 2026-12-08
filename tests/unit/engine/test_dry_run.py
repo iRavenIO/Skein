@@ -52,7 +52,8 @@ BODY = """  Scenario: Main
 def drivers() -> dict[str, Any]:
     def answers(name: str) -> dict[str, Any]:
         loaded: dict[str, Any] = yaml.safe_load((FIXTURES / f"{name}.yaml").read_text())
-        return loaded["answers"]
+        answers: dict[str, Any] = loaded["answers"]
+        return answers
 
     return {
         "gitlab": fake(GitLab, answers("gitlab")),

@@ -167,17 +167,18 @@ class LocalExecutor(BaseExecutor):
             return None
         record = None
         for entry in Journal("journal.jsonl", self.store).read():
-            if (
-                entry["type"] == "attempt.started"
-                and entry.get("job_id") == job_id
-                and entry.get("locator")
-            ):
+            started = entry["type"] == "attempt.started" and entry.get("job_id") == job_id
+            if started and (record is None or entry.get("locator") or not record.get("locator")):
                 record = entry
         if record is None:
             return None
-        pid = int(record["locator"])
-        if not _alive(pid) or job_id not in _command_line(pid):
-            return None
+        pid = int(record["locator"]) if record.get("locator") else None
+        if pid is None or not _alive(pid) or job_id not in _command_line(pid):
+            # The engine may have died before it journaled the pid: look the worker up by
+            # its job id, which is on its command line.
+            pid = _worker_with(job_id, self.store_url)
+            if pid is None:
+                return None
         job = from_json(StepJob, record["job"])
         handle = LocalHandle(job, pid)
         self.handles[job_id] = handle
@@ -237,10 +238,34 @@ def _alive(pid: int) -> bool:
     return done == 0
 
 
+def _worker_with(job_id: str, store_url: str) -> int | None:
+    """The pid of a live worker process started for this job id and run store, from the
+    process table."""
+    try:
+        table = subprocess.run(
+            ["ps", "-ww", "-e", "-o", "pid=,command="],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for row in table.splitlines():
+        pid_text, _, command = row.strip().partition(" ")
+        words = command.split()
+        ours = "--store" in words and words[words.index("--store") + 1 :][:1] == [store_url]
+        if "skein.worker" in words and job_id in words and ours and pid_text.isdigit():
+            pid = int(pid_text)
+            if pid != os.getpid() and _alive(pid):
+                return pid
+    return None
+
+
 def _command_line(pid: int) -> str:
     try:
         return subprocess.run(
-            ["ps", "-o", "command=", "-p", str(pid)],
+            ["ps", "-ww", "-o", "command=", "-p", str(pid)],
             capture_output=True,
             text=True,
             timeout=5,

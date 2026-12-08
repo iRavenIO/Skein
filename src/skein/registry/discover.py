@@ -7,10 +7,11 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any, cast
 
-from skein.model.definitions import StepDef
+from skein.model.definitions import DriverDef, StepDef
 from skein.model.feature import Location
 from skein.model.plan import Problem
 from skein.model.protocols import Kind
+from skein.sdk.driver import Driver
 from skein.sdk.loading import collect_steps, load_folder, project_path
 from skein.sdk.step import Step
 
@@ -21,6 +22,29 @@ def load_kinds() -> dict[str, Kind]:
 
 def load_executors() -> dict[str, Any]:
     return {entry.name: entry.load() for entry in entry_points(group="skein.executors")}
+
+
+def load_driver_contracts(problems: list[Problem] | None = None) -> dict[str, DriverDef]:
+    """The contracts of installed driver packages: the `skein.drivers` entry points. Each
+    names a `Driver` class; installing a package binds nothing."""
+    found: dict[str, DriverDef] = {}
+    for entry in entry_points(group="skein.drivers"):
+        try:
+            loaded = entry.load()
+            if not isinstance(loaded, type) or not issubclass(loaded, Driver):
+                raise TypeError("it is not a Driver class")
+            found[entry.name] = loaded.contract()
+        except Exception as error:
+            if problems is not None:
+                problems.append(
+                    Problem(
+                        "R007",
+                        f"cannot load the driver contract {entry.name!r}: {error}",
+                        Location(entry.name, 1),
+                        "Correct the package that registers it under skein.drivers.",
+                    )
+                )
+    return found
 
 
 def load_step_source(

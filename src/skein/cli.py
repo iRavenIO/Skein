@@ -54,8 +54,13 @@ def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
                 "name": name,
                 "contract": contract.name,
                 "capabilities": [cap.name for cap in contract.capabilities],
+                "source": source,
             }
-            for name, contract in sk.registry.contracts.items()
+            for source, contracts in (
+                ("skein.toml", sk.registry.contracts),
+                ("installed", sk.registry.installed),
+            )
+            for name, contract in contracts.items()
         ]
     if category == "kinds":
         return [

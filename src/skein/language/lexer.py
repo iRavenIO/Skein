@@ -44,10 +44,14 @@ def lex(text: str, path: str = "<string>") -> tuple[list[RawLine], list[SyntaxPr
             continue
         indent = _indent(raw, path, number, problems)
         if indent is None:
-            continue
+            if not stripped.startswith(DOC_FENCE):
+                continue
+            # The indentation is reported, but the fence still opens a doc string, so its
+            # body is not lexed as lines and its closing fence does not open another.
+            indent = _nearest_level(raw)
         loc = Location(path, number, indent * 2 + 1)
         if stripped.startswith(DOC_FENCE):
-            content, i, closed = _doc_string(physical, i, len(raw) - len(raw.lstrip(" ")))
+            content, i, closed = _doc_string(physical, i, len(raw) - len(raw.lstrip(" \t")))
             if not closed:
                 problems.append(
                     syntax(
@@ -75,6 +79,13 @@ def lex(text: str, path: str = "<string>") -> tuple[list[RawLine], list[SyntaxPr
         else:
             lines.append(RawLine(indent, stripped, loc))
     return lines, problems
+
+
+def _nearest_level(raw: str) -> int:
+    """The level of a badly indented line, rounded up (a tab counts as two spaces)."""
+    lead = raw[: len(raw) - len(raw.lstrip(" \t"))]
+    width = len(lead.replace("\t", "  "))
+    return (width + 1) // 2
 
 
 def _indent(raw: str, path: str, number: int, problems: list[SyntaxProblem]) -> int | None:

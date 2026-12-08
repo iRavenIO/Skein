@@ -23,6 +23,7 @@ RECORD_TYPES = frozenset(
         "call",
         "return",
         "wait.checked",
+        "watcher.failed",
         "run.paused",
         "run.resumed",
         "run.finished",

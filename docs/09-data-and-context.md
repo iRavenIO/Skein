@@ -98,15 +98,16 @@ Reading ignores an unterminated final record. Appending removes that partial tai
 | `hook.finished` | for `on_failure` and `cleanup` jobs: job id, phase, `ok` (code 0), result; each hook also has `attempt.started` |
 | `commit` | `frame`, `version`, `reference`, `outputs`, `metrics`, `count` (false when totals already counted these metrics) |
 | `jump`, `call`, `return` | frame changes; `jump` also carries loop counters and handler failure; a failed `return` carries its failure |
-| `wait.checked` | after `begin` and every check: `execution` and `state` (`deadline`, `checks`, `failures`, `next_check`) |
+| `watcher.failed` | a watcher whose job could not be built or submitted: `watcher`, `event`, `reason`, `message` |
+| `wait.checked` | when a `Wait` line starts (before `begin`), after `begin`, and after every check: `execution` and `state` (`deadline`, `checks`, `failures`, `next_check`, `begun`) |
 | `run.paused`, `run.resumed` | around a wait in exit mode; `run.paused` is the last record of a paused run |
-| `run.finished` | status, exit status and failure (or null); absent for paused or interrupted runs |
+| `run.finished` | status, exit status, failure (or null), the run's metrics, its path and the skip reason; absent for paused or interrupted runs. It is written before the final `run.json`; if the engine stops between the two, `skein resume` completes `run.json` from this record |
 
 Replaying the journal rebuilds every frame, every context version and every loop counter. `context/<frame>.json` holds the latest snapshot of each frame, with `/` in the frame id replaced by `.` (for example `context/root.4.2.json`). It is a convenience, not a source. The controller writes `context/root.json` at the end of every run that is not paused.
 
 The controller writes `run.json` with status `running` after `run.started`. A paused run ends with `run.paused`, after async watchers finish, and has `waiting` in `run.json` (`line`, `step`, `text`, `deadline`, `next_check`). Watcher jobs are not replayed as unfinished work. A dry-run line that does not execute writes only `attempt.finished`, with `skipped: "dry-run"` and capability names, not `attempt.started`.
 
-One engine at a time works on a run: the run folder has `lock` with the engine's process id. A POSIX advisory lock protects takeover; a dead owner's process id is rewritten in place.
+One engine at a time works on a run: the run folder has `lock` with the engine's process id. The POSIX advisory lock (`flock`) alone decides: if it can be taken, the lock is taken over whatever the file holds (empty, garbage, or the id of a process that is not an engine), and the file is rewritten with the new process id. If it cannot be taken, the file's process id is only used in the message when it is a valid number.
 
 Resume refuses to continue when the feature or the resolved steps changed since the run started (the plan hash differs), unless `--force` is given.
 

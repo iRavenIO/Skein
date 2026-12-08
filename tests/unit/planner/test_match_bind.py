@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -13,7 +14,7 @@ from skein.planner.match import match_line
 from skein.registry.sources import StepSources
 
 
-def line(text: str, **kwargs: object) -> Line:
+def line(text: str, **kwargs: Any) -> Line:
     return replace(
         Line("Then", "Then", "task", text, None, SubLines(), (), Location("test.feature", 4)),
         **kwargs,
@@ -44,6 +45,7 @@ def test_ambiguity_in_winning_source() -> None:
     assert problem.code == "P001"
     assert problem.location == Location("test.feature", 4)
     assert "local" in problem.message
+    assert problem.hint is not None
     assert "work {number:int}" in problem.hint
 
 
@@ -65,16 +67,19 @@ def test_miss_suggests_three_patterns_of_same_keyword() -> None:
     problem = match_line(line("wrok 4"), sources)
     assert isinstance(problem, Problem)
     assert problem.code == "P002"
-    assert problem.hint.startswith("Closest patterns:")
-    assert problem.hint.count(";") == 2
-    assert "{value}" in problem.hint
-    assert ":int" not in problem.hint
-    assert "wrok 4" not in problem.hint
+    hint = problem.hint
+    assert hint is not None
+    assert hint.startswith("Closest patterns:")
+    assert hint.count(";") == 2
+    assert "{value}" in hint
+    assert ":int" not in hint
+    assert "wrok 4" not in hint
 
 
 def test_no_candidates_gives_actionable_hint() -> None:
     problem = match_line(line("work"), StepSources())
     assert isinstance(problem, Problem)
+    assert problem.hint is not None
     assert "Add a Then step" in problem.hint
 
 

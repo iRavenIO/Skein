@@ -21,7 +21,7 @@ from skein.engine.frames import (
 from skein.model.definitions import StepDef
 from skein.model.feature import Route
 from skein.model.plan import BoundLine
-from skein.model.result import Failure, FrameRequest, Outcome
+from skein.model.result import Failure, FrameRequest, Outcome, Result
 from skein.sdk.routes import matches
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ def next(
             return Next()
         if route.cap is None:
             return Jump(route.target)
-        key = f"{frame.frame_id}@{route.location.line}:{route.location.column}"
+        key = route_key(frame, route)
         taken = state.counters.get(key, 0)
         if taken < route.cap:
             state.counters[key] = taken + 1
@@ -55,6 +55,29 @@ def next(
             )
         )
     return _failed(line, outcome.failure, frame, state, rt)
+
+
+def route_key(frame: Frame, route: Route) -> str:
+    """Loop-cap counters are kept per activation of a frame and per route."""
+    return f"{frame.activation}@{route.location.line}:{route.location.column}"
+
+
+def cap_failure(
+    line: BoundLine, result: Result, frame: Frame, state: RunState, rt: EngineRuntime
+) -> Failure | None:
+    """The `loop_cap` failure of a line whose matched route is used up, decided before
+    anything of the line is committed."""
+    step = rt.definition(line)
+    route = next_route(line, Outcome.ok(result), step)
+    if route is None or route.cap is None:
+        return None
+    if state.counters.get(route_key(frame, route), 0) < route.cap:
+        return None
+    return Failure(
+        "loop_cap",
+        f"the route to {route.target!r} was already taken {route.cap} times",
+        result.code,
+    )
 
 
 def _failed(

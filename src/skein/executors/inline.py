@@ -69,14 +69,20 @@ class InlineExecutor(BaseExecutor):
             return handle
         run, store = self.run, self.store
         names = [job.env.get(name, name) for name in job.secret_names]
-        masker = Masker(self.environment[name] for name in names if name in self.environment)
+        environment = dict(self.environment)
+        masker = Masker(environment[name] for name in names if name in environment)
 
         def call() -> None:
             try:
                 from pathlib import Path
 
                 handle.result = execute(
-                    job, Path(run.project_root), store, self.driver_objects, masker.mask
+                    job,
+                    Path(run.project_root),
+                    store,
+                    self.driver_objects,
+                    masker.mask,
+                    environment,
                 )
             except BaseException as error:
                 handle.result = Result(1, reason="error", message=str(error))

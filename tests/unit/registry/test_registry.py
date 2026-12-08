@@ -5,7 +5,9 @@ from typing import Any
 
 import pytest
 
+from skein import Driver, capability
 from skein.env.config import DriverBinding, load_config
+from skein.model.plan import Problem
 from skein.registry import Registry
 from skein.registry.bindings import resolve_driver
 from skein.registry.discover import load_step_source
@@ -38,11 +40,13 @@ def test_broken_files_are_collected_without_losing_valid_steps(tmp_path: Path) -
     root = project(tmp_path)
     (root / "steps/broken.py").write_text('raise RuntimeError("broken module")')
     (root / "steps/_ignored.py").write_text('raise RuntimeError("ignored")')
-    errors = []
+    errors: list[Problem] = []
     steps = load_step_source("steps/", root, errors)
     assert len(steps) == 1 and len(errors) == 1
     assert "broken module" in errors[0].message
-    assert errors[0].location.file.endswith("broken.py")
+    location = errors[0].location
+    assert location is not None
+    assert location.file.endswith("broken.py")
     assert load_folder(root / "missing", root)[1]
 
 
@@ -77,7 +81,8 @@ def test_fake_binding_uses_explicit_contract(tmp_path: Path) -> None:
     (tmp_path / "answers.yaml").write_text("answers:\n  read: 42\n")
     binding = DriverBinding("fake:answers.yaml", contract="service:Service")
     factory = resolve_driver(binding, tmp_path)
-    assert factory().read("x") == 42
+    driver: Any = factory()
+    assert driver.read("x") == 42
 
 
 def test_driver_modules_do_not_leak_between_projects(tmp_path: Path) -> None:
@@ -87,4 +92,46 @@ def test_driver_modules_do_not_leak_between_projects(tmp_path: Path) -> None:
         root = tmp_path / str(index)
         root.mkdir()
         (root / "shared_service.py").write_text(f"class Service:\n    value = {index}\n")
-        assert load_symbol("shared_service:Service", root).value == index
+        service: Any = load_symbol("shared_service:Service", root)
+        assert service.value == index
+
+
+class InstalledService(Driver):
+    @capability(read_only=True)
+    def read(self, key: str) -> int:
+        raise NotImplementedError
+
+
+def installed_drivers(monkeypatch: pytest.MonkeyPatch, *loaded: Any) -> None:
+    from importlib.metadata import entry_points as real
+
+    def fake_entry_points(**kwargs: Any) -> Any:
+        if kwargs.get("group") == "skein.drivers":
+            return [
+                SimpleNamespace(name=name, load=lambda value=value: value) for name, value in loaded
+            ]
+        return real(**kwargs)
+
+    monkeypatch.setattr("skein.registry.discover.entry_points", fake_entry_points)
+
+
+def test_the_skein_drivers_entry_point_group_gives_installed_contracts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project(tmp_path)
+    installed_drivers(monkeypatch, ("service", InstalledService))
+    registry = Registry(load_config(root), root)
+    assert not registry.problems
+    assert [(name, d.name.split(":")[-1]) for name, d in registry.installed.items()] == [
+        ("service", "InstalledService")
+    ]
+    assert registry.contracts == {}  # nothing is bound by installing a package
+
+
+def test_a_broken_driver_entry_point_is_a_project_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project(tmp_path)
+    installed_drivers(monkeypatch, ("odd", int))
+    registry = Registry(load_config(root), root)
+    assert any("odd" in problem.message for problem in registry.problems)
