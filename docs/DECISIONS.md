@@ -142,7 +142,17 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 
 ## Still open
 
-Nothing.
+Proposed in discussion (Dec 2026), not built and not yet agreed in detail. Nothing in V1 changes.
+
+| Question | Proposal | Why |
+|---|---|---|
+| What are Skein's defaults for AI work? | Assume by default: (1) large files, passed by reference; (2) very many files; (3) stated resources, so that GPU-only work runs on the GPU cluster and the rest does not. | Skein is built for AI pipelines. |
+| What may `Each` iterate over? | The keyword stays `Each`; no new kind and no new keyword. The source after `in` becomes abstract: a list (today), a numeric range, or a row source of a driver such as a file. The author writes `Each row in {rows}` and never sees the size. | A kind says how a line runs, and `Each` still runs by moving frames. Like `for` in Go, the size of the source must not matter to the author. |
+| How does `Each` read a large source? | The engine keeps only a reference to the source and the item number (the journal already records only the item number). Each pass asks the driver for item *n*. No live handle, cursor or generator crosses a step or an executor boundary. | Steps can run in other containers, and Argo or Temporal may drive the run, so the engine process may not exist. |
+| How does a driver give item *n* without reading the first *n−1*? | An index built once: a first pass over the file records the start offset of every row and the hash of the file, and stores both in the run store next to the file. A pass seeks to the offset. If the hash changed, the run fails. | One scan costs less than a scan per pass; the index is small and any job can read it. |
+| What does a pass return? | Something small. `Return` values are collected in `results` and the list stays in memory and in the context, so a pass over a big source writes its output to a file and returns nothing or a reference. | `max_output_bytes` and memory. |
+
+Open inside this: how a pass is batched (a pass per row costs a job per row, so batches such as 100 or 1000 rows need a rule); whether `range` comes first; whether the `files` driver gets an `index` and `row(n)` capability; and whether `{path}` in `read_rows` must be typed `file` so that the planner lists it in `job.inputs`.
 
 ## Decisions made during implementation
 
