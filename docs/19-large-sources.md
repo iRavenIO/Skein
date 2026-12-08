@@ -42,7 +42,7 @@ flowchart LR
 ## The rules
 
 1. **The keyword stays `Each`.** No new kind, no new keyword. The source after `in` is a list (as today), a `Rows` value, or a `File`.
-2. **The size of a pass is always visible.** Over `Rows`, `In batches of <n>` is required; over a `File`, `In chunks of <size>` is required (`S036` when missing). There is no hidden default. Over a list neither is allowed (`S035`).
+2. **The size of a pass is always visible.** Over `Rows`, `In batches of <n>` is required; over a `File`, `In chunks of <size>` is required (`S039` when missing). There is no hidden default. Over a list neither is allowed (`S038`).
 3. **The engine never reads data.** It does arithmetic on `count` (rows) or on the file's size (bytes). Only a step, through the `files` driver, reads rows or bytes. A driver runs in the worker, not in the engine.
 4. **No live handle crosses a boundary.** A `Slice` or `Chunk` is a small value (a reference and two numbers) that any worker on any executor can use, so the engine process need not exist when the pass runs.
 5. **A source does not change under a run: the run reads its own snapshot.** Skein takes no operating-system lock: an advisory lock does not reach across containers and clusters, and the writer may not honour it. A snapshot is a copy that only the run can see, in the run store next to the step that made it. It is made the cheapest way the storage allows:
@@ -118,10 +118,16 @@ Feature: Triage a large ticket file
 ```
 
 ```gherkin
-  Scenario: Checksum a video
-    Each piece in {inputs.video} run "Hash piece"
+Feature: Checksum a video
+
+  Scenario: Main
+    Each piece in {input.video} run "Hash piece"
       In chunks of 64 MB
     Then combine the hashes {hash_piece.results}
+
+  Scenario: Hash piece
+    Then hash the chunk {each.piece}
+    Return {hash_chunk.hash}
 ```
 
 | | List | `Rows` | `File` |
@@ -129,14 +135,14 @@ Feature: Triage a large ticket file
 | Items | the elements | `ceil(count / n)` slices `[0,n)`, `[n,2n)`, … | `ceil(size / s)` chunks of `s` bytes; the last is shorter |
 | Held in the engine | the list | the `Rows` and `n` | the path, `size`, `mtime_ns` and `s` |
 | `{each.<x>}` | the element | a `Slice` | a `Chunk` |
-| Sub-line | none (`S035`) | `In batches of <n>`, `n ≥ 1` (`S036` if missing) | `In chunks of <size>`: `512 KB`, `64 MB`, `1 GB` (units `B`, `KB`, `MB`, `GB`, powers of 1024; `S036` if missing) |
+| Sub-line | none (`S038`) | `In batches of <n>`, `n ≥ 1` (`S039` if missing) | `In chunks of <size>`: `512 KB`, `64 MB`, `1 GB` (units `B`, `KB`, `MB`, `GB`, powers of 1024; `S039` if missing) |
 | Empty source | no pass | no pass | no pass (size 0) |
 | `results`, `failed`, `Keep going`, `On fail`, loop caps, metrics | unchanged | unchanged | unchanged |
 | Cap on `results` | `max_output_bytes` | `max_output_bytes` | `max_output_bytes` |
 
 The type of a source is known at plan time from step outputs and parameter types. Where it is not (a `json` value), the line checks at run time and fails with `error` on a wrong type or a missing sub-line.
 
-For a `File` source, when the line starts the engine asks the run store to clone the file (rule 5) and reads its size and modification time (`stat`, not a read). The run store gets one method for this: `clone(path) -> str | None`, which returns the snapshot's path, or `None` when the storage cannot clone for free.
+For a `File` source, when the line starts the engine asks the run store to clone the file (rule 5) and reads its size and modification time (`stat`, not a read). The run store gets one method for this: `clone(path, to) -> str | None`, which clones the file at `path` to `to` in the run store (the `Each` line's step folder, `steps/<NNNN>-<ref>/snapshot/`) and returns the snapshot's path, or `None` when the storage cannot clone for free.
 
 ### Journal and resume
 

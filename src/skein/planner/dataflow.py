@@ -13,6 +13,7 @@ from skein.model.plan import BoundLine, Problem
 from skein.planner.graph import CALL, FAIL, HANDLER, RETURN, Edge, Graph
 from skein.sdk.patterns import accepts, convert_literal
 from skein.sdk.step import File
+from skein.sdk.values import Rows
 
 NO_PRODUCER = "D001"
 SOME_PATHS = "D002"
@@ -26,6 +27,9 @@ WRONG_VALUE_TYPE = "D009"
 BAD_NESTED_PATH = "D010"
 
 EACH_OUTPUTS = {"results": "list", "failed": "int"}
+# The source of an Each line: a list, or (docs/19) a Rows output or a File. Its sub-lines
+# are checked against its type in planner/each.py.
+EACH_SOURCE = ParamDef("the Each list", "list")
 RUN_FACTS: dict[str, tuple[str, ...]] = {"id": (), "failure": ("step", "reason", "message")}
 PYTHON_TYPES: dict[str, type] = {
     "str": str,
@@ -35,7 +39,10 @@ PYTHON_TYPES: dict[str, type] = {
     "list": list,
     "dict": dict,
     "File": File,
+    "Rows": Rows,
 }
+# The fields a reference may read inside a value that is not a dict: {ref.rows.count}.
+VALUE_FIELDS = {"Rows": frozenset(Rows.__dataclass_fields__)}
 
 State = tuple[frozenset[str], frozenset[str]]
 Summarise = Callable[[str], State]
@@ -257,7 +264,7 @@ def _pairs(
                     yield part, None
     control = bound.line.control
     if isinstance(control, Each):
-        yield control.source, ParamDef("the Each list", "list")
+        yield control.source, EACH_SOURCE
     elif isinstance(control, Return):
         yield control.value, None
 
@@ -420,6 +427,8 @@ def _fits(value: Any, type_name: str) -> bool:
                 return False
             return True
         return isinstance(value, list)
+    if type_name in ("rows", "slice", "chunk"):
+        return False  # made by a step or by Each, never given as text
     if type_name == "file":
         return isinstance(value, str)
     if type_name == "files":
@@ -480,6 +489,8 @@ def _output(
         # A path into a value: only a dict (or the value of a `Run`) has keys to read.
         if outputs[output].split("[", 1)[0] in ("dict", "any"):
             return []
+        if len(reference.path) == 3 and reference.path[2] in VALUE_FIELDS.get(outputs[output], ()):
+            return []
         return [
             Problem(
                 BAD_NESTED_PATH,
@@ -492,6 +503,8 @@ def _output(
         return []
     python_type = PYTHON_TYPES.get(outputs[output].split("[", 1)[0])
     if python_type is None or accepts(param.type, python_type):
+        return []
+    if param is EACH_SOURCE and python_type in (Rows, File):
         return []
     return [
         Problem(

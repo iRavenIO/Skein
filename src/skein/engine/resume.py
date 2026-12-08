@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from skein.engine import frames
+from skein.engine.each import from_record
 from skein.engine.frames import Decision, Frame, PendingCall, RunState
 from skein.model.context import RunContext
 from skein.model.events import RUN_RESUMED
@@ -136,7 +137,12 @@ def _replay(
         if record.get("count", True):
             _add(metrics, record["metrics"])
         pending = top.pending
-        if pending is not None and pending.each and len(pending.results) == len(pending.items):
+        if (
+            pending is not None
+            and pending.each
+            and pending.source is not None
+            and len(pending.results) == pending.source.count()
+        ):
             top.pending = None
     elif kind == "jump":
         out.started, out.returned = None, None
@@ -219,18 +225,21 @@ def _call(plan: Plan, record: dict[str, Any], caller: Frame, state: RunState, rt
     if caller.pending is None:
         control = line.line.control
         assert isinstance(control, Each)
-        items = rt.resolve(control.source, caller)
+        # From the first call record and the context, never from the current file.
+        value = rt.resolve(control.source, caller)
         caller.pending = PendingCall(
             line,
             record["scenario"],
             position,
             each=True,
             var=control.var,
-            items=list(items),
+            source=from_record(record, value),
             keep_going=line.line.sublines.keep_going,
         )
     pending = caller.pending
-    ctx = caller.ctx.branch(record["frame"], {pending.var: pending.items[record["item"]]})
+    assert pending.source is not None
+    item = pending.source.item(record["item"])
+    ctx = caller.ctx.branch(record["frame"], {pending.var: item})
     frame = frames.enter(plan, record["scenario"], ctx, record["frame"])
     frame.called, frame.base_metrics = True, dict(ctx.metrics)
     state.stack.append(frame)

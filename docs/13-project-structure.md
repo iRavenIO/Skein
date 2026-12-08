@@ -68,6 +68,7 @@ skein/
 │   │   ├── fakes.py                 # fake(Contract, …): the generic fake builder
 │   │   ├── contract.py              # shared step contract hash
 │   │   ├── routes.py                # route matching and validation
+│   │   ├── values.py                # Rows, Slice, Chunk (docs/19)
 │   │   └── loading.py               # import the step files of a folder; used by registry and worker
 │   │
 │   ├── kinds/                       # layer 4
@@ -106,6 +107,7 @@ skein/
 │   │   ├── bind.py                  # parameters: literals and references
 │   │   ├── graph.py                 # the scenario graph: lines, jumps, calls
 │   │   ├── dataflow.py              # is every reference produced on every path
+│   │   ├── each.py                  # Each sources and their sub-lines (S038, S039)
 │   │   ├── checks.py                # names, loops, handlers, drivers, env, tags, retry, dry run
 │   │   ├── validation.py            # strict import scanning and root-aware file checks
 │   │   ├── lock.py                  # skein.lock
@@ -115,6 +117,7 @@ skein/
 │   │   ├── __init__.py
 │   │   ├── controller.py            # the run loop
 │   │   ├── frames.py                # the frame stack and its actions
+│   │   ├── each.py                  # EachSource: list, rows, bytes; snapshots
 │   │   ├── decide.py                # routes, loop caps, handlers: the only place
 │   │   ├── runtime.py               # implements the Runtime protocol
 │   │   ├── events.py                # the bus, gates, async watchers

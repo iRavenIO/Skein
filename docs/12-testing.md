@@ -156,3 +156,14 @@ Every row is one feature test unless marked (smoke).
 | 59 | a job is self-contained | copy only a finished job's `job.json` and its `inputs` to an empty store and run the worker there: the same result |
 | 46 | dry run | steps with changing capabilities are skipped and listed; path is computed from `dry_outputs` |
 | 47 | dry run without `dry_outputs` | exit 2 before anything runs |
+
+### Large sources
+
+See [19](19-large-sources.md).
+
+| # | Case | Expected |
+|---|---|---|
+| 60 | Each over Rows passes slices and holds no rows | 2 500 rows in batches of 1 000: three `Slice` passes, the last of 500 rows; ten million rows use no more engine memory than ten |
+| 61 | Each over a File passes chunks | 150 MB in chunks of 64 MB: three `Chunk` passes, the last of 22 MB; the first `call` record carries the size and `mtime_ns` |
+| 62 | a byte source is cloned where free and checked otherwise | with a clone, a change of the original is not read; without one, the chunks name the original with its size and `mtime_ns`, for the check on every read (the `files` driver makes it) |
+| 63 | results of Each are capped | passes of 300 KiB with `max_output_bytes` of 1 MiB fail the line at pass 4 with `error` |

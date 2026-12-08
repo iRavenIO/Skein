@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
@@ -169,3 +170,26 @@ def test_round_trip(obj: object) -> None:
 def test_timedelta_inside_sublines_still_round_trips() -> None:
     sub = SubLines(timeout=timedelta(seconds=90))
     assert from_json(SubLines, to_json(sub)).timeout == timedelta(seconds=90)
+
+
+def test_large_source_values_round_trip_through_the_context_and_the_job() -> None:
+    rows: dict[str, Any] = {
+        "$type": "Rows",
+        "source": "steps/0001-index_rows/files/tickets.csv",
+        "root": "run",
+        "index": {"$file": "steps/0001-index_rows/files/tickets.offsets", "root": "run"},
+        "count": 2500,
+        "format": "csv",
+        "size": 9,
+        "mtime_ns": 1,
+        "sha256": "x",
+        "header": ["id"],
+        "snapshot": True,
+    }
+    part = {"$type": "Slice", "rows": rows, "start": 0, "stop": 500}
+    ctx = RunContext(
+        "r", "root/2.1", 1, {}, {}, {"index_rows": {"rows": rows}}, {}, [], {"part": part}, None
+    )
+    assert from_json(RunContext, to_json(ctx)) == ctx
+    job = _job(params={"part": part}, inputs=[rows["index"]["$file"], rows["source"]])
+    assert from_json(StepJob, to_json(job)) == job

@@ -20,7 +20,9 @@
           "routes": [],
           "on_fail": null,
           "keep_going": false,
-          "doc_string": null
+          "doc_string": null,
+          "batch": null,
+          "chunk": null
         },
         "tags": [],
         "location": {
@@ -43,7 +45,9 @@
           "routes": [],
           "on_fail": null,
           "keep_going": false,
-          "doc_string": null
+          "doc_string": null,
+          "batch": null,
+          "chunk": null
         },
         "tags": [],
         "location": {
@@ -79,7 +83,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -105,7 +111,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -142,7 +150,9 @@
             ],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -168,7 +178,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -202,7 +214,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -228,7 +242,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -262,7 +278,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -285,7 +303,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -319,7 +339,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {

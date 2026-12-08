@@ -30,6 +30,7 @@ from skein.planner.checks import (
     resolve_drivers,
 )
 from skein.planner.dataflow import PlanInfo, check_references
+from skein.planner.each import check_each
 from skein.planner.graph import build_graph
 from skein.planner.match import match_line
 from skein.planner.validation import resolve_files
@@ -96,7 +97,9 @@ def plan(
     graph = build_graph(model, bound)
     view = _View(model, registry.contracts)
     problems += check_names(model, bound)
-    problems += check_references(graph, PlanInfo(model, steps, settings.config, inputs))
+    info = PlanInfo(model, steps, settings.config, inputs)
+    problems += check_references(graph, info)
+    problems += check_each(graph, info)
     problems += check_loops(graph)
     problems += check_routes(bound, steps)
     problems += check_targets(model)

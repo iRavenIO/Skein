@@ -121,6 +121,9 @@ The catalog sorts by keyword (`When`, `Then`, `Wait`, `Watch`), then name. Witho
 | `{f:file}` | `File` | a path inside the project | a `File` output |
 | `{fs:files}` | `list[File]` | a glob inside the project | a list of `File` |
 | `{v:json}` | any JSON value | — | any value, unchanged |
+| `{r:rows}` | `Rows` | — | a `Rows` output |
+| `{s:slice}` | `Slice` | — | the variable of an `Each` over `Rows` |
+| `{c:chunk}` | `Chunk` | — | the variable of an `Each` over a `File` |
 
 The doc string, if the step accepts one, arrives as the parameter `text`.
 
@@ -128,7 +131,9 @@ Text values from inputs or config for `file` and `files` are project-root paths.
 
 ### Output types
 
-`str`, `int`, `float`, `bool`, `list[...]`, `dict`, `File`, `list[File]`. A step writes files into `ctx.workdir` and returns them as `File` outputs; the context stores only the path. There is no separate artifact namespace.
+`str`, `int`, `float`, `bool`, `list[...]`, `dict`, `File`, `list[File]`, `Rows`. A step writes files into `ctx.workdir` and returns them as `File` outputs; the context stores only the path. There is no separate artifact namespace.
+
+`Rows`, `Slice` and `Chunk` ([19](19-large-sources.md#values)) are imported from `skein`. A step returns a `Rows` value (the `files` driver's `index` makes one); `Each` makes the `Slice` and `Chunk` values. Their paths are local to the job: `source` is a path or a URI, `index` a `File`. A `Rows` source must be in the project or the run store, or a URI, and its index in the run store.
 
 ## Methods
 

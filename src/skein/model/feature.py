@@ -81,6 +81,8 @@ class SubLines:
     on_fail: str | None = None
     keep_going: bool = False
     doc_string: str | None = None
+    batch: int | None = None  # In batches of <n>: rows per pass of an Each over Rows
+    chunk: int | None = None  # In chunks of <size>: bytes per pass of an Each over a File
 
 
 @dataclass(frozen=True)

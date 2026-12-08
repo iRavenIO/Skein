@@ -107,13 +107,13 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 11 · Version 0.1.2: `Each` over large sources
 
-- [ ] T11.1 · `Rows`, `Slice`, `Chunk`
-- [ ] T11.2 · The language and the planner
-- [ ] T11.3 · `EachSource` in the engine
-- [ ] T11.4 · Snapshots of byte sources
-- [ ] T11.5 · Resume
-- [ ] T11.6 · The cap on `results`
-- [ ] T11.7 · Docs, version 0.1.2
+- [x] T11.1 · `Rows`, `Slice`, `Chunk`
+- [x] T11.2 · The language and the planner
+- [x] T11.3 · `EachSource` in the engine
+- [x] T11.4 · Snapshots of byte sources
+- [x] T11.5 · Resume
+- [x] T11.6 · The cap on `results`
+- [x] T11.7 · Docs, version 0.1.2
 
 ## Stage 12 · Version 0.2.0: settings and services
 

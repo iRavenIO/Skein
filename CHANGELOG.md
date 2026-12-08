@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2
+
+`Each` over large sources ([docs/19](docs/19-large-sources.md)). Not published to PyPI; the
+reports are `tasks/reports/T11.*.md`.
+
+### Added
+
+- `Rows`, `Slice` and `Chunk` values in `skein`, the parameter types `rows`, `slice` and `chunk`, and `Rows` as a step output. (T11.1)
+- The sub-lines `In batches of <n>` and `In chunks of <size>` under `Each`, with the problems `S038` and `S039` and a `D004` for a slice or chunk parameter fed by anything else. (T11.2)
+- `Each` over a `Rows` value passes slices and over a `File` passes chunks; the engine holds the source, never the items, and records it in the first `call` record. (T11.3)
+- `RunStore.clone(path, to)`: a byte source is cloned into the run store where a copy-on-write clone is free (`FICLONE`, `clonefile`), and its size and modification time are recorded. (T11.4)
+- Resume rebuilds a rows or bytes source from the journal, between passes and inside one. (T11.5)
+- The `results` of every `Each` line are capped at `max_output_bytes`. (T11.6)
+
 ## 0.1.1
 
 Fixes from the review of 0.1.0. Not published to PyPI. Every fix has a test that

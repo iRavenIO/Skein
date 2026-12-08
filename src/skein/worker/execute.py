@@ -164,7 +164,7 @@ def execute(
                 "cleanup",
             )
         ):
-            data = outputs(result, definition, job, store)
+            data = outputs(result, definition, job, store, project_root)
         elif data:
             raise ValueError("failed, pending and hook results cannot return outputs")
         metrics = dict(result.metrics)

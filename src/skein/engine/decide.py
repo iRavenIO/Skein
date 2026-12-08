@@ -116,5 +116,6 @@ def _request(request: FrameRequest, line: BoundLine) -> Action:
     if request.kind == "call":
         return Call(request.scenario, line)
     if request.kind == "each":
-        return CallEach(request.scenario, line, request.items, request.var)
+        assert request.source is not None, "an each request carries its source"
+        return CallEach(request.scenario, line, request.source, request.var)
     return ReturnValue(request.value)

@@ -96,7 +96,7 @@ After the `Each` line, `{scores.results}` is the list of returned values in item
 |---|---|
 | `Go to: <S>` | Jump. Does not come back. |
 | `Run "<S>"` | Call S, then continue. |
-| `Each <x> in {ref} run "<S>"` | Call S once per item, in order. |
+| `Each <x> in {ref} run "<S>"` | Call S once per item, in order. The source is a list, a `Rows` value (passes of `In batches of <n>` rows) or a `File` (passes of `In chunks of <size>` bytes); see [19](19-large-sources.md#each). |
 | `Return {ref}` | Last line of a scenario: the value of this call. |
 | `Fail with "<reason>"` | Fail here. |
 
@@ -113,6 +113,8 @@ After the `Each` line, `{scores.results}` is the list of returned values in item
 | `On fail go to: <S>` | a `Then`, `Wait`, `Run` or `Each` line | Local handler: recover from this line's failure. |
 | `, at most N times` | end of a route | The cap of a jump that goes back. |
 | `Keep going` | an `Each` line | Run every pass even if one fails. |
+| `In batches of <n>` | an `Each` line | Over `Rows`: pass `n` rows at a time, as a `Slice` ([19](19-large-sources.md#each)). Required there; `n ≥ 1`. |
+| `In chunks of <size>` | an `Each` line | Over a `File`: pass `size` bytes at a time, as a `Chunk`. Units `B`, `KB`, `MB`, `GB` (powers of 1024). Required there. |
 | `""" … """` | a step line | A doc string, passed to the step's `text` parameter. |
 
 In Background, `On fail go to: <S>` is the global handler.
@@ -159,6 +161,7 @@ A reference needs at least two parts, such as `{input.repo}` or `{classify.reaso
 - Calls cannot be recursive: a scenario may not reach itself through `Run` or `Each`, directly or through other scenarios. Use a capped route to repeat.
 - Routes under one line are tried top to bottom; the first match wins. A route tests only the step it stands under.
 - A jump back to a scenario that can lead to this line again must carry `, at most N times`. The count is kept per activation of a scenario (every `Run`, every `Each` pass, and the root frame is one activation) and per route, so a second `Run` of the same scenario counts from zero. Reaching the cap fails the line with reason `loop_cap`, and nothing of that line is committed. The check follows every jump, including a jump from the global handler back into the feature; a cycle that passes through a capped route is bounded and is not reported.
+- `Each` over a `Rows` value needs `In batches of <n>` and passes a `Slice` as `{each.<x>}`; over a `File` it needs `In chunks of <size>` and passes a `Chunk`; over a list neither sub-line is allowed. A missing sub-line is `S039`; one that does not fit the source, or a size of 0, is `S038`. Where the source's type is known only at run time (an input, a config value, a `Run` value), the line checks it when it starts and fails with `error`. The `results` of every `Each` are capped at `max_output_bytes`.
 - `Each`: passes run one after another, in item order. By default the first failed pass fails the line. With `Keep going`, every pass runs; the line ends with code 0, failed passes give a `None` entry in `results`, and `{ref.failed}` is their count.
 - A scenario used with `Each` should end with `Return`; without it each entry of `results` is `None`.
 
@@ -192,6 +195,7 @@ Every one of these is a plan problem: exit status 2, nothing ran.
 | Inputs | a referenced `{input.x}` that was not given |
 | Loops | a jump back without a cap |
 | Calls | a scenario that can reach itself through `Run` or `Each` |
+| Each sources (`S038`, `S039`) | `In batches of` or `In chunks of` on a list, or the wrong one of the two, or a size of 0 (`S038`); a `Rows` source without `In batches of`, a `File` source without `In chunks of` (`S039`); a `{x:slice}` or `{x:chunk}` parameter fed by anything but the variable of an `Each` over `Rows` or a `File` (`D004`) |
 | Handlers | references in the global handler scenario other than `input`, `config`, `run`, or ones marked `?` |
 | Drivers | a driver that is not bound in `skein.toml`; a capability the bound contract does not have |
 | Environment | a declared variable that is not set |

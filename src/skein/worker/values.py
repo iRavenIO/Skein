@@ -12,11 +12,56 @@ from skein.model.definitions import StepDef
 from skein.model.job import StepJob
 from skein.model.result import Result
 from skein.sdk.step import File
+from skein.sdk.values import TYPE_KEY, VALUE_TYPES, Rows, is_uri, is_value
 from skein.storage.store import DirectoryStore, RunStore
+
+
+def _local_source(value: dict[str, Any], project: Path, store: RunStore) -> str:
+    """The local path of a `Rows` or `Chunk` source; a URI stays as it is. The file is
+    not checked here: only the files driver reads it, and it detects a change."""
+    source = value.get("source")
+    if not isinstance(source, str) or not source:
+        raise ValueError("a large source must name its source")
+    root = value.get("root")
+    if root is None and is_uri(source):
+        return source
+    path: Path | None
+    if root == "project":
+        path = DirectoryStore(project).local_path(source)
+    elif root == "run":
+        path = store.local_path(source)
+    else:
+        raise ValueError("a large source path must name its project or run root")
+    if path is None:
+        raise ValueError("a large source path must stay inside its root")
+    return str(path)
+
+
+def _value(value: dict[str, Any], project: Path, store: RunStore) -> Any:
+    """A `Rows`, `Slice` or `Chunk` from its JSON form in a job."""
+    plain = {key: item for key, item in value.items() if key != "root"}
+    if value[TYPE_KEY] == "Slice":
+        rows = _value(value["rows"], project, store) if is_value(value.get("rows")) else None
+        if not isinstance(rows, Rows):
+            raise ValueError("a Slice must hold a Rows value")
+        plain["rows"] = rows.to_json()
+    else:
+        plain["source"] = _local_source(value, project, store)
+    if value[TYPE_KEY] == "Rows":
+        index = value.get("index")
+        if not (isinstance(index, dict) and index.get("root") == "run"):
+            raise ValueError("the index of a Rows value must be a file in the run store")
+        path = store.local_path(index.get("$file", ""))
+        if path is None or not path.is_file():
+            raise ValueError("the index of a Rows value must be an existing file")
+        plain["index"] = str(path)
+    return VALUE_TYPES[value[TYPE_KEY]].from_json(plain)
 
 
 def parameters(job: StepJob, step: StepDef, project: Path, store: RunStore) -> dict[str, Any]:
     def convert(value: Any) -> Any:
+        if is_value(value):
+            return _value(value, project, store)
         if isinstance(value, dict) and "$file" in value:
             path: Path | None
             if value.get("root") == "project":
@@ -55,6 +100,7 @@ def matches_type(value: Any, annotation: str) -> bool:
         "dict": dict,
         "list": list,
         "File": File,
+        "Rows": Rows,
     }
     expected = types.get(annotation)
     if expected is None:
@@ -66,7 +112,21 @@ def matches_type(value: Any, annotation: str) -> bool:
     return isinstance(value, expected)
 
 
-def outputs(result: Result, step: StepDef, job: StepJob, store: RunStore) -> dict[str, Any]:
+def _portable_source(source: str, project: Path | None, run_root: Path) -> dict[str, Any]:
+    """A source as the context keeps it: a path under the run or project root, or a URI."""
+    if is_uri(source):
+        return {"source": source}
+    path = Path(source).resolve()
+    if path.is_relative_to(run_root.resolve()):
+        return {"source": str(path.relative_to(run_root.resolve())), "root": "run"}
+    if project is not None and path.is_relative_to(project.resolve()):
+        return {"source": str(path.relative_to(project.resolve())), "root": "project"}
+    raise ValueError("the source of a Rows value must be in the project, the run store or a URI")
+
+
+def outputs(
+    result: Result, step: StepDef, job: StepJob, store: RunStore, project: Path | None = None
+) -> dict[str, Any]:
     if set(result.outputs) != set(step.outputs):
         raise ValueError("output names differ from the step declaration")
     for name, annotation in step.outputs.items():
@@ -77,6 +137,17 @@ def outputs(result: Result, step: StepDef, job: StepJob, store: RunStore) -> dic
         raise ValueError("V1 requires a local work directory")
 
     def portable(value: Any) -> Any:
+        if isinstance(value, Rows):
+            root = store.local_path("")
+            if root is None:
+                raise ValueError("V1 requires a local run store")
+            index = value.index.path.resolve()
+            if not index.is_file() or not index.is_relative_to(root.resolve()):
+                raise ValueError("the index of a Rows output must be a file in the run store")
+            data = value.to_json()
+            data.update(_portable_source(value.source, project, root))
+            data["index"] = {"$file": str(index.relative_to(root.resolve())), "root": "run"}
+            return data
         if isinstance(value, File):
             path = value.path.resolve()
             if not path.is_file() or not path.is_relative_to(workdir.resolve()):

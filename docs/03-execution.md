@@ -51,6 +51,8 @@ flowchart TB
 | `Return {ref}` | Ends the frame and sets its value. | — |
 | `Fail with "reason"` | Fails the line. No retries, no hooks. | — |
 
+An `Each` line may also iterate over the rows of an indexed list file (`Rows`, `In batches of <n>`) or over the bytes of any file (`File`, `In chunks of <size>`). The engine never reads that data: it computes each pass's `Slice` or `Chunk` from a count or a size, clones a file source into the run store where that is free, and records the source in the line's first `call` record so resume rebuilds it. The `results` of every `Each` are capped at `max_output_bytes`. See [19](19-large-sources.md).
+
 **A jump never leaves the current call.** If a scenario reached through `Run` jumps to another scenario, the frame is still the same frame; when that scenario ends, control returns to the caller. This holds for every pass of an `Each` line.
 
 When the entry frame ends, the run ends.

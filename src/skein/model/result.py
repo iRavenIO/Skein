@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from skein.model.protocols import EachSource
 
 REASONS = frozenset(
     {"failed", "error", "timeout", "crashed", "vetoed", "loop_cap", "interrupted", "fail_line"}
@@ -116,6 +119,6 @@ class FrameRequest:
 
     kind: Literal["jump", "call", "each", "return"]
     scenario: str = ""
-    items: tuple[Any, ...] = ()
+    source: EachSource | None = None  # for "each"
     var: str = ""
     value: Any = None
