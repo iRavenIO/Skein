@@ -26,9 +26,11 @@ Nothing in a later phase changes the feature language or the step contract.
 
 | Repository | Delivers | Plan |
 |---|---|---|
-| `skein` (this one) | Driver settings, core services (config, log, metrics), the run log, `skein config`. Version 0.2.0. | [tasks/11-v0.2.0.md](../tasks/11-v0.2.0.md), [17](17-settings-and-services.md) |
+| `skein` (this one) | First version 0.1.2: `Each` over large sources ([19](19-large-sources.md), [tasks/11-v0.1.2.md](../tasks/11-v0.1.2.md)). Then version 0.2.0: driver settings, core services (config, log, metrics), the run log, `skein config`, interface 0 ([17](17-settings-and-services.md), [18](18-interface-and-packages.md), [tasks/12-v0.2.0.md](../tasks/12-v0.2.0.md)). |
 | [`skein-drivers`](https://github.com/iRavenIO/skein-drivers) | `skein-drivers-files` (CSV, TSV, JSON, JSONL, YAML, text; streamed reading, atomic writing) and `skein-drivers-model` (the `Model` contract, OpenAI, then Anthropic). | its `tasks/` |
 | [`skein-steps`](https://github.com/iRavenIO/skein-steps) | `skein-steps-data` and `skein-steps-ai`, and an example project that triages a CSV of tickets with a model. | its `tasks/` |
+
+S3 (an `S3Files` driver and the `sync` run store) comes after these.
 
 Order: the core first, then the drivers, then the steps. The git, GitLab, memory and trace drivers of phase 2 come after.
 

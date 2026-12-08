@@ -140,9 +140,25 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 | How do packages stay compatible with the core? | One interface number, `skein.INTERFACE` (0 today). Every step and driver package declares `SKEIN_INTERFACE`; the major version of the core and of every package equals it. A breaking change moves everything to the next major version together; mixing is refused (`R008`). | [18](18-interface-and-packages.md) |
 | How is a package checked, and where are its docs? | `skein lint` checks the interface rules `L001`–`L026`; `skein docs` generates one wiki page per driver and step into `wiki/`, and `--check` fails CI when a page is stale. Both run in every step and driver repository's CI. | [18](18-interface-and-packages.md#the-checks-in-ci) |
 
+## Version 0.1.2: large sources
+
+Discussed in Dec 2026 from a first proposal (AI defaults: large files by reference, very many files, stated resources). Full text: [19](19-large-sources.md).
+
+| Question | Decision | Where |
+|---|---|---|
+| What may `Each` iterate over? | The keyword stays `Each`, no new kind. Its source is a list (as before), a `Rows` value (an indexed list file) or a `File` (any file, in bytes). | [19](19-large-sources.md#each) |
+| Is the size of a pass hidden? | No. Over rows, `In batches of <n>` is required; over bytes, `In chunks of <size>` is required. A pass is at least one job, so the author must see it. | [19](19-large-sources.md#the-rules) |
+| Which files are lists? | CSV, TSV, JSONL, JSON, YAML and text lines, read through an index of row offsets built by one read. Everything else (video, images, binaries, files that do not parse) is read in byte ranges. Meaningful pieces (video by keyframe) come from a step that writes a list. | [19](19-large-sources.md#two-kinds-of-large-source) |
+| Who reads the data? | Only the `files` driver, inside a step. The engine does arithmetic on counts and sizes and may `stat` and `clone`; it never reads. | [19](19-large-sources.md#the-rules) |
+| How is a source kept from changing under a run? | No operating-system lock. The run reads a snapshot in the run store: a copy-on-write clone where the file system has one (Btrfs, XFS, APFS), a copy for list files written during indexing, and for large binaries without a free clone a size and modification-time check on every read. On S3 (next version): the version id or the ETag is pinned. | [19](19-large-sources.md#the-rules) |
+| Multi-line CSV records? | Not supported; indexing fails at the record. | [19](19-large-sources.md#the-rules) |
+| What does a pass return? | Something small. `results` of every `Each` is capped at `max_output_bytes`; large values are files. | [19](19-large-sources.md#the-rules) |
+| Do data files have to be `file` parameters? | Yes, so the planner lists them in `job.inputs` and a remote worker gets them. Steps write into `ctx.workdir`, not into the project. | [19](19-large-sources.md#the-rules) |
+| S3? | The design is ready now (sources are strings that can become URIs); `S3Files` comes in a later version, after 0.2.0. | [19](19-large-sources.md#remote-storage-s3) |
+
 ## Still open
 
-Nothing.
+What [19](19-large-sources.md#not-in-this-version) lists under "Not in this version": `range` as a source, passes in parallel, multi-line CSV records, Parquet, Excel and compressed files, S3.
 
 ## Decisions made during implementation
 
