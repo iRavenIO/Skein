@@ -119,3 +119,13 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [ ] T11.10 · `skein docs`: wiki pages
 - [ ] T11.11 · Docs in sync
 - [ ] T11.12 · Version 0.2.0
+
+## Stage 12 · Version 0.3.0: `Each` over large sources
+
+- [ ] T12.1 · `Rows`, `Slice`, `Chunk`
+- [ ] T12.2 · The language and the planner
+- [ ] T12.3 · `EachSource` in the engine
+- [ ] T12.4 · Snapshots of byte sources
+- [ ] T12.5 · Resume
+- [ ] T12.6 · The cap on `results`
+- [ ] T12.7 · Docs, version 0.3.0

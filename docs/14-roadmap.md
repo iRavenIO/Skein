@@ -30,6 +30,8 @@ Nothing in a later phase changes the feature language or the step contract.
 | [`skein-drivers`](https://github.com/iRavenIO/skein-drivers) | `skein-drivers-files` (CSV, TSV, JSON, JSONL, YAML, text; streamed reading, atomic writing) and `skein-drivers-model` (the `Model` contract, OpenAI, then Anthropic). | its `tasks/` |
 | [`skein-steps`](https://github.com/iRavenIO/skein-steps) | `skein-steps-data` and `skein-steps-ai`, and an example project that triages a CSV of tickets with a model. | its `tasks/` |
 
+Then version 0.3.0, the same way across the three repositories: `Each` over indexed list files and over byte chunks, with snapshots ([19](19-large-sources.md), [tasks/12-v0.3.0.md](../tasks/12-v0.3.0.md)). S3 follows 0.3.0.
+
 Order: the core first, then the drivers, then the steps. The git, GitLab, memory and trace drivers of phase 2 come after.
 
 ## Build order of phase 1

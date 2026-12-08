@@ -18,6 +18,7 @@ V1 is phase 1 of the [roadmap](../docs/14-roadmap.md): the core, the five kinds,
 | 9 | [09-finish.md](09-finish.md) | the whole matrix green, docs in sync, version 0.1.0 | all |
 | 10 | [10-v0.1.1.md](10-v0.1.1.md) | every bug found in the review of 0.1.0 fixed and tested, version 0.1.1 | all, plus new regression tests |
 | 11 | [11-v0.2.0.md](11-v0.2.0.md) | driver settings, core services, the run log, `skein config`, interface 0, `skein lint`, `skein docs`, version 0.2.0 | all, plus two new rows |
+| 12 | [12-v0.3.0.md](12-v0.3.0.md) | `Each` over indexed list files and over byte chunks, snapshots, a cap on `results`, version 0.3.0 | all, plus four new rows |
 
 Progress is tracked in [STATUS.md](STATUS.md).
 

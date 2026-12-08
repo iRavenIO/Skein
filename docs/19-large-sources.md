@@ -1,0 +1,179 @@
+# 19 · Large sources: `Each` over rows and over bytes
+
+Skein is built for AI pipelines. By default it assumes **large files** (gigabytes; a single model message can be megabytes), **very many files**, and work that states the **resources** it needs (tags and executor instances, [16](16-placement.md)). This document covers the first two.
+
+## The problem
+
+`Each <x> in {ref} run "<S>"` resolves `{ref}` to a list, keeps the whole list in the engine, pushes one frame per item, and collects every `Return` value in `results`. That fits a list of checks. It does not fit a 20 GB CSV or a 4 GB video:
+
+- the list would be a step output, capped at `max_output_bytes` (1 MiB);
+- every pass is at least one job, so a pass per row is a job per row;
+- `results` grows with the source, in memory, in the context and in the journal.
+
+## Two kinds of large source
+
+| | **Rows**: a file that is a list | **Bytes**: any other file |
+|---|---|---|
+| Formats | CSV, TSV, JSONL, JSON (a top-level array, or an array at a path), YAML (a top-level list), text (one item per line) | anything: video, audio, images, archives, binaries, PDFs, files that do not parse |
+| Unit of a pass | a **slice** of rows | a **chunk** of bytes |
+| Size of a pass, always written in the feature | `In batches of 500` (rows) | `In chunks of 64 MB` (bytes) |
+| Prepared by | a step: `Then index the rows of {f}`: one read of the file, which writes a snapshot and an offsets file | nothing: the engine reads the file's size (`stat`) |
+| Protection against changes | the run reads its own **snapshot** (rule 5) | a free clone where the storage has one; otherwise size and modification time are checked on every read (rule 5) |
+| A pass reads | rows `start` to `stop − 1`, by seeking to the offset of `start` | bytes `start` to `stop − 1`, by seeking |
+| Value of the `Each` variable | `Slice` | `Chunk` |
+
+Byte chunks split a file at fixed offsets, so a chunk of a video is not a playable video. Bytes suit work on raw data (hashing, uploading, scanning, copying, sending ranges). Work that needs meaningful pieces (video by keyframe, PDF by page, audio by silence) uses a step that splits the file and writes a **list** of the pieces (paths, times, pages) to a file; then `Each` runs over the rows of that list.
+
+```mermaid
+flowchart LR
+    subgraph List["A file that is a list"]
+        C["tickets.csv"] --> I["Then index the rows of …<br/>files driver: one read,<br/>snapshot + offsets"]
+        I -- "Rows" --> E1["Each part in {index_rows.rows}<br/>In batches of 500"]
+        E1 -- "Slice [0,500)" --> P1["pass: a step reads its slice"]
+        E1 -- "Slice [500,1000)" --> P2["pass"]
+    end
+    subgraph Bin["Any other file"]
+        V["talk.mp4 (a File)"] --> E2["Each piece in {video}<br/>In chunks of 64 MB"]
+        E2 -- "Chunk [0, 64 MB)" --> Q1["pass: a step reads its chunk"]
+        E2 -- "Chunk [64 MB, 128 MB)" --> Q2["pass"]
+    end
+```
+
+## The rules
+
+1. **The keyword stays `Each`.** No new kind, no new keyword. The source after `in` is a list (as today), a `Rows` value, or a `File`.
+2. **The size of a pass is always visible.** Over `Rows`, `In batches of <n>` is required; over a `File`, `In chunks of <size>` is required (`S036` when missing). There is no hidden default. Over a list neither is allowed (`S035`).
+3. **The engine never reads data.** It does arithmetic on `count` (rows) or on the file's size (bytes). Only a step, through the `files` driver, reads rows or bytes. A driver runs in the worker, not in the engine.
+4. **No live handle crosses a boundary.** A `Slice` or `Chunk` is a small value (a reference and two numbers) that any worker on any executor can use, so the engine process need not exist when the pass runs.
+5. **A source does not change under a run: the run reads its own snapshot.** Skein takes no operating-system lock: an advisory lock does not reach across containers and clusters, and the writer may not honour it. A snapshot is a copy that only the run can see, in the run store next to the step that made it. It is made the cheapest way the storage allows:
+
+   | Storage | How the snapshot is made | Cost |
+   |---|---|---|
+   | Linux on Btrfs or XFS, macOS on APFS | a **copy-on-write clone** (`FICLONE` on Linux, `clonefile` on macOS): the copy shares the blocks until either side is written | instant, no extra space |
+   | any other local file system, list file | a full copy, written during the index read | one extra write (indexing reads the file anyway) |
+   | any other local file system, byte source | **no copy**: size and modification time are recorded and checked on every read; a change fails the pass without retry | nothing |
+   | S3 (next version) | the object's **version id** is pinned and every read asks for that version (with versioning on); otherwise its ETag is pinned and every read uses `If-Match`, so a change fails the pass | nothing |
+
+   A list is snapshotted by `index` (rows), a byte source when the `Each` line starts (the engine asks the run store to clone it, which succeeds only where a clone is free). `Rows.source` and `Chunk.source` point to the snapshot when there is one. The original may then change or disappear; resume reads the same snapshot. The `files` driver setting `snapshot: false` turns snapshots off for lists (then the check of the last two rows applies).
+6. **A list record is one line.** CSV and TSV fields that contain a line break are not supported: indexing fails at that record, naming its line. JSON and YAML have no line structure, so their snapshot is written as JSONL.
+7. **A pass returns something small.** `results` of every `Each` is capped at `max_output_bytes` in total; over the cap the line fails with reason `error` and a hint. A pass over rows or bytes writes what it produces into `ctx.workdir` and returns a `File`.
+8. **Large values are files.** Any value that can be large (a data file, a document, a prompt or a model answer over 64 KiB) travels as a `File`, never as text in the context.
+9. **Data files are `file` parameters.** A step parameter that names a data file has type `file` (or `files`), so the planner checks it and lists it in `job.inputs`, which is how a remote worker gets it. A step does not write into the project; it writes into `ctx.workdir`.
+
+## Values
+
+Frozen dataclasses in `skein.sdk`, exported from `skein`, stored in the context as JSON objects with a `"$type"` key (as `File` is stored as its path).
+
+```python
+@dataclass(frozen=True)
+class Rows:
+    source: str        # the data: the snapshot in the run store (or the original, with snapshot off); later a URI
+    index: File        # offsets file in the run store: little-endian uint64, one per row, then the end offset
+    count: int
+    format: str        # csv, tsv, jsonl or text (JSON and YAML become jsonl)
+    size: int          # of `source`, in bytes
+    mtime_ns: int
+    sha256: str        # of the original, as read while indexing
+    header: list[str]  # csv and tsv: the column names; otherwise []
+    snapshot: bool
+
+@dataclass(frozen=True)
+class Slice:           # rows [start, stop) of `rows`
+    rows: Rows
+    start: int
+    stop: int
+
+@dataclass(frozen=True)
+class Chunk:           # bytes [start, stop) of `source`
+    source: str
+    start: int
+    stop: int
+    size: int          # of the whole file, when the Each line started
+    mtime_ns: int
+    snapshot: bool     # source is a clone in the run store
+```
+
+| | `Rows` | `Slice` | `Chunk` |
+|---|---|---|---|
+| Step output type | yes | no | no |
+| Parameter type | `{r:rows}` | `{s:slice}` | `{c:chunk}` |
+| Made by | a step (the `files` driver's `index`) | `Each` over `Rows` | `Each` over a `File` |
+| `job.inputs` | `index`, and `source` when it is a path | the same, from its `rows` | `source` when it is a path |
+| Fields in references | `{ref.rows.count}` and the others | only as `{each.<x>}` | only as `{each.<x>}` |
+
+## `Each`
+
+```gherkin
+Feature: Triage a large ticket file
+
+  Scenario: Main
+    Then index the rows of data/tickets.csv
+    Each part in {index_rows.rows} run "Triage part"
+      In batches of 500
+    Then join the files {triage_part.results} into triaged.jsonl
+
+  Scenario: Triage part
+    Then classify each row of {each.part} by text as one of bug, billing, question
+    Return {classify_slice.output}
+```
+
+```gherkin
+  Scenario: Checksum a video
+    Each piece in {inputs.video} run "Hash piece"
+      In chunks of 64 MB
+    Then combine the hashes {hash_piece.results}
+```
+
+| | List | `Rows` | `File` |
+|---|---|---|---|
+| Items | the elements | `ceil(count / n)` slices `[0,n)`, `[n,2n)`, … | `ceil(size / s)` chunks of `s` bytes; the last is shorter |
+| Held in the engine | the list | the `Rows` and `n` | the path, `size`, `mtime_ns` and `s` |
+| `{each.<x>}` | the element | a `Slice` | a `Chunk` |
+| Sub-line | none (`S035`) | `In batches of <n>`, `n ≥ 1` (`S036` if missing) | `In chunks of <size>`: `512 KB`, `64 MB`, `1 GB` (units `B`, `KB`, `MB`, `GB`, powers of 1024; `S036` if missing) |
+| Empty source | no pass | no pass | no pass (size 0) |
+| `results`, `failed`, `Keep going`, `On fail`, loop caps, metrics | unchanged | unchanged | unchanged |
+| Cap on `results` | `max_output_bytes` | `max_output_bytes` | `max_output_bytes` |
+
+The type of a source is known at plan time from step outputs and parameter types. Where it is not (a `json` value), the line checks at run time and fails with `error` on a wrong type or a missing sub-line.
+
+For a `File` source, when the line starts the engine asks the run store to clone the file (rule 5) and reads its size and modification time (`stat`, not a read). The run store gets one method for this: `clone(path) -> str | None`, which returns the snapshot's path, or `None` when the storage cannot clone for free.
+
+### Journal and resume
+
+The first `call` record of an `Each` line also records `source` (`list`, `rows` or `bytes`), `count` (items), and `batch`, or `chunk` with `size` and `mtime_ns` for bytes. Resume rebuilds the source from the context and these fields only. A changed byte source is found by the next read in a pass, not by resume.
+
+## The `files` driver
+
+Three capabilities and one setting are added to the `files` driver (an addition, interface 0). Full specification: skein-drivers `docs/files.md`.
+
+| Capability | Flags | What it does |
+|---|---|---|
+| `index(path, out_dir, format="", at="item") -> dict` | `idempotent` | One read of the file: writes the snapshot (unless `snapshot: false`) and the offsets file into `out_dir`; returns the fields of `Rows`. Fails on a multi-line CSV/TSV record. |
+| `slice(rows: dict, start: int, stop: int) -> Iterable[Any]` | `read_only` | Unless `source` is a snapshot, checks its size and modification time; seeks to the offset of `start`; yields rows `start` to `stop − 1`, parsed. |
+| `read_range(chunk: dict) -> bytes` | `read_only` | Unless `source` is a snapshot, checks size and modification time; returns bytes `start` to `stop − 1`. |
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `snapshot` | `true` | `index` snapshots a list file into the run store (a clone where free, else a copy); `false` reads the original and checks it for changes |
+
+## The steps
+
+skein-steps adds `index_rows`, `join_files` and `hash_chunk` in `data`; `classify_slice` and `ask_file` in `ai`; `list_files` writes its list to a file and returns its `Rows`; and every data-file parameter becomes `file`. Full specification: skein-steps `docs/steps.md`.
+
+## Remote storage (S3)
+
+The design is ready; the implementation is the next version.
+
+| Ready now | Next version |
+|---|---|
+| `source` in `Rows` and `Chunk` is a string: a path now, a URI (`s3://bucket/key`) later. Only paths go into `job.inputs`; a worker reads a URI itself. | `S3Files`, an implementation of `Files` with ranged GETs for `slice` and `read_range` and multipart uploads for `writer` and snapshots; credentials as secret settings ([17](17-settings-and-services.md)). |
+| The offsets file and any snapshot are always in the run store, wherever the original is. | `file` parameters that accept URIs; the engine pins the version id (or ETag) through `HEAD`, which replaces size and modification time. |
+| The `Files` contract takes paths as strings, so a URI changes no signature. | The `sync` run store on S3 ([16](16-placement.md)). |
+
+## Not in this version
+
+- `range` as a source.
+- Passes in parallel (they still run one after another, [03](03-execution.md)).
+- CSV/TSV records that span lines; Parquet, Excel, compressed files.
+- Re-indexing a changed file (with no snapshot). A changed file fails the pass; run the index step again.
+- S3 (above).

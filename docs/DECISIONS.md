@@ -140,19 +140,25 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 | How do packages stay compatible with the core? | One interface number, `skein.INTERFACE` (0 today). Every step and driver package declares `SKEIN_INTERFACE`; the major version of the core and of every package equals it. A breaking change moves everything to the next major version together; mixing is refused (`R008`). | [18](18-interface-and-packages.md) |
 | How is a package checked, and where are its docs? | `skein lint` checks the interface rules `L001`–`L026`; `skein docs` generates one wiki page per driver and step into `wiki/`, and `--check` fails CI when a page is stale. Both run in every step and driver repository's CI. | [18](18-interface-and-packages.md#the-checks-in-ci) |
 
+## Version 0.3.0: large sources
+
+Discussed in Dec 2026 from a first proposal (AI defaults: large files by reference, very many files, stated resources). Full text: [19](19-large-sources.md).
+
+| Question | Decision | Where |
+|---|---|---|
+| What may `Each` iterate over? | The keyword stays `Each`, no new kind. Its source is a list (as before), a `Rows` value (an indexed list file) or a `File` (any file, in bytes). | [19](19-large-sources.md#each) |
+| Is the size of a pass hidden? | No. Over rows, `In batches of <n>` is required; over bytes, `In chunks of <size>` is required. A pass is at least one job, so the author must see it. | [19](19-large-sources.md#the-rules) |
+| Which files are lists? | CSV, TSV, JSONL, JSON, YAML and text lines, read through an index of row offsets built by one read. Everything else (video, images, binaries, files that do not parse) is read in byte ranges. Meaningful pieces (video by keyframe) come from a step that writes a list. | [19](19-large-sources.md#two-kinds-of-large-source) |
+| Who reads the data? | Only the `files` driver, inside a step. The engine does arithmetic on counts and sizes and may `stat` and `clone`; it never reads. | [19](19-large-sources.md#the-rules) |
+| How is a source kept from changing under a run? | No operating-system lock. The run reads a snapshot in the run store: a copy-on-write clone where the file system has one (Btrfs, XFS, APFS), a copy for list files written during indexing, and for large binaries without a free clone a size and modification-time check on every read. On S3 (next version): the version id or the ETag is pinned. | [19](19-large-sources.md#the-rules) |
+| Multi-line CSV records? | Not supported; indexing fails at the record. | [19](19-large-sources.md#the-rules) |
+| What does a pass return? | Something small. `results` of every `Each` is capped at `max_output_bytes`; large values are files. | [19](19-large-sources.md#the-rules) |
+| Do data files have to be `file` parameters? | Yes, so the planner lists them in `job.inputs` and a remote worker gets them. Steps write into `ctx.workdir`, not into the project. | [19](19-large-sources.md#the-rules) |
+| S3? | The design is ready now (sources are strings that can become URIs); `S3Files` comes in the version after 0.3.0. | [19](19-large-sources.md#remote-storage-s3) |
+
 ## Still open
 
-Proposed in discussion (Dec 2026), not built and not yet agreed in detail. Nothing in V1 changes.
-
-| Question | Proposal | Why |
-|---|---|---|
-| What are Skein's defaults for AI work? | Assume by default: (1) large files, passed by reference; (2) very many files; (3) stated resources, so that GPU-only work runs on the GPU cluster and the rest does not. | Skein is built for AI pipelines. |
-| What may `Each` iterate over? | The keyword stays `Each`; no new kind and no new keyword. The source after `in` becomes abstract: a list (today), a numeric range, or a row source of a driver such as a file. The author writes `Each row in {rows}` and never sees the size. | A kind says how a line runs, and `Each` still runs by moving frames. Like `for` in Go, the size of the source must not matter to the author. |
-| How does `Each` read a large source? | The engine keeps only a reference to the source and the item number (the journal already records only the item number). Each pass asks the driver for item *n*. No live handle, cursor or generator crosses a step or an executor boundary. | Steps can run in other containers, and Argo or Temporal may drive the run, so the engine process may not exist. |
-| How does a driver give item *n* without reading the first *n−1*? | An index built once: a first pass over the file records the start offset of every row and the hash of the file, and stores both in the run store next to the file. A pass seeks to the offset. If the hash changed, the run fails. | One scan costs less than a scan per pass; the index is small and any job can read it. |
-| What does a pass return? | Something small. `Return` values are collected in `results` and the list stays in memory and in the context, so a pass over a big source writes its output to a file and returns nothing or a reference. | `max_output_bytes` and memory. |
-
-Open inside this: how a pass is batched (a pass per row costs a job per row, so batches such as 100 or 1000 rows need a rule); whether `range` comes first; whether the `files` driver gets an `index` and `row(n)` capability; and whether `{path}` in `read_rows` must be typed `file` so that the planner lists it in `job.inputs`.
+What [19](19-large-sources.md#not-in-this-version) lists under "Not in this version": `range` as a source, passes in parallel, multi-line CSV records, Parquet, Excel and compressed files, S3.
 
 ## Decisions made during implementation
 
