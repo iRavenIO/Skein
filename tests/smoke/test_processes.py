@@ -20,6 +20,7 @@ def test_row_16_timeout_still_runs_cleanup(project: Path) -> None:
     execution = run.executions[0]
     assert len(execution["attempts"]) == 1
     assert [(h["phase"], h["result"]["code"]) for h in execution["hooks"]] == [("cleanup", 0)]
+    assert run.dir is not None
     assert "cleanup ran" in (run.dir / "steps/0001-sleep_past_timeout/cleanup/step.log").read_text()
 
 

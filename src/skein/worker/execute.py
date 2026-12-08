@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
 
@@ -16,7 +16,7 @@ from skein.env.masking import OUTPUT_MASKED
 from skein.model.job import StepJob
 from skein.model.result import Result
 from skein.sdk.contract import step_hash
-from skein.sdk.driver import Driver, DriverError, DriverStore
+from skein.sdk.driver import Driver, DriverError, DriverStore, map_strings
 from skein.sdk.fakes import fake
 from skein.sdk.loading import load_folder, load_symbol
 from skein.sdk.step import Step
@@ -103,8 +103,11 @@ def execute(
     store: RunStore,
     driver_objects: dict[str, Driver] | None = None,
     mask: Callable[[str], str] | None = None,
+    environment: Mapping[str, str] | None = None,
 ) -> Result:
-    """Run one phase. Convert errors into results instead of raising."""
+    """Run one phase. Convert errors into results instead of raising. A step reads its
+    `ctx.env` from `environment` (the process environment when none is given), so the
+    values it sees are the ones `mask` was built from."""
     masking = mask or (lambda text: text)
     logger = logging.Logger(f"skein.worker.{job.job_id}", level=logging.DEBUG)
     ctx: StepContext | None = None
@@ -126,7 +129,8 @@ def execute(
         run_view = json.loads(store.read_bytes(job.run_view)) if job.run_view else None
         if run_view is not None and definition.keyword != "Watch":
             raise ValueError("only Watch steps may read the run context")
-        env = {name: os.environ[mapped] for name, mapped in job.env.items() if mapped in os.environ}
+        source = os.environ if environment is None else environment
+        env = {name: source[mapped] for name, mapped in job.env.items() if mapped in source}
         ctx = StepContext(job, drivers, workdir, logger, env, run_view)
         method = getattr(cls(), job.phase)
         signature = inspect.signature(method)
@@ -166,14 +170,15 @@ def execute(
         metrics = dict(result.metrics)
         for name, value in ctx.metrics.values.items():
             metrics[name] = metrics.get(name, 0) + value
-        raw_json = json.dumps(data, ensure_ascii=False, allow_nan=False)
-        encoded = masking(raw_json)
-        if encoded != raw_json:
+        json.dumps(data, allow_nan=False)
+        masked_outputs = map_strings(data, masking)
+        masked_metrics = map_strings(metrics, masking)
+        if masked_outputs != data or masked_metrics != metrics:
             logger.warning(OUTPUT_MASKED)
         return dataclasses.replace(
             result,
-            outputs=json.loads(encoded),
-            metrics=metrics,
+            outputs=masked_outputs,
+            metrics=masked_metrics,
             message=masking(result.message) if result.message else None,
         )
     except Exception as error:

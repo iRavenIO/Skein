@@ -186,3 +186,62 @@ def test_watcher_jobs_get_the_event_and_a_frozen_view(project: Skein) -> None:
     view = json.loads((result.dir / jobs[1]["run_view"]).read_text())
     assert view["metrics"] == {"tokens": 2}
     assert view["outputs"] == {"spend": {}}
+
+
+def commits(result: Any) -> list[str | None]:
+    return [
+        r["reference"]
+        for r in Journal(result.dir / "journal.jsonl").read()
+        if r["type"] == "commit"
+    ]
+
+
+def test_an_async_watcher_that_cannot_be_submitted_does_not_fail_the_line(
+    project: Skein, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def down(self: Any, job: Any) -> None:
+        raise RuntimeError("executor down")
+
+    monkeypatch.setattr("skein.engine.events.Bus.submit", down)
+    result = run(project, "    Watch the steps after they end\n", "    Then work\n")
+    assert (result.status, result.exit_status) == ("passed", 0), result.explain()
+    assert commits(result) == ["work"]
+    assert "executor down" in (result.dir / "skein.log").read_text()
+    failed = [
+        r for r in Journal(result.dir / "journal.jsonl").read() if r["type"] == "watcher.failed"
+    ]
+    assert len(failed) == 1 and "executor down" in failed[0]["message"]
+
+
+def test_an_async_watcher_that_cannot_be_built_does_not_fail_the_line(
+    project: Skein, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = EngineRuntime.build_job
+
+    def build(self: EngineRuntime, line: Any, *args: Any, **kwargs: Any) -> Any:
+        if line.line.keyword == "Watch":
+            raise RuntimeError("cannot build")
+        return original(self, line, *args, **kwargs)
+
+    monkeypatch.setattr(EngineRuntime, "build_job", build)
+    result = run(project, "    Watch the steps after they end\n", "    Then work\n")
+    assert (result.status, result.exit_status) == ("passed", 0), result.explain()
+    assert commits(result) == ["work"]
+    assert "cannot build" in (result.dir / "skein.log").read_text()
+
+
+def test_a_gate_that_cannot_be_built_vetoes_the_line(
+    project: Skein, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = EngineRuntime.build_job
+
+    def build(self: EngineRuntime, line: Any, *args: Any, **kwargs: Any) -> Any:
+        if line.line.keyword == "Watch":
+            raise RuntimeError("cannot build")
+        return original(self, line, *args, **kwargs)
+
+    monkeypatch.setattr(EngineRuntime, "build_job", build)
+    result = run(project, "    Watch the first gate\n", "    Then work\n")
+    assert (result.status, result.exit_status) == ("failed", 1)
+    assert result.failure.reason == "vetoed" and "cannot build" in result.failure.message
+    assert commits(result) == []

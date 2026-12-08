@@ -50,7 +50,10 @@ def test_config_problems_are_collected(tmp_path: Path, text: str) -> None:
     (tmp_path / "skein.toml").write_text(text)
     config = load_config(tmp_path)
     assert config.problems
-    assert all(p.location.file == str(tmp_path / "skein.toml") and p.hint for p in config.problems)
+    assert all(
+        p.location is not None and p.location.file == str(tmp_path / "skein.toml") and p.hint
+        for p in config.problems
+    )
 
 
 def test_missing_and_malformed_file(tmp_path: Path) -> None:
@@ -83,7 +86,9 @@ retry={attempts=5, delay="3s"}
     assert config.executor_order == ("laptop", "gpu")
     assert config.executors["gpu"].tag_settings["gpu"] == {"cpu": 4}
     assert config.step_overrides["work"].default_needs is False
-    assert config.step_overrides["work"].retry.attempts == 5
+    retry = config.step_overrides["work"].retry
+    assert retry is not None
+    assert retry.attempts == 5
     assert config.config == {"team": {"channel": "platform"}}
 
 

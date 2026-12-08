@@ -47,6 +47,11 @@ class WaitKind(BaseKind):
         """`begin` once, then a `check` job every poll until done or the deadline."""
         step = rt.definition(line)
         state = rt.resumed_wait()
+        done = state is not None and state.begun and state.checks and not state.next_check
+        if state is not None and done and state.failures == 0:
+            # The last record is that of a check that completed, with nothing committed yet:
+            # run that check again; its journaled result is replayed.
+            state = dataclasses.replace(state, checks=state.checks - 1)
         if state is None:
             if not rt.emit(STEP_BEFORE, step=line.ref_name, line=line, at=frame):
                 return Outcome.failed(Failure("vetoed", rt.veto_message))
@@ -60,14 +65,20 @@ class WaitKind(BaseKind):
         base = rt.build_job(line, frame, phase="check")
         base = dataclasses.replace(base, timeout_s=step.check_timeout_s or CHECK_TIMEOUT_S)
         if state is None:
-            if "begin" in step.methods:
-                retry = effective_retry(dataclasses.replace(line, safe=True), step)
-                result, job = run_with_retries(line, phase_job(base, "begin", 1), retry, rt)
-                if result.code != 0:
-                    return self._failed(line, frame, job, result, rt)
+            # The deadline is the total time of the line, so it starts now and is journaled
+            # before `begin` runs; a resumed wait goes on with this deadline.
             timeout = line.line.sublines.timeout
             seconds = timeout.total_seconds() if timeout else step.timeout_s or 3600.0
-            state = WaitState(deadline=rt.now() + timedelta(seconds=seconds))
+            state = WaitState(
+                deadline=rt.now() + timedelta(seconds=seconds), begun="begin" not in step.methods
+            )
+            rt.wait_checked(state)
+        if not state.begun:
+            retry = effective_retry(dataclasses.replace(line, safe=True), step)
+            result, job = run_with_retries(line, phase_job(base, "begin", 1), retry, rt)
+            if result.code != 0:
+                return self._failed(line, frame, job, result, rt)
+            state = dataclasses.replace(state, begun=True)
             rt.wait_checked(state)
         poll = step.poll_s or 30.0
         while True:
@@ -75,13 +86,15 @@ class WaitKind(BaseKind):
             job = phase_job(base, "check", state.checks)
             result = rt.run_job(job)
             if result.code == 1 and reason_of(result) in CHECK_ERRORS:
-                state = dataclasses.replace(state, failures=state.failures + 1)
+                state = dataclasses.replace(state, failures=state.failures + 1, next_check=None)
                 if result.metrics:
                     rt.add_metrics(result.metrics)
-                if state.failures >= MAX_CHECK_FAILURES:
+                if not result.retryable or state.failures >= MAX_CHECK_FAILURES:
                     rt.wait_checked(state)
                     return self._failed(line, frame, job, result, rt)
             elif not result.pending:
+                state = dataclasses.replace(state, failures=0, next_check=None)
+                rt.wait_checked(state)
                 return self._finished(line, frame, job, result, rt)
             else:
                 state = dataclasses.replace(state, failures=0)
@@ -104,6 +117,11 @@ class WaitKind(BaseKind):
         if not succeeded(result, rt.definition(line)):
             return self._failed(line, frame, job, result, rt)
         run_hooks(line, job, result, rt)
+        capped = rt.cap_failure(frame, line, result)
+        if capped is not None:
+            rt.emit(STEP_FAILED, step=line.ref_name, reason=capped.reason, line=line, at=frame)
+            rt.emit(STEP_AFTER, step=line.ref_name, ok=False, line=line, at=frame)
+            return Outcome.failed(capped)
         rt.commit(frame, line, result)
         rt.emit(STEP_AFTER, step=line.ref_name, ok=True, line=line, at=frame)
         return Outcome.ok(result)

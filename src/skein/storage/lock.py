@@ -10,19 +10,18 @@ from skein.storage.layout import RunLayout
 
 
 class RunLocked(RuntimeError):
-    """Another live process owns this run."""
+    """Another engine holds this run."""
 
 
-def _alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
+def _holder(fd: int) -> str:
+    """The message of a refused lock: the pid in the file when it is a valid number."""
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+        pid = int(os.pread(fd, 64, 0).decode("ascii").strip())
+    except (OSError, ValueError):
+        pid = 0
+    if pid > 0:
+        return f"run is locked by process {pid}"
+    return "run is locked by another engine"
 
 
 class RunLock:
@@ -39,10 +38,8 @@ class RunLock:
             raise RunLocked("this lock is already held")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         while True:
-            created = False
             try:
                 fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
-                created = True
             except FileExistsError:
                 try:
                     fd = os.open(self.path, os.O_RDWR)
@@ -52,7 +49,7 @@ class RunLock:
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as error:
-                    raise RunLocked("another engine holds the run lock") from error
+                    raise RunLocked(_holder(fd)) from error
                 # A contender may have opened the inode just before its owner removed it.
                 try:
                     current = self.path.stat()
@@ -60,14 +57,6 @@ class RunLock:
                     continue
                 if os.fstat(fd).st_ino != current.st_ino:
                     continue
-                if not created:
-                    raw = os.read(fd, 64).decode("ascii")
-                    try:
-                        pid = int(raw)
-                    except ValueError as error:
-                        raise RunLocked("run lock contains no valid process id") from error
-                    if _alive(pid):
-                        raise RunLocked(f"run is locked by process {pid}")
                 os.lseek(fd, 0, os.SEEK_SET)
                 os.ftruncate(fd, 0)
                 os.write(fd, str(os.getpid()).encode())

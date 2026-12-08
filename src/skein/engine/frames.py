@@ -43,8 +43,14 @@ class Frame:
     lines: tuple[BoundLine, ...] = ()
     called: bool = False
     value: Any = None
+    returned: bool = False  # a `Return` line ran, whatever its value
     pending: PendingCall | None = None
     base_metrics: dict[str, float] = field(default_factory=dict)
+    # Unique per push of a frame, a plain `Run` included; loop-cap counters use it.
+    activation: str = ""
+
+    def __post_init__(self) -> None:
+        self.activation = self.activation or self.frame_id
 
     def next_line(self) -> BoundLine | None:
         """The line at the current position. Applying an action moves the position."""
@@ -57,6 +63,8 @@ class RunState:
     root: RunContext
     failed: bool = False
     counters: dict[str, int] = field(default_factory=dict)
+    # How many plain `Run` frames were pushed; names the next activation.
+    activations: int = 0
     is_new: bool = True
     failure: Failure | None = None
     started: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -146,8 +154,13 @@ def scenario_lines(plan: Plan) -> dict[str, tuple[BoundLine, ...]]:
     return found
 
 
-def enter(plan: Plan, scenario: str, ctx: RunContext, frame_id: str) -> Frame:
-    return Frame(scenario, 0, ctx, frame_id, scenario_lines(plan)[scenario])
+def enter(plan: Plan, scenario: str, ctx: RunContext, frame_id: str, activation: str = "") -> Frame:
+    return Frame(scenario, 0, ctx, frame_id, scenario_lines(plan)[scenario], activation=activation)
+
+
+def new_activation(state: RunState) -> str:
+    state.activations += 1
+    return f"call-{state.activations}"
 
 
 def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None:
@@ -174,10 +187,12 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
     elif isinstance(action, Call):
         caller = state.stack[-1]
         caller.pending = PendingCall(action.line, action.scenario, _position(rt, action.line))
-        frame = enter(rt.plan, action.scenario, caller.ctx, caller.frame_id)
+        frame = enter(rt.plan, action.scenario, caller.ctx, caller.frame_id, new_activation(state))
         frame.called = True
         state.stack.append(frame)
-        rt.journal.append("call", frame=frame.frame_id, scenario=action.scenario)
+        rt.journal.append(
+            "call", frame=frame.frame_id, scenario=action.scenario, activation=frame.activation
+        )
         _entered(state, rt, action.scenario, frame.frame_id)
     elif isinstance(action, CallEach):
         caller = state.stack[-1]
@@ -194,6 +209,7 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
     elif isinstance(action, ReturnValue):
         frame = state.stack[-1]
         frame.value = action.value
+        frame.returned = True
         frame.index = len(frame.lines)
     elif isinstance(action, Unwind):
         frame = state.stack.pop()
@@ -256,7 +272,10 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
     if not state.stack:
         state.root = frame.ctx
         return None
-    rt.journal.append("return", frame=frame.frame_id, value=frame.value, failed=False)
+    returned = frame.returned or frame.value is not None
+    rt.journal.append(
+        "return", frame=frame.frame_id, value=frame.value, failed=False, returned=returned
+    )
     caller = state.stack[-1]
     pending = caller.pending
     assert pending is not None, "a called frame always has a caller"
@@ -267,7 +286,7 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
     caller.pending = None
     caller.ctx = frame.ctx
     result = Result(0)
-    if frame.value is not None:
+    if returned:
         result = Result(0, outputs={"value": frame.value})
         rt.commit_outputs(caller, pending.line.ref_name, result.outputs, {}, count=False)
     return pending.line, Outcome.ok(result), caller

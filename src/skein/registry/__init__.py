@@ -13,7 +13,12 @@ from skein.model.plan import Problem
 from skein.model.protocols import Executor
 from skein.registry.bindings import driver_contract, resolve_driver
 from skein.registry.catalog import catalog
-from skein.registry.discover import load_executors, load_kinds, load_step_source
+from skein.registry.discover import (
+    load_driver_contracts,
+    load_executors,
+    load_kinds,
+    load_step_source,
+)
 from skein.registry.sources import StepSources
 
 
@@ -22,6 +27,8 @@ class Registry:
         self.config, self.root = config, Path(root).resolve()
         self.problems = list(config.problems)
         self.kinds = load_kinds()
+        # Contracts of installed driver packages (skein.drivers); `contracts` holds the bound ones.
+        self.installed = load_driver_contracts(self.problems)
         self.executor_types = load_executors()
         self.executors: dict[str, Executor] = {}
         for name, instance in config.executors.items():

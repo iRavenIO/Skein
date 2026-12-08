@@ -78,16 +78,19 @@ def test_row_32_local_shadows_package(project: Path) -> None:
     path = feature(project, "  Scenario: Main\n    Then score the check tests\n")
     result = Skein(project).plan(path)
     assert not result.problems and result.lines[0].ref_name == "local_score"
-    assert "local_score" in result.lines[0].step_id
+    step_id = result.lines[0].step_id
+    assert step_id is not None
+    assert "local_score" in step_id
     # Actual execution is added with the inline engine in stage 3.
 
 
 def test_row_33_unused_installed_package(project: Path, monkeypatch: Any) -> None:
+    from importlib.metadata import entry_points as real
+
     import skein.registry.discover as discover
 
-    real = discover.entry_points
-    unused = EntryPoint("clash", "module_that_must_not_be_imported", "skein.steps")
-    unused = SimpleNamespace(value=unused.value, dist=SimpleNamespace(name="unused-steps"))
+    clash = EntryPoint("clash", "module_that_must_not_be_imported", "skein.steps")
+    unused = SimpleNamespace(value=clash.value, dist=SimpleNamespace(name="unused-steps"))
     monkeypatch.setattr(
         discover,
         "entry_points",
@@ -98,7 +101,9 @@ def test_row_33_unused_installed_package(project: Path, monkeypatch: Any) -> Non
     path = feature(project, "  Scenario: Main\n    Then score the check tests\n")
     result = Skein(project).plan(path)
     assert not result.problems
-    assert result.lines[0].step_id.startswith("skein_sample.steps.score:")
+    step_id = result.lines[0].step_id
+    assert step_id is not None
+    assert step_id.startswith("skein_sample.steps.score:")
 
 
 def test_row_34_missing_dependencies_reported_together(project: Path, monkeypatch: Any) -> None:

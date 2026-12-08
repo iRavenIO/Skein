@@ -1,8 +1,9 @@
 import dataclasses
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -11,6 +12,7 @@ from skein.engine.runtime import EngineRuntime
 from skein.model.binding import Literal, Reference, Template
 from skein.model.context import RunContext
 from skein.model.job import StepJob
+from skein.model.protocols import Executor
 from skein.model.result import Result
 from skein.storage.journal import Journal, JournalError
 from skein.storage.layout import RunLayout
@@ -22,6 +24,7 @@ class Frame:
     ctx: RunContext
     scenario: str = "Main"
     frame_id: str = "root"
+    activation: str = "root"
 
 
 class StubExecutor:
@@ -47,7 +50,7 @@ class StubExecutor:
 @pytest.fixture
 def project(tmp_path: Path) -> Skein:
     (tmp_path / "steps").mkdir()
-    (tmp_path / "skein.toml").write_text("")
+    (tmp_path / "skein.toml").write_text('[config]\npath = "a.txt"\n')
     (tmp_path / "steps/work.py").write_text(
         "from skein import then, File\n"
         '@then("work {value:int}", outputs={"value":int})\n'
@@ -65,9 +68,11 @@ def runtime(project: Skein, text: str, result: Result) -> tuple[EngineRuntime, F
     feature.write_text("Feature: Test\n  Scenario: Main\n" + text)
     planned = project.plan(feature, {"value": 42})
     assert not planned.problems
+    assert planned.plan is not None
     store = DirectoryStore(Path(project.root) / "runs/run-1")
     stub = StubExecutor(result, store)
-    rt = EngineRuntime(planned.plan, project.registry, RunLayout("run-1", store), {"local": stub})
+    executors = cast(Mapping[str, Executor], {"local": stub})
+    rt = EngineRuntime(planned.plan, project.registry, RunLayout("run-1", store), executors)
     return rt, Frame(RunContext("run-1", inputs={"value": 42})), stub
 
 
@@ -96,6 +101,7 @@ def test_task_resolves_job_commits_and_journals(project: Skein) -> None:
 def test_failed_task_commits_nothing(project: Skein) -> None:
     rt, frame, _ = runtime(project, "    Then work 42\n", Result.fail("no"))
     outcome = rt.kind(rt.plan.lines[0]).execute(rt.plan.lines[0], frame, rt)
+    assert outcome.failure is not None
     assert outcome.is_failed and outcome.failure.reason == "failed"
     assert frame.ctx.version == 1 and not frame.ctx.outputs
     assert [record["type"] for record in rt.journal.read()] == [

@@ -29,7 +29,9 @@ def test_a_changed_step_or_pattern_is_reported(tmp_path: Path) -> None:
     other = {**plan.steps, "steps:collect": replace(collect, id="package.steps:collect")}
     problems = check_lock(tmp_path, PATH, graph.lines, other)
     assert [p.code for p in problems] == ["P023"]
-    assert "another step" in problems[0].message and problems[0].location.line == 3
+    location = problems[0].location
+    assert location is not None
+    assert "another step" in problems[0].message and location.line == 3
     assert problems[0].hint == "Check the change, then accept it with skein plan --lock."
     reworded = {**plan.steps, "steps:collect": replace(collect, pattern="collect everything")}
     assert "a changed pattern" in check_lock(tmp_path, PATH, graph.lines, reworded)[0].message

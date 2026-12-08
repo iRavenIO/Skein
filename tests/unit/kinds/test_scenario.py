@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -92,3 +93,31 @@ def test_a_run_line_produces_value_only_when_its_scenario_returns(project: Skein
         "  Scenario: Produce\n    Then make 1\n      As: inner\n"
     )
     assert project.plan(path).problems
+
+
+NONE_RETURN = (
+    '  Scenario: Main\n    Run "Produce"\n      As: produced\n    Then make 2\n      As: after\n'
+    "  Scenario: Produce\n    Return {input.nothing?}\n"
+)
+
+
+def test_a_returned_none_commits_a_null_value(project: Skein) -> None:
+    result = run(project, NONE_RETURN)
+    assert result.status == "passed", result.explain()
+    assert result.outputs("produced") == {"value": None}
+    assert result.outputs("after") == {"n": 2}
+
+
+def test_a_returned_none_is_committed_when_a_run_resumes_after_the_return(
+    project: Skein,
+) -> None:
+    result = run(project, NONE_RETURN)
+    records = [json.loads(line) for line in (result.dir / "journal.jsonl").read_text().splitlines()]
+    last_return = max(i for i, r in enumerate(records) if r["type"] == "return")
+    assert records[last_return]["returned"] is True
+    keep = records[: last_return + 1]
+    # Drop the commit that followed the return, as a crash between the two would.
+    (result.dir / "journal.jsonl").write_text("".join(json.dumps(r) + "\n" for r in keep))
+    resumed = project.resume(result.id, executor="inline")
+    assert resumed.status == "passed", resumed.explain()
+    assert resumed.outputs("produced") == {"value": None}

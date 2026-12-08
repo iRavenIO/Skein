@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from skein import Skein
 from skein.cli import main
+from skein.model.binding import Literal
 
 
 @pytest.fixture
@@ -37,7 +39,7 @@ def test_plan_inputs_placement_and_lock(project: Path, capsys: Any) -> None:
     assert (project / "skein.lock").is_file()
     assert main(["check", "features"]) == 0
     result = Skein(project).plan("features/work.feature", {"value": 42})
-    assert not result.problems and result.lines and result.plan.hash
+    assert not result.problems and result.lines and result.plan is not None and result.plan.hash
 
 
 def test_missing_input_and_file_are_problems(project: Path, capsys: Any) -> None:
@@ -124,6 +126,33 @@ def test_file_globs_expand_and_reject_symlinks(project: Path) -> None:
     feature.write_text("Feature: Work\n  Scenario: Main\n    Then read *.txt\n")
     result = Skein(project).plan(feature)
     assert not result.problems
-    assert result.lines[0].params["paths"].value == ["a.txt", "b.txt"]
+    paths = result.lines[0].params["paths"]
+    assert isinstance(paths, Literal)
+    assert paths.value == ["a.txt", "b.txt"]
     (project / "escape.txt").symlink_to(project.parent / "outside.txt")
     assert "P024" in {p.code for p in Skein(project).plan(feature).problems}
+
+
+def test_list_drivers_shows_installed_contracts(
+    project: Path, capsys: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from importlib.metadata import entry_points as real
+
+    from skein import Driver, capability
+
+    class Installed(Driver):
+        @capability(read_only=True)
+        def read(self, key: str) -> int:
+            raise NotImplementedError
+
+    def fake_entry_points(**kwargs: Any) -> Any:
+        if kwargs.get("group") == "skein.drivers":
+            return [SimpleNamespace(name="installed", load=lambda: Installed)]
+        return real(**kwargs)
+
+    monkeypatch.setattr("skein.registry.discover.entry_points", fake_entry_points)
+    assert main(["list", "drivers", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert [(d["name"], d["capabilities"], d["source"]) for d in data] == [
+        ("installed", ["read"], "installed")
+    ]

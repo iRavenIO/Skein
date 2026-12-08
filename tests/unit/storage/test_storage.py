@@ -155,17 +155,41 @@ def test_lock_acquire_refuse_and_release(tmp_path: Path) -> None:
         pass
 
 
-def test_lock_refuses_live_pid_and_takes_over_dead_pid(tmp_path: Path, monkeypatch: Any) -> None:
+def test_an_empty_lock_file_is_taken_over(tmp_path: Path) -> None:
     layout = RunLayout("run-1", DirectoryStore(tmp_path))
     path = tmp_path / "lock"
-    path.write_text(str(os.getpid()))
-    with pytest.raises(RunLocked, match="process"):
-        RunLock(layout).acquire()
-    path.write_text("123456789")
-    monkeypatch.setattr("skein.storage.lock._alive", lambda pid: False)
+    path.write_text("")
     with RunLock(layout):
         assert path.read_text() == str(os.getpid())
     assert not path.exists()
+
+
+@pytest.mark.parametrize("content", ["garbage", "123456789", "\x00"])
+def test_flock_decides_not_the_pid_in_the_file(tmp_path: Path, content: str) -> None:
+    layout = RunLayout("run-1", DirectoryStore(tmp_path))
+    path = tmp_path / "lock"
+    path.write_text(content)
+    with RunLock(layout):
+        assert path.read_text() == str(os.getpid())
+
+
+def test_a_live_pid_in_the_file_does_not_block_a_free_lock(tmp_path: Path) -> None:
+    layout = RunLayout("run-1", DirectoryStore(tmp_path))
+    path = tmp_path / "lock"
+    path.write_text(str(os.getppid()))
+    with RunLock(layout):
+        assert path.read_text() == str(os.getpid())
+
+
+def test_a_refused_lock_names_the_pid_only_when_it_is_valid(tmp_path: Path) -> None:
+    layout = RunLayout("run-1", DirectoryStore(tmp_path))
+    with RunLock(layout):
+        with pytest.raises(RunLocked, match=f"process {os.getpid()}"):
+            RunLock(layout).acquire()
+        (tmp_path / "lock").write_text("")
+        with pytest.raises(RunLocked) as raised:
+            RunLock(layout).acquire()
+        assert "process" not in str(raised.value)
 
 
 def test_lock_releases_when_body_raises(tmp_path: Path) -> None:

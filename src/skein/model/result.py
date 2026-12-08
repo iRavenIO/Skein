@@ -106,6 +106,8 @@ class WaitState:
     checks: int = 0
     failures: int = 0
     next_check: datetime | None = None
+    # False from the start of the line until `begin` has finished (journaled before it runs).
+    begun: bool = True
 
 
 @dataclass(frozen=True)

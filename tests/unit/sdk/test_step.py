@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -44,7 +45,8 @@ def test_decorator_and_class_definitions_agree() -> None:
     assert function_def.outputs == {"files": "list[File]"}
     assert function_def.retry == RetryPolicy(3, 2)
     assert collect.fn(None, 42) == 42
-    assert collect().run(None, mr=42) == 42
+    instance: Any = collect()
+    assert instance.run(None, mr=42) == 42
 
 
 @pytest.mark.parametrize(
@@ -57,7 +59,11 @@ def test_decorator_and_class_definitions_agree() -> None:
     ],
 )
 def test_defaults(
-    base: type[Step], decorator: Any, keyword: str, kind: str, timeout: float
+    base: type[Step],
+    decorator: Callable[..., Callable[[Callable[..., Any]], Any]],
+    keyword: str,
+    kind: str,
+    timeout: float,
 ) -> None:
     @decorator("do the work")
     def do_work(ctx: Any) -> None:
@@ -170,7 +176,8 @@ def test_decorated_step_can_be_subclassed_with_hooks() -> None:
         """Classify text."""
         return text
 
-    class MyClassify(classify):
+    # @then returns a class at runtime; mypy cannot use a decorated name as a base.
+    class MyClassify(classify):  # type: ignore[valid-type,misc]
         def on_failure(self, ctx: Any, error: Any) -> None: ...
 
     assert MyClassify.to_def().methods == frozenset({"run", "on_failure"})
@@ -210,7 +217,8 @@ def test_retry_policy_conversion() -> None:
 )
 def test_invalid_retry(fields: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
-        Retry(**({"attempts": 3, "delay": "2s"} | fields))
+        options: dict[str, Any] = {"attempts": 3, "delay": "2s"}
+        Retry(**(options | fields))
 
 
 def test_invalid_codes_and_parameter_descriptions() -> None:

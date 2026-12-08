@@ -33,11 +33,14 @@ class TaskKind(BaseKind):
             line, rt.build_job(line, frame), effective_retry(line, step), rt
         )
         run_hooks(line, job, result, rt)
-        if succeeded(result, step):
+        capped = rt.cap_failure(frame, line, result) if succeeded(result, step) else None
+        if capped is None and succeeded(result, step):
             rt.commit(frame, line, result)
             rt.emit(STEP_AFTER, step=line.ref_name, ok=True, line=line, at=frame)
             return Outcome.ok(result)
-        failure = Failure(reason_of(result), result.message or "", result.code, job.attempt)
+        failure = capped or Failure(
+            reason_of(result), result.message or "", result.code, job.attempt
+        )
         rt.emit(STEP_FAILED, step=line.ref_name, reason=failure.reason, line=line, at=frame)
         rt.emit(STEP_AFTER, step=line.ref_name, ok=False, line=line, at=frame)
         return Outcome.failed(failure)

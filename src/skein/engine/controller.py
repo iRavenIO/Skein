@@ -26,6 +26,7 @@ EXIT_STATUS = {"passed": 0, "skipped": 0, "failed": 1, "invalid": 2, "paused": 3
 
 
 def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
+    rt.state = state
     if state.is_new:
         state.is_new = False
         rt.journal.append("run.started", plan_hash=plan.hash, inputs=state.root.inputs)
@@ -104,17 +105,24 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
     if status != "paused":
         # The last root snapshot is the final root context, as replay rebuilds it.
         write_snapshot(rt.layout, state.root)
-    write_run_json(rt, state, status, exit_status)
     if status == "paused":
-        # The last record of a paused run; resume looks for it.
+        write_run_json(rt, state, status, exit_status)
+        # The last record of a paused run; resume looks for it. A crash before it leaves an
+        # interrupted run, which resume continues from the journal.
         rt.journal.append("run.paused", waiting=waiting(rt))
-    else:
-        rt.journal.append(
-            "run.finished",
-            status=status,
-            exit_status=exit_status,
-            failure=to_json(state.failure) if state.failure else None,
-        )
+        return status
+    # The journal is the truth: its closing record comes first. A crash before run.json is
+    # written leaves a finished journal, and `skein resume` completes run.json from it.
+    rt.journal.append(
+        "run.finished",
+        status=status,
+        exit_status=exit_status,
+        failure=to_json(state.failure) if state.failure else None,
+        metrics=dict(rt.metrics),
+        path=list(state.root.path),
+        reason=state.skip_reason,
+    )
+    write_run_json(rt, state, status, exit_status)
     return status
 
 

@@ -23,6 +23,7 @@ def test_row_11_same_step_twice(sample: Path) -> None:
     assert run.outputs("score") == {"value": 8}
     assert run.outputs("second_score") == {"value": 5}
     assert [name for name, _ in model.calls] == ["score", "score"]
+    assert run.dir is not None
     assert (run.dir / "steps/0002-second_score/attempt-1/result.json").exists()
 
 
@@ -158,3 +159,18 @@ def test_row_12_not_matched(sample: Path) -> None:
     assert run.reason == "event 'push' in 'group/app'"
     assert [e["line"] for e in run.executions] == [11]
     assert used["gitlab"].calls == [] and used["model"].calls == []
+
+
+def test_a_second_run_of_a_scenario_has_its_own_loop_count(sample: Path) -> None:
+    used = drivers(judge={"$sequence": [REJECTED, ACCEPTED, REJECTED, ACCEPTED]})
+    path = feature(
+        sample,
+        '  Scenario: Main\n    Run "Repair"\n      As: first\n    Run "Repair"\n      As: second\n'
+        "  Scenario: Repair\n    Then fix the failing checks\n"
+        "    And judge the fix with the rubric\n"
+        '      """\n      Pass.\n      """\n'
+        "      On rejected go to: Repair, at most 1 times\n",
+    )
+    run = run_feature(path, drivers=used, root=sample)
+    assert run.status == "passed", run.explain()
+    assert [name for name, _ in used["model"].calls].count("judge") == 4

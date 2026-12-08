@@ -1,6 +1,7 @@
 """The code examples in the docs parse: every gherkin block, and the skein.toml of docs/11."""
 
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -45,3 +46,29 @@ def test_the_skein_toml_of_docs_11_loads(tmp_path: Path) -> None:
     assert config.wait == "block"
     assert set(config.drivers) == {"gitlab", "model", "chat"}
     assert config.config["owners"]["lead"] == "lead-reviewer"
+
+
+SAMPLE = ROOT / "examples/skein_sample"
+QUICKSTART = ROOT / "examples/quickstart"
+PLANNED = [*GHERKIN]
+# An example that uses the steps of the quickstart project, not those of the sample: the
+# README quickstart's `greet` line. It is planned there instead.
+USES_QUICKSTART = "Then greet {input.name}"
+
+
+def plan_problems(block: str, tmp_path: Path) -> list[str]:
+    from skein import Skein
+
+    source = QUICKSTART if USES_QUICKSTART in block else SAMPLE
+    shutil.copytree(source, tmp_path / "sample", ignore=shutil.ignore_patterns("__pycache__"))
+    root = tmp_path / "sample"
+    path = root / "features/example.feature"
+    path.write_text(block)
+    inputs = {"repo": "pet-shop", "mr_iid": 42, "event": "merge_request_event", "project": "x"}
+    inputs["name"] = "Ada"
+    return [f"{p.code} {p.message}" for p in Skein(root).plan(path, inputs).problems]
+
+
+@pytest.mark.parametrize("block", PLANNED)
+def test_every_gherkin_block_plans_against_the_sample(block: str, tmp_path: Path) -> None:
+    assert plan_problems(block, tmp_path) == []

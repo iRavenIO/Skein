@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -76,8 +77,11 @@ def test_fake_plain_answer_dataclass_calls_and_store(tmp_path: Path) -> None:
 
 
 def test_fake_sequence_and_errors() -> None:
-    driver = fake(
-        Contract, {"read": {"$sequence": [{"value": 1}, {"$raise": "offline"}, {"value": 3}]}}
+    driver = cast(
+        Contract,
+        fake(
+            Contract, {"read": {"$sequence": [{"value": 1}, {"$raise": "offline"}, {"value": 3}]}}
+        ),
     )
     assert driver.read("a") == Answer(1)
     with pytest.raises(DriverError, match="offline"):
@@ -86,13 +90,13 @@ def test_fake_sequence_and_errors() -> None:
     with pytest.raises(DriverError, match="no fake answer for write"):
         driver.write("a")
     with pytest.raises(DriverError, match="nope"):
-        fake(Contract, {"read": {"$raise": "nope"}}).read("a")
+        cast(Contract, fake(Contract, {"read": {"$raise": "nope"}})).read("a")
 
 
 def test_fake_yaml_and_invalid_script(tmp_path: Path) -> None:
     path = tmp_path / "answers.yaml"
     path.write_text("answers:\n  read: {value: 9}\n")
-    assert fake(Contract, from_yaml=path).read("a") == Answer(9)
+    assert cast(Contract, fake(Contract, from_yaml=path)).read("a") == Answer(9)
     with pytest.raises(ValueError):
         fake(Contract, {}, path)
     path.write_text("[]")
@@ -101,7 +105,7 @@ def test_fake_yaml_and_invalid_script(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unknown fake"):
         fake(Contract, {"oops": 1})
     with pytest.raises(DriverError, match="nonempty"):
-        fake(Contract, {"read": {"$sequence": []}}).read("a")
+        cast(Contract, fake(Contract, {"read": {"$sequence": []}})).read("a")
 
 
 def test_result_helpers() -> None:
@@ -118,3 +122,13 @@ def test_store_masking(tmp_path: Path) -> None:
     assert store.get("x") == {"value": "***"}
     store.record_call("read", {"key": "private"})
     assert json.loads((tmp_path / "calls.jsonl").read_text())[1] == {"key": "***"}
+
+
+def test_store_masks_values_with_non_ascii_secrets(tmp_path: Path) -> None:
+    from skein.env.masking import Masker
+
+    store = DriverStore(tmp_path, Masker(["geheimnisß€x"]).mask)
+    store.put("k", {"v": "geheimnisß€x", "geheimnisß€x": 1})
+    text = (store._path("k")).read_text(encoding="utf-8")
+    assert "geheimnis" not in text
+    assert store.get("k") == {"v": "***", "***": 1}

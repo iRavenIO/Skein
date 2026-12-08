@@ -32,6 +32,17 @@ class DriverError(Exception):
         self.retryable = retryable
 
 
+def map_strings(value: Any, fn: Callable[[str], str]) -> Any:
+    """Apply `fn` to every string of a JSON value, keys included."""
+    if isinstance(value, str):
+        return fn(value)
+    if isinstance(value, list):
+        return [map_strings(item, fn) for item in value]
+    if isinstance(value, dict):
+        return {map_strings(k, fn): map_strings(v, fn) for k, v in value.items()}
+    return value
+
+
 class DriverStore:
     def __init__(self, root: str | Path, mask: Callable[[str], str] | None = None) -> None:
         self.root = Path(root)
@@ -48,15 +59,15 @@ class DriverStore:
 
     def get(self, key: str) -> Any:
         try:
-            return json.loads(self._path(key).read_text())
+            return json.loads(self._path(key).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
 
     def put(self, key: str, value: object) -> None:
-        data = self.mask(json.dumps(value, allow_nan=False))
+        data = json.dumps(map_strings(value, self.mask), ensure_ascii=False, allow_nan=False)
         fd, name = tempfile.mkstemp(dir=self.root, prefix=".write-")
         try:
-            with os.fdopen(fd, "w") as stream:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -72,8 +83,9 @@ class DriverStore:
         return value
 
     def record_call(self, name: str, kwargs: dict[str, Any]) -> None:
-        with (self.root / "calls.jsonl").open("a") as stream:
-            stream.write(self.mask(json.dumps([name, kwargs], allow_nan=False)) + "\n")
+        with (self.root / "calls.jsonl").open("a", encoding="utf-8") as stream:
+            masked = map_strings([name, kwargs], self.mask)
+            stream.write(json.dumps(masked, ensure_ascii=False, allow_nan=False) + "\n")
 
 
 class Driver:

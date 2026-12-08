@@ -47,7 +47,7 @@ flowchart TB
 | `on_failure` or `cleanup` fails, hangs or is killed | Logged and journaled. The line's result does not change. Hook timeout 60 s. |
 | A **gate** says no | The line fails with reason `vetoed`. No hooks. |
 | A gate fails, hangs or is killed | It is retried like any safe step. If it still has no answer: **the line is vetoed** (fail closed), with the gate's error in the message. |
-| An **async watcher** fails, hangs or is killed | Logged. The run is not affected. |
+| An **async watcher** fails, hangs, is killed, or its job cannot be built or submitted | Logged to `skein.log` and journaled as `watcher.failed` when it could not run. The run and the line that raised the event are not affected. A gate that cannot be built or submitted gives no answer: the line is vetoed. |
 | An async watcher is still running at the end | The engine waits up to the watcher's timeout (default 60 s), then kills it and logs that. |
 
 ### The engine and its surroundings
@@ -59,7 +59,7 @@ flowchart TB
 | The engine is killed (`kill -9`, the machine restarts) | Nothing is written after the last journal record. `skein resume <run-id>` continues; see the order below. |
 | `Ctrl-C` or `SIGTERM` | The engine cancels the running job, journals the interruption, exits 1. Resumable. |
 | The journal cannot be written (disk full, permissions) | The engine stops at once with exit 4. It never runs a job it could not journal first. |
-| Two engines on one run (a second `resume` while the first is alive) | Each run folder has a lock file with the engine's process id. The second engine refuses with exit 2. A lock whose process is gone is taken over. |
+| Two engines on one run (a second `resume` while the first is alive) | Each run folder has a lock file with the engine's process id. The second engine refuses with exit 2. `skein resume` takes the lock before it reads `run.json` and the journal. A lock that nobody holds is taken over, whatever the file contains. |
 | The engine dies while a job is running | The job may still be running, or may have finished. Resume looks before it decides; see below. |
 | The feature or a step changed between pause and resume | The plan hash differs: resume refuses without `--force`. |
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
@@ -13,7 +14,7 @@ from skein.model.plan import BoundLine, Problem
 from skein.model.protocols import Executor, Kind, PlanView
 from skein.planner.bind import scenario_ref
 from skein.planner.dataflow import line_references
-from skein.planner.graph import FRAME_KINDS, Graph
+from skein.planner.graph import FRAME_KINDS, HANDLER, Graph
 from skein.sdk.routes import problem as route_problem
 from skein.worker.values import matches_type
 
@@ -33,6 +34,7 @@ UNKNOWN_TAG = "P022"
 BAD_ROUTE = "P026"
 SECRET_IN_DEFAULTS = "P027"
 NO_DRY_OUTPUTS = "P028"
+UNKNOWN_SCENARIO = "K004"
 
 RESERVED = ("input", "config", "each", "run")
 NEEDS = "needs:"
@@ -167,7 +169,11 @@ def _reaches(graph: Graph, start: int, goal: int) -> bool:
             if node in seen:
                 continue
             seen.add(node)
-            queue.extend(e.target for e in graph.out_edges(node) if e.kind in FRAME_KINDS)
+            queue.extend(
+                e.target
+                for e in graph.out_edges(node)
+                if (e.kind in FRAME_KINDS or e.kind == HANDLER) and not e.capped
+            )
         graph.cache[key] = frozenset(seen)
     reachable: frozenset[int] = graph.cache[key]
     return goal in reachable
@@ -494,4 +500,34 @@ def check_routes(lines: Sequence[BoundLine], steps: Mapping[str, StepDef]) -> li
                         "Route on 0, a declared code, or a declared output of this step.",
                     )
                 )
+    return problems
+
+
+def check_targets(feature: Feature) -> list[Problem]:
+    """A route, a line's `On fail` and the Background `On fail` name an existing scenario.
+    (`Go to`, `Run` and `Each` are checked by the scenario kind with the same code.)"""
+    names = [scenario.name for scenario in feature.scenarios]
+    problems: list[Problem] = []
+
+    def unknown(target: str, location: Location | None, where: str) -> None:
+        if target in names:
+            return
+        close = difflib.get_close_matches(target, names, n=1)
+        hint = f"Did you mean {close[0]!r}?" if close else "Use the name of an existing scenario."
+        problems.append(
+            Problem(UNKNOWN_SCENARIO, f"unknown scenario {target!r} in {where}", location, hint)
+        )
+
+    background = feature.background
+    if background.on_fail is not None:
+        unknown(background.on_fail, background.location, "the Background 'On fail go to:'")
+    for scenario in feature.scenarios:
+        for line in scenario.lines:
+            for route in line.sublines.routes:
+                unknown(route.target, route.location, "a route")
+            if line.sublines.on_fail is not None:
+                unknown(line.sublines.on_fail, line.location, "'On fail go to:'")
+    for line in background.watch_lines:
+        for route in line.sublines.routes:
+            unknown(route.target, route.location, "a route")
     return problems

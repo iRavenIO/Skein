@@ -1,29 +1,35 @@
 # Instructions for coding agents
 
-This repository holds **Skein**: its design in `docs/`, its code, and the task plan it was built from. Version 0.1.0 (V1, the local proof of concept, phase 1 of the roadmap) is built. The current work is **Stage 10, version 0.1.1**: fixing the problems found in the review of 0.1.0 (`tasks/10-v0.1.1.md`).
+This repository holds **Skein**: its design in `docs/`, its code in `src/skein/`, and the task plan it was built from in `tasks/`.
 
-## Start here
+## Where the project stands
+
+- **Version 0.1.1.** V1, the local proof of concept and phase 1 of the [roadmap](docs/14-roadmap.md), is built (Stages 0 to 9, version 0.1.0). Stage 10 fixed the problems found in the review of 0.1.0 (version 0.1.1).
+- Every task in `tasks/STATUS.md` is ticked. Each task has a report in `tasks/reports/T<id>.md`.
+- Phase 2 of the roadmap is **not** started. Do not start it unless a new stage of tasks says so.
+- Items still open for review before phase 2 are listed under "Fixed in 0.1.1" in `tasks/reports/T9.2.md`.
+
+## Before you change anything
 
 1. Read `README.md`, then every file in `docs/` in number order (`01` to `16`, then `DECISIONS.md`). The docs are the specification.
-2. Read `tasks/README.md`. It has the working rules. Follow them exactly.
-3. Open `tasks/STATUS.md`, find the first task that is not checked, and do it.
-4. Repeat until every task is checked. Then stop. Do not start phase 2.
-
-For Stage 10, also follow the extra rules at the top of `tasks/10-v0.1.1.md`: test first, and a bug that does not reproduce keeps its test and is reported as not reproduced.
+2. Read `tasks/README.md`. Its working rules apply to any new stage.
+3. If a new stage exists in `tasks/STATUS.md` with unchecked tasks, take the first one and follow its file. Otherwise ask before writing code.
 
 ## The short version of the rules
 
 - One task at a time, in order. A task is done only when its "Done when" commands pass.
 - The docs decide. If code and docs disagree, the code is wrong.
+- A bug fix starts with a test that fails on the current code.
 - Never weaken or delete a test to make it pass.
-- After each task: run `make check`, tick the task in `tasks/STATUS.md`, commit.
+- After each task: run `make check`, tick the task in `tasks/STATUS.md`, write its report, commit.
 - If the design is unclear or wrong, do not guess silently: take the smallest decision that fits the docs, record it in `docs/DECISIONS.md` under "Decisions made during implementation", and continue.
+- Lock dependencies against public PyPI only: `UV_INDEX_URL=https://pypi.org/simple uv lock`. `tests/test_lock_file.py` fails otherwise.
 
 ## Commands
 
 ```console
 uv sync                 # create the environment
-make check              # ruff, mypy, import-linter, pytest: must pass before every commit
+make check              # ruff, format, mypy (src strict, tests), import-linter, pytest
 uv run pytest tests/unit -q
 uv run pytest tests/features -q
 uv run pytest tests/smoke -q

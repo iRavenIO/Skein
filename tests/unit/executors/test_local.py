@@ -60,6 +60,7 @@ class Frame:
     ctx: RunContext
     scenario: str = "Main"
     frame_id: str = "root"
+    activation: str = "root"
 
 
 @pytest.fixture
@@ -158,6 +159,27 @@ def test_find_a_live_and_a_dead_job(project: Skein) -> None:
     late.prepare(executor.run)
     assert late.find(job.job_id) is None
     assert late.find("run-1/9/run/1") is None
+
+
+def test_find_a_job_whose_pid_was_never_journaled(project: Skein) -> None:
+    """The engine died after the worker started and before the second `attempt.started`."""
+    rt, job, executor = prepared(project, "hang with a child")
+    handle = executor.submit(job)
+    # Only the first record, the one written before the submit: no locator.
+    rt.journal.append(
+        "attempt.started", job_id=job.job_id, locator=None, executor="local", job=to_json(job)
+    )
+    assert executor.run is not None
+    other = LocalExecutor()
+    other.prepare(executor.run)
+    found = other.find(job.job_id)
+    assert found is not None and found.pid == handle.pid
+    other.cancel(found)
+    assert other.wait(found).reason == "interrupted"
+    executor.wait(handle)
+    late = LocalExecutor()
+    late.prepare(executor.run)
+    assert late.find(job.job_id) is None
 
 
 def test_inline_cannot_be_configured(tmp_path: Path) -> None:

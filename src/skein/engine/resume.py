@@ -208,7 +208,11 @@ def _call(plan: Plan, record: dict[str, Any], caller: Frame, state: RunState, rt
     position = plan.lines.index(line) + 1
     if "item" not in record:
         caller.pending = PendingCall(line, record["scenario"], position)
-        frame = frames.enter(plan, record["scenario"], caller.ctx, caller.frame_id)
+        recorded = record.get("activation")
+        if recorded:
+            state.activations += 1
+        activation = recorded or frames.new_activation(state)
+        frame = frames.enter(plan, record["scenario"], caller.ctx, caller.frame_id, activation)
         frame.called = True
         state.stack.append(frame)
         return
@@ -314,7 +318,7 @@ def _returned(returned: dict[str, Any], state: RunState, rt: EngineRuntime) -> D
             )
         return line, Outcome.failed(failure), caller
     value = record["value"]
-    if value is None:
+    if not record.get("returned", value is not None):
         return line, Outcome.ok(Result(0)), caller
     outputs = {"value": value}
     rt.commit_outputs(caller, line.ref_name, outputs, {}, count=False)

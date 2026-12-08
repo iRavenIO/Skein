@@ -32,7 +32,7 @@ from skein.model.job import HOOK_PHASES
 from skein.model.plan import BoundLine, Plan, Problem
 from skein.model.protocols import Executor
 from skein.model.result import Failure
-from skein.model.serialize import to_json
+from skein.model.serialize import from_json, to_json
 from skein.planner.dataflow import line_references
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_feature
@@ -288,26 +288,92 @@ class Skein:
                     ),
                 ),
             )
-        data = json.loads((folder / "run.json").read_text())
-        records = list(Journal(folder / "journal.jsonl").read())
-        registry = self._registry_with(driver_objects)
-        dry_run = bool(data.get("dry_run"))
-        planned = self._plan(data["feature"], records[0].get("inputs", {}), registry, dry_run)
-        if planned.plan is None or planned.problems:
-            return Run(run_id, folder, "invalid", 2, problems=planned.problems)
-        built = planned.plan
         store = open_store(f"file://{self.runs_dir()}", run_id)
-        return self._drive(
-            built,
-            registry,
-            store,
-            executor,
-            driver_objects,
-            console,
-            self.wait or "exit",
-            lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
-            dry_run,
+        lock = RunLock(RunLayout(run_id, store))
+        try:
+            lock.acquire()
+        except RunLocked as error:
+            problem = Problem("R002", str(error), hint="Wait for the other engine to finish.")
+            return Run(run_id, folder, "invalid", 2, problems=(problem,))
+        try:
+            # Read the run only while holding its lock: another engine may be writing it.
+            try:
+                data = json.loads((folder / "run.json").read_text())
+            except (OSError, ValueError) as error:
+                return self._broken(
+                    run_id, folder, f"{folder / 'run.json'} cannot be read: {error}"
+                )
+            try:
+                records = list(Journal(folder / "journal.jsonl").read())
+            except (OSError, ValueError) as error:
+                path = folder / "journal.jsonl"
+                return self._broken(run_id, folder, f"{path} cannot be read: {error}")
+            if records and records[-1].get("type") == "run.finished":
+                completed = self._complete_run_json(run_id, folder, data, records[-1])
+                if completed is not None:
+                    return completed
+            if not records or records[0].get("type") != "run.started":
+                what = "is empty" if not records else "does not start with a run.started record"
+                return self._broken(run_id, folder, f"{folder / 'journal.jsonl'} {what}")
+            registry = self._registry_with(driver_objects)
+            dry_run = bool(data.get("dry_run"))
+            planned = self._plan(data["feature"], records[0].get("inputs", {}), registry, dry_run)
+            if planned.plan is None or planned.problems:
+                return Run(run_id, folder, "invalid", 2, problems=planned.problems)
+            built = planned.plan
+            return self._drive(
+                built,
+                registry,
+                store,
+                executor,
+                driver_objects,
+                console,
+                self.wait or "exit",
+                lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
+                dry_run,
+                lock,
+            )
+        finally:
+            lock.release()
+
+    @staticmethod
+    def _complete_run_json(
+        run_id: str, folder: Path, data: dict[str, Any], closing: dict[str, Any]
+    ) -> Run | None:
+        """The engine stopped between the journal's `run.finished` and the write of
+        `run.json`: finish that write from the journal. None when `run.json` is final."""
+        if data.get("status") == closing.get("status"):
+            return None
+        data.update(
+            status=closing["status"],
+            exit_status=closing["exit_status"],
+            finished=closing["ts"],
+            failure=closing.get("failure"),
+            metrics=closing.get("metrics", {}),
+            path=closing.get("path", data.get("path", [])),
         )
+        if closing.get("reason") is not None:
+            data["reason"] = closing["reason"]
+        data.pop("waiting", None)
+        (folder / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        failure = closing.get("failure")
+        return Run(
+            run_id,
+            folder,
+            closing["status"],
+            closing["exit_status"],
+            tuple(data["path"]),
+            failure=from_json(Failure, failure) if failure else None,
+        )
+
+    @staticmethod
+    def _broken(run_id: str, folder: Path, message: str) -> Run:
+        problem = Problem(
+            "R006",
+            message,
+            hint="The run cannot be resumed; start a new run with skein run.",
+        )
+        return Run(run_id, folder, "invalid", 2, problems=(problem,))
 
     def runs_dir(self) -> Path:
         runs = Path(self.runs or self.config.store_url.removeprefix("file://"))
@@ -348,8 +414,10 @@ class Skein:
         wait_mode: str,
         setup: Callable[[EngineRuntime], RunState],
         dry_run: bool = False,
+        held: RunLock | None = None,
     ) -> Run:
-        """Run the controller on a new or rebuilt state, under the run's lock."""
+        """Run the controller on a new or rebuilt state, under the run's lock (`held` when
+        the caller has taken it already; the caller releases it)."""
         run_id = store.root.name
         layout = RunLayout(run_id, store)
         chosen = self._executors(executor, driver_objects)
@@ -364,12 +432,13 @@ class Skein:
             console.mask = masker.mask
         state = RunState([], RunContext(run_id))
         status, exit_status = "failed", 4
-        lock = RunLock(layout)
-        try:
-            lock.acquire()
-        except RunLocked as error:
-            problem = Problem("R002", str(error), hint="Wait for the other engine to finish.")
-            return Run(run_id, store.root, "invalid", 2, problems=(problem,))
+        lock = held or RunLock(layout)
+        if held is None:
+            try:
+                lock.acquire()
+            except RunLocked as error:
+                problem = Problem("R002", str(error), hint="Wait for the other engine to finish.")
+                return Run(run_id, store.root, "invalid", 2, problems=(problem,))
         rt: EngineRuntime | None = None
         try:
             rt = EngineRuntime(
@@ -406,7 +475,8 @@ class Skein:
                 with suppress(Exception):
                     controller.write_run_json(rt, state, status, exit_status)
         finally:
-            lock.release()
+            if held is None:
+                lock.release()
         run = Run(
             run_id,
             store.root,

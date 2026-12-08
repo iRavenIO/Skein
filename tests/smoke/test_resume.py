@@ -183,10 +183,41 @@ def test_row_55_resume_finds_a_finished_job(sample: Path) -> None:
     assert not list(folder.glob("steps/0002-comment/attempt-1-r*"))
 
 
+HOLDER = """
+import sys
+from skein.storage.layout import RunLayout
+from skein.storage.lock import RunLock
+from skein.storage.store import open_store
+
+root, run_id = sys.argv[1], sys.argv[2]
+RunLock(RunLayout(run_id, open_store(f"file://{root}", run_id))).acquire()
+print("held", flush=True)
+sys.stdin.readline()
+"""
+
+
 def test_row_56_two_engines(sample: Path) -> None:
     folder = cut_before_last_comment_result(sample)
-    (folder / "lock").write_text(str(os.getpid()))
+    holder = subprocess.Popen(
+        [sys.executable, "-c", HOLDER, str(sample / ".runs"), folder.name],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout is not None and holder.stdin is not None
+        assert holder.stdout.readline().strip() == "held"
+        done = skein("resume", folder.name, cwd=sample)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert "locked" in done.stdout
+        assert calls(folder, "gitlab", "post_note") == 1
+        assert not any(r["type"] == "run.resumed" for r in records(folder))
+    finally:
+        if holder.stdin is not None:
+            holder.stdin.write("\n")
+            holder.stdin.close()
+        holder.wait(10)
     done = skein("resume", folder.name, cwd=sample)
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert "locked" in done.stdout
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads((folder / "run.json").read_text())["status"] == "passed"
     assert calls(folder, "gitlab", "post_note") == 1

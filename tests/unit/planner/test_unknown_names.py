@@ -1,0 +1,85 @@
+"""Every scenario name used as a target must exist; `With` must name a fitting binding (T10.4)."""
+
+from pathlib import Path
+
+import pytest
+
+from skein import Skein
+from tests.features.support import copy_sample, feature
+
+INPUTS = {"repo": "pet-shop", "mr_iid": 42, "event": "merge_request_event", "project": "pet-shop"}
+
+
+@pytest.fixture
+def sample(tmp_path: Path) -> Path:
+    return copy_sample(tmp_path)
+
+
+def problems(sample: Path, body: str) -> list[tuple[str, str, int | None]]:
+    found = Skein(sample).plan(feature(sample, body), INPUTS).problems
+    return [(p.code, p.message, p.location.line if p.location else None) for p in found]
+
+
+def test_a_route_to_a_missing_scenario(sample: Path) -> None:
+    found = problems(
+        sample,
+        "  Scenario: Main\n    Then score the check x\n      On value > 1 go to: Nowhere\n",
+    )
+    assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 4)]
+
+
+def test_a_line_on_fail_to_a_missing_scenario(sample: Path) -> None:
+    found = problems(
+        sample,
+        "  Scenario: Main\n    Then score the check x\n      On fail go to: Nowhere\n",
+    )
+    assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 3)]
+
+
+def test_a_background_on_fail_to_a_missing_scenario(sample: Path) -> None:
+    found = problems(
+        sample,
+        "  Background:\n    On fail go to: Nowhere\n  Scenario: Main\n    Then score the check x\n",
+    )
+    assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 2)]
+
+
+def test_the_hint_names_the_closest_scenario(sample: Path) -> None:
+    found = Skein(sample).plan(
+        feature(
+            sample,
+            "  Scenario: Main\n    Then score the check x\n      On fail go to: Recovr\n"
+            "  Scenario: Recover\n    Then score the check y\n",
+        ),
+        INPUTS,
+    )
+    (problem,) = [p for p in found.problems if p.code == "K004"]
+    assert "Recover" in (problem.hint or "")
+
+
+def test_go_to_run_and_each_are_still_checked(sample: Path) -> None:
+    found = problems(
+        sample,
+        '  Scenario: Main\n    Run "Nowhere"\n    Go to: Elsewhere\n',
+    )
+    assert sorted(m for c, m, _ in found if c == "K004") == [
+        "unknown scenario 'Elsewhere'",
+        "unknown scenario 'Nowhere'",
+    ]
+
+
+def test_with_a_missing_binding(sample: Path) -> None:
+    found = problems(
+        sample,
+        "  Scenario: Main\n    Then score the check x\n      With model = absent\n",
+    )
+    assert [c for c, _, _ in found] == ["P015"]
+
+
+def test_with_a_binding_whose_contract_lacks_the_capability(sample: Path) -> None:
+    found = problems(
+        sample,
+        "  Scenario: Main\n    Then score the check x\n      With model = chat\n",
+    )
+    assert [c for c, _, _ in found] == ["P016"]
+    assert "score" in found[0][1]

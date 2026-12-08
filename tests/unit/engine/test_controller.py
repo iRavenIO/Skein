@@ -102,6 +102,7 @@ def test_a_failed_line_ends_the_run(project: Skein) -> None:
     assert [e["execution"] for e in run.executions] == [1, 2]
     with pytest.raises(KeyError):
         run.outputs("add")
+    assert run.dir is not None
     assert json.loads((run.dir / "run.json").read_text())["failure"]["reason"] == "error"
 
 
@@ -113,6 +114,7 @@ def test_an_exception_in_a_kind_fails_the_line(project: Skein, monkeypatch: Any)
     run = project.run(feature(project, THREE), executor="inline")
     assert (run.status, run.exit_status) == ("failed", 1)
     assert run.failure is not None and run.failure.reason == "error"
+    assert run.dir is not None
     log = (run.dir / "skein.log").read_text()
     assert "Traceback" in log and "kind bug" in log
 
@@ -135,7 +137,9 @@ def test_a_journal_error_is_an_internal_error(project: Skein, monkeypatch: Any) 
     monkeypatch.setattr(Journal, "append", append)
     run = project.run(feature(project, THREE), executor="inline")
     assert (run.status, run.exit_status) == ("failed", 4)
+    assert run.dir is not None
     assert "disk full" in (run.dir / "skein.log").read_text()
+    assert run.dir is not None
     assert json.loads((run.dir / "run.json").read_text())["exit_status"] == 4
 
 

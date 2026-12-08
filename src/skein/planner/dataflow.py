@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from skein.model.binding import Reference, Template
 from skein.model.definitions import ParamDef, StepDef
 from skein.model.feature import Each, Feature, Location, Return, Run
 from skein.model.plan import BoundLine, Problem
 from skein.planner.graph import CALL, FAIL, HANDLER, RETURN, Edge, Graph
-from skein.sdk.patterns import accepts
+from skein.sdk.patterns import accepts, convert_literal
 from skein.sdk.step import File
 
 NO_PRODUCER = "D001"
@@ -20,6 +21,9 @@ WRONG_TYPE = "D004"
 HANDLER_REFERENCE = "D005"
 UNKNOWN_LOOP_VARIABLE = "D006"
 UNKNOWN_RUN_FACT = "D007"
+UNKNOWN_CONFIG = "D008"
+WRONG_VALUE_TYPE = "D009"
+BAD_NESTED_PATH = "D010"
 
 EACH_OUTPUTS = {"results": "list", "failed": "int"}
 RUN_FACTS: dict[str, tuple[str, ...]] = {"id": (), "failure": ("step", "reason", "message")}
@@ -43,6 +47,8 @@ class PlanInfo:
 
     feature: Feature
     steps: Mapping[str, StepDef]  # step id -> definition
+    config: Mapping[str, Any] | None = None  # the loaded [config]; None: not known
+    inputs: Mapping[str, Any] | None = None  # the input values given to the run
 
 
 def definitely_produced(graph: Graph, node: int) -> set[str]:
@@ -290,6 +296,10 @@ def _check(
         ]
     if reference.namespace == "run":
         return _run_fact(reference, text, location)
+    if reference.namespace == "config":
+        return _config_value(plan, reference, text, param, location)
+    if reference.namespace == "input":
+        return _input_value(plan, reference, text, param, location)
     if reference.namespace != "ref":
         return []
     if in_handler and not reference.optional:
@@ -335,6 +345,88 @@ def _check(
             )
         )
     return problems + _output(graph, plan, producers[name], reference, param, location)
+
+
+_MISSING = object()
+
+
+def _config_value(
+    plan: PlanInfo, reference: Reference, text: str, param: ParamDef | None, location: Location
+) -> list[Problem]:
+    """`{config.a.b}` names a key of the loaded `[config]`, of a type the parameter takes."""
+    if plan.config is None:
+        return []
+    value: Any = plan.config
+    for part in reference.path:
+        value = value.get(part, _MISSING) if isinstance(value, Mapping) else _MISSING
+        if value is _MISSING:
+            break
+    if value is _MISSING:
+        if reference.optional:
+            return []
+        return [
+            Problem(
+                UNKNOWN_CONFIG,
+                f"{text} is not a key of [config] in skein.toml",
+                location,
+                "Add the key to [config], or mark the reference with ?.",
+            )
+        ]
+    return _value_type(value, text, param, location)
+
+
+def _input_value(
+    plan: PlanInfo, reference: Reference, text: str, param: ParamDef | None, location: Location
+) -> list[Problem]:
+    if plan.inputs is None or len(reference.path) != 1 or reference.path[0] not in plan.inputs:
+        return []
+    return _value_type(plan.inputs[reference.path[0]], text, param, location)
+
+
+def _value_type(value: Any, text: str, param: ParamDef | None, location: Location) -> list[Problem]:
+    """Whether a config or input value converts to the parameter type, as the engine does."""
+    if param is None or value is None or _fits(value, param.type):
+        return []
+    return [
+        Problem(
+            WRONG_VALUE_TYPE,
+            f"{text} is {_kind_of(value)}, but {param.name} takes {param.type}",
+            location,
+            f"Give a value that is a {param.type}.",
+        )
+    ]
+
+
+def _kind_of(value: Any) -> str:
+    if isinstance(value, dict):
+        return "a table"
+    return f"a {type(value).__name__} ({value!r})"
+
+
+def _fits(value: Any, type_name: str) -> bool:
+    if type_name in ("int", "float"):
+        if isinstance(value, bool):
+            return False
+        try:
+            convert_literal(str(value), type_name)
+        except ValueError:
+            return False
+        return True
+    if type_name == "list":
+        if isinstance(value, str):
+            try:
+                convert_literal(value, "list")
+            except ValueError:
+                return False
+            return True
+        return isinstance(value, list)
+    if type_name == "file":
+        return isinstance(value, str)
+    if type_name == "files":
+        return isinstance(value, str) or (
+            isinstance(value, list) and all(isinstance(item, str) for item in value)
+        )
+    return True  # str and json take anything; the engine passes other types through
 
 
 def _optional(reference: Reference) -> Reference:
@@ -384,7 +476,19 @@ def _output(
                 "Outputs of that line: " + (", ".join(sorted(outputs)) or "none"),
             )
         ]
-    if param is None or len(reference.path) > 2:  # a path into a value, checked at run time
+    if len(reference.path) > 2:
+        # A path into a value: only a dict (or the value of a `Run`) has keys to read.
+        if outputs[output].split("[", 1)[0] in ("dict", "any"):
+            return []
+        return [
+            Problem(
+                BAD_NESTED_PATH,
+                f"{_text(reference)}: {output} is {outputs[output]}, which has no keys to read",
+                location,
+                f"Read {{{reference.path[0]}.{output}}}, or make the output a dict.",
+            )
+        ]
+    if param is None:
         return []
     python_type = PYTHON_TYPES.get(outputs[output].split("[", 1)[0])
     if python_type is None or accepts(param.type, python_type):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, cast
 
 from skein.kinds.scenario import ScenarioKind
 from skein.kinds.start import StartKind
@@ -13,14 +13,19 @@ from skein.kinds.watch import WatchKind
 from skein.language.parser import parse
 from skein.model.definitions import StepDef
 from skein.model.plan import BoundLine
+from skein.model.protocols import Kind
 from skein.planner.bind import bind_line
 from skein.planner.dataflow import PlanInfo
 from skein.planner.graph import Graph, build_graph
 from skein.sdk.patterns import compile_pattern
 
-KINDS = {
-    kind.name: kind for kind in (StartKind(), TaskKind(), WaitKind(), WatchKind(), ScenarioKind())
-}
+KINDS: dict[str, Kind] = cast(
+    dict[str, Kind],
+    {
+        kind.name: kind
+        for kind in (StartKind(), TaskKind(), WaitKind(), WatchKind(), ScenarioKind())
+    },
+)
 TABLE = {keyword: kind.name for kind in KINDS.values() for keyword in kind.keywords}
 
 Outputs = dict[str, dict[str, str]]

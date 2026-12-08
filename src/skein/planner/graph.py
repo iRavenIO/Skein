@@ -27,6 +27,8 @@ class Edge:
     source: int
     target: int
     kind: str
+    # A route with `at most N times`: a cycle through it is bounded.
+    capped: bool = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -107,9 +109,10 @@ def build_graph(feature: Feature, bound_lines: Sequence[BoundLine]) -> Graph:
     edges: list[Edge] = []
     calls: list[tuple[int, str]] = []
 
-    def jump(source: int, target: str, kind: str) -> None:
+    def jump(source: int, target: str, kind: str, capped: bool = False) -> None:
+        # An unknown target has no edge; the plan checks (K004) report it.
         if target in first:
-            edges.append(Edge(source, first[target], kind))
+            edges.append(Edge(source, first[target], kind, capped))
 
     handler = feature.background.on_fail
     for scenario in feature.scenarios:
@@ -126,7 +129,7 @@ def build_graph(feature: Feature, bound_lines: Sequence[BoundLine]) -> Graph:
             if following is not None and not isinstance(control, GoTo | Return | Fail):
                 edges.append(Edge(node, following, NEXT))
             for route in line.sublines.routes:
-                jump(node, route.target, ROUTE)
+                jump(node, route.target, ROUTE, route.cap is not None)
             if line.sublines.on_fail:
                 jump(node, line.sublines.on_fail, FAIL)
             if handler and scenario.name != handler and can_fail(bound_lines[node]):

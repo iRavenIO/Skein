@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.1.1
+
+Fixes from the review of 0.1.0. Not published to PyPI. Every fix has a test that
+failed before it; the reports are `tasks/reports/T10.*.md`.
+
+### Fixed
+
+- `uv.lock` is checked to point only at public PyPI; `mypy` also checks `tests/`; `.import_linter_cache/` is ignored. (T10.1)
+- Secrets are masked as values, not as JSON text: quotes, backslashes, newlines and non-ASCII characters no longer escape masking. (T10.2)
+- URL-safe and unpadded base64 and JSON-escaped forms of a secret are masked, and so are metric names. (T10.2)
+- A multi-line secret printed line by line is masked. (T10.2)
+- `DriverStore` writes UTF-8 JSON and masks stored values. (T10.2)
+- The run lock is decided by `flock` alone: an empty lock file or a recycled pid no longer blocks a run. (T10.3)
+- `skein resume` takes the lock before it reads `run.json` and the journal. (T10.3)
+- `skein resume` on a missing, empty or wrongly started journal is a problem (`R006`), not an exception. (T10.3)
+- An unknown scenario in a route, `On fail go to:` or the Background handler is a plan problem (`K004`). (T10.4)
+- A sub-line under a keyword that does not allow it is a syntax problem (`S034`). (T10.4)
+- Loop-cap counters belong to an activation of a frame, so a second `Run` of a scenario counts from zero. (T10.5)
+- A route whose cap is used up fails the line before anything of it is committed. (T10.5)
+- `check_loops` follows the global handler, and no longer flags a forward route when the way back is capped. (T10.5)
+- A badly indented `"""` still opens a doc string. (T10.6)
+- A second doc string, Background `On fail` or `With` for one driver is a syntax problem (`S035` to `S037`); an empty second doc string no longer crashes the parser. (T10.6)
+- `@needs:` is allowed above a `Watch` line in Background. (T10.6)
+- `And` after a line that did not parse repeats that line's keyword. (T10.6)
+- A watcher that cannot be built or submitted no longer fails the line; a gate that cannot is a veto. New journal record `watcher.failed`. (T10.7)
+- An unknown `{config.…}` key (`D008`), a config or input value of the wrong type (`D009`) and a nested path into an output with no keys (`D010`) are plan problems. (T10.8)
+- A `Wait` deadline starts with the line and is journaled before `begin`. (T10.9)
+- A check that is not retryable fails the line at once, and every check writes `wait.checked`. (T10.9)
+- `Return` of a null value commits `{value: null}`. (T10.10)
+- The `skein.drivers` entry points are read and shown by `skein list drivers`. (T10.10)
+- `run.finished` is journaled before `run.json` is written; `skein resume` completes a stale `run.json`. (T10.10)
+- The local executor finds a worker by its job id when the pid was never journaled, and reads `ps` output without cutting it at 80 columns. (T10.10, T10.1)
+- The inline executor passes the resolved environment to steps and masks with the same values. (T10.10)
+- Row tests must assert or run something; rows 14, 25 and 54 check the order of the journal; the docs examples are planned. (T10.11)
+
+### Did not reproduce
+
+- `With` against a binding whose contract lacks the capability: already `P015` and `P016` (T10.4).
+- The truncation robustness of the parser on the documented features (T10.6).
+- `attempt.started` before the submit: it was already journaled that way (T10.10).
+
 ## 0.1.0
 
 The first version: phase 1 of the [roadmap](docs/14-roadmap.md), a local
