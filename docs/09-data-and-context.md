@@ -60,6 +60,8 @@ flowchart LR
 - Nested `Each` works the same way; an inner branch sees the outer `each` items too.
 - Two branches never merge in any other way.
 
+Over a `Rows` value or a `File` ([19](19-large-sources.md)), `each.x` holds a `Slice` or a `Chunk` and the engine keeps only the source, not a list of items. `Rows`, `Slice` and `Chunk` are stored in the context as JSON objects with a `"$type"` key; a path in them is kept as `source` with `root` (`run` or `project`) beside it, as a `File` is `{"$file": path, "root": …}`, and `{ref.rows.count}` reads a field. `results` is capped at `max_output_bytes`.
+
 Each branch starts at version 1. V1 runs passes one after another, in item order. The first failure fails the `Each` line; `Keep going` runs all passes and puts `None` in `results` for failed passes. A failed pass's message includes its 1-based pass number and 0-based item index. The `Each` commit carries `count=False`, because the run totals already counted its passes' committed metrics.
 
 ## Where a value comes from
@@ -97,7 +99,7 @@ Reading ignores an unterminated final record. Appending removes that partial tai
 | `attempt.finished` | with the result |
 | `hook.finished` | for `on_failure` and `cleanup` jobs: job id, phase, `ok` (code 0), result; each hook also has `attempt.started` |
 | `commit` | `frame`, `version`, `reference`, `outputs`, `metrics`, `count` (false when totals already counted these metrics) |
-| `jump`, `call`, `return` | frame changes; `jump` also carries loop counters and handler failure; a failed `return` carries its failure |
+| `jump`, `call`, `return` | frame changes; `jump` also carries loop counters and handler failure; a failed `return` carries its failure; the first `call` of an `Each` line carries its source (`source`, `count`, and `batch`, or `chunk`, `size`, `mtime_ns`, `snapshot`, `path`, `root`) |
 | `watcher.failed` | a watcher whose job could not be built or submitted: `watcher`, `event`, `reason`, `message` |
 | `wait.checked` | when a `Wait` line starts (before `begin`), after `begin`, and after every check: `execution` and `state` (`deadline`, `checks`, `failures`, `next_check`, `begun`) |
 | `run.paused`, `run.resumed` | around a wait in exit mode; `run.paused` is the last record of a paused run |

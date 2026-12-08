@@ -1,4 +1,4 @@
-"""The Kind, Executor and Runtime protocols."""
+"""The Kind, Executor, Runtime and EachSource protocols."""
 
 from __future__ import annotations
 
@@ -43,6 +43,19 @@ class PlanView(Protocol):
     def contracts(self) -> Mapping[str, DriverDef]: ...  # driver name -> bound contract
 
 
+class EachSource(Protocol):
+    """What an `Each` line iterates over: a list, the slices of a `Rows` value or the chunks
+    of a file (docs/19). It holds small values only and computes each pass's item."""
+
+    kind: str  # list, rows or bytes
+
+    def count(self) -> int: ...
+    def item(self, k: int) -> Any: ...
+    def to_record(self) -> dict[str, Any]:
+        """The fields of the line's first `call` record, from which resume rebuilds it."""
+        ...
+
+
 class Runtime(Protocol):
     """The engine as a kind sees it."""
 
@@ -79,6 +92,10 @@ class Runtime(Protocol):
     def log(self, message: str) -> None: ...
     def dry_capabilities(self, line: BoundLine) -> list[str]: ...
     def skip_dry(self, line: BoundLine, capabilities: list[str]) -> Result: ...
+    def each_source(self, line: BoundLine, frame: FrameView, value: Any) -> EachSource:
+        """The source of an `Each` line from its resolved value; ValueError when the value
+        is not a source or a file cannot be read with `stat`."""
+        ...
 
 
 class Kind(Protocol):

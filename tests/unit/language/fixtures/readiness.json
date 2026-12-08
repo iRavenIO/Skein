@@ -26,7 +26,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -61,7 +63,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -100,7 +104,9 @@
             ],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -134,7 +140,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -167,7 +175,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -201,7 +211,9 @@
             "routes": [],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": null
+            "doc_string": null,
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {
@@ -238,7 +250,9 @@
             ],
             "on_fail": null,
             "keep_going": false,
-            "doc_string": "Pass if every failing check passes and none was removed."
+            "doc_string": "Pass if every failing check passes and none was removed.",
+            "batch": null,
+            "chunk": null
           },
           "tags": [],
           "location": {

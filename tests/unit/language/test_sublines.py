@@ -20,6 +20,8 @@ NAMES = {
     "On <output>": "On <code> go to:",
     "On fail": "On fail go to:",
     "Keep going": "Keep going",
+    "In batches of": "In batches of",
+    "In chunks of": "In chunks of",
     '"""': '"""',
 }
 
@@ -32,6 +34,8 @@ SUBLINES = {
     "On <code> go to:": "On 2 go to: Other",
     "On fail go to:": "On fail go to: Other",
     "Keep going": "Keep going",
+    "In batches of": "In batches of 500",
+    "In chunks of": "In chunks of 64 MB",
     '"""': '"""\n      text\n      """',
 }
 LINES = {

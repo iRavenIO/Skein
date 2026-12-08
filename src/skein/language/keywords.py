@@ -99,3 +99,15 @@ def parse_duration(text: str) -> timedelta | None:
     if not m:
         return None
     return timedelta(seconds=float(m.group(1)) * _UNITS[m.group(2)])
+
+
+_SIZE = re.compile(r"(\d+) ?(B|KB|MB|GB)")
+_SIZE_UNITS = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
+
+
+def parse_size(text: str) -> int | None:
+    """`512 KB`, `64 MB`, `1 GB` in bytes (powers of 1024); None when it is not a size."""
+    m = _SIZE.fullmatch(text.strip())
+    if not m:
+        return None
+    return int(m.group(1)) * _SIZE_UNITS[m.group(2)]

@@ -6,6 +6,7 @@ from skein.model.feature import Each, Fail, GoTo, Line, Return, Run
 from skein.model.plan import BoundLine, Problem
 from skein.model.protocols import FrameView, PlanView, Runtime
 from skein.model.result import Failure, FrameRequest, Outcome, Result
+from skein.sdk.values import source_kind, source_problem
 
 
 class ScenarioKind(BaseKind):
@@ -45,13 +46,25 @@ class ScenarioKind(BaseKind):
                 items = rt.resolve(control.source, frame)
             except ValueError as error:
                 return Outcome.failed(Failure("error", str(error)))
-            if not isinstance(items, list | tuple):
+            # Checked here too, for a source whose type the planner could not know (json).
+            kind = source_kind(items)
+            if kind is None:
                 return Outcome.failed(
-                    Failure("error", f"Each needs a list, not {type(items).__name__}")
+                    Failure(
+                        "error",
+                        f"Each needs a list, a Rows value or a File, not {type(items).__name__}",
+                    )
                 )
+            sublines = line.line.sublines
+            problem = source_problem(kind, sublines.batch, sublines.chunk)
+            if problem is not None:
+                return Outcome.failed(Failure("error", problem[1]))
+            try:
+                source = rt.each_source(line, frame, items)
+            except ValueError as error:
+                return Outcome.failed(Failure("error", str(error)))
             return Outcome.ok(
-                Result(0),
-                FrameRequest("each", control.target, items=tuple(items), var=control.var),
+                Result(0), FrameRequest("each", control.target, source=source, var=control.var)
             )
         if isinstance(control, Fail):
             return Outcome.failed(Failure("fail_line", control.reason))

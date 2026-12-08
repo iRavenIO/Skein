@@ -54,18 +54,27 @@ PLANNED = [*GHERKIN]
 # An example that uses the steps of the quickstart project, not those of the sample: the
 # README quickstart's `greet` line. It is planned there instead.
 USES_QUICKSTART = "Then greet {input.name}"
+# The examples of docs/19 use the large-source steps of skein-steps. They are planned
+# against the sample with the test steps of tests/support/rows.py, which stand in for them.
+USES_LARGE_SOURCES = ("In batches of", "In chunks of")
 
 
 def plan_problems(block: str, tmp_path: Path) -> list[str]:
     from skein import Skein
 
-    source = QUICKSTART if USES_QUICKSTART in block else SAMPLE
-    shutil.copytree(source, tmp_path / "sample", ignore=shutil.ignore_patterns("__pycache__"))
-    root = tmp_path / "sample"
+    if any(marker in block for marker in USES_LARGE_SOURCES):
+        from tests.support.rows import large_project
+
+        root = large_project(tmp_path)
+    else:
+        source = QUICKSTART if USES_QUICKSTART in block else SAMPLE
+        shutil.copytree(source, tmp_path / "sample", ignore=shutil.ignore_patterns("__pycache__"))
+        root = tmp_path / "sample"
     path = root / "features/example.feature"
     path.write_text(block)
     inputs = {"repo": "pet-shop", "mr_iid": 42, "event": "merge_request_event", "project": "x"}
     inputs["name"] = "Ada"
+    inputs["video"] = "data/talk.mp4"
     return [f"{p.code} {p.message}" for p in Skein(root).plan(path, inputs).problems]
 
 

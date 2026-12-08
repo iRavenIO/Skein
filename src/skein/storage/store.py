@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import os
+import sys
 import tempfile
 from collections.abc import Iterable
 from pathlib import Path
@@ -17,6 +20,10 @@ class RunStore(Protocol):
     def local_path(self, path: str) -> Path | None: ...
     def fetch(self, paths: Iterable[str], to_dir: Path) -> None: ...
     def push(self, from_dir: Path, prefix: str) -> None: ...
+    def clone(self, path: Path, to: str) -> str | None:
+        """A snapshot of the local file `path` at `to` in the store when it costs nothing
+        (a copy-on-write clone); its store path, or None. Never a full copy."""
+        ...
 
 
 class DirectoryStore:
@@ -80,6 +87,44 @@ class DirectoryStore:
         # Copy through the store methods so containment and atomic writes apply.
         for file in source.list():
             self.write_bytes(str(Path(prefix) / file), source.read_bytes(file))
+
+    def clone(self, path: Path, to: str) -> str | None:
+        target = self.local_path(to)
+        if target.exists():
+            # A clone made before the engine stopped, not yet in the journal: reuse it.
+            return to
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if sys.platform == "darwin":
+                _clonefile(path, target)
+            elif sys.platform.startswith("linux"):
+                _ficlone(path, target)
+            else:
+                return None
+        except OSError:
+            target.unlink(missing_ok=True)
+            return None
+        return to
+
+
+FICLONE = 0x40049409  # Linux ioctl: share the source's blocks (Btrfs, XFS)
+
+
+def _ficlone(source: Path, target: Path) -> None:
+    import fcntl
+
+    with source.open("rb") as src, target.open("xb") as dst:
+        fcntl.ioctl(dst.fileno(), FICLONE, src.fileno())
+
+
+def _clonefile(source: Path, target: Path) -> None:
+    """macOS `clonefile(2)` from libSystem (APFS)."""
+    library = ctypes.CDLL(ctypes.util.find_library("System"), use_errno=True)
+    clonefile = library.clonefile
+    clonefile.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+    if clonefile(os.fsencode(source), os.fsencode(target), 0) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), str(source))
 
 
 def open_store(url: str, run_id: str) -> DirectoryStore:

@@ -122,6 +122,8 @@ A job states its data dependencies completely:
 | its `job.json` | its `result.json` |
 | the files listed in `job.inputs` (every `File` parameter, a watcher's context snapshot, the state of the drivers it uses) | everything under its `workdir` (file outputs, `step.log`), and the state of its drivers |
 
+A `Rows`, `Slice` or `Chunk` parameter adds its index and any source in the run store to `job.inputs`; a source given as a URI is read by the worker itself ([19](19-large-sources.md)).
+
 Nothing else. This is possible because steps get all data through parameters ([05](05-steps.md#what-ctx-offers)): the planner knows every file a line reads.
 
 Each executor instance says how its workers reach the store:
@@ -220,6 +222,7 @@ Two consequences worth stating:
 | Executor instances with `type`, `offers`, per-tag settings, `order` | yes, for types `local` and `inline` | `docker`, `temporal`, `argo`, `airflow` |
 | Placement in `skein plan` | yes | — |
 | `job.inputs` and the `RunStore` interface | yes | — |
+| `RunStore.clone(path, to)`: a copy-on-write snapshot of a byte source, or `None` | yes: `FICLONE` on Linux, `clonefile` on macOS ([19](19-large-sources.md#the-rules)) | object stores pin a version id or ETag |
 | Stores | `file://`, access `direct` | object stores, access `sync` |
 | Project code | `mounted` | `image`, `snapshot` |
 | Compiling a plan to a backend's format | no | phases 4 and 5 |

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from skein.engine.each import ListSource
 from skein.model.context import RunContext
 from skein.model.plan import BoundLine, Plan
+from skein.model.protocols import EachSource
 from skein.model.result import Failure, Outcome, Result
 from skein.model.serialize import to_json
 
@@ -25,11 +28,13 @@ class PendingCall:
     position: int
     each: bool = False
     var: str = ""
-    items: list[Any] = field(default_factory=list)
+    source: EachSource | None = None  # an Each line's list, rows or bytes
     keep_going: bool = False
     results: list[Any] = field(default_factory=list)
     failed: int = 0
     metrics: dict[str, float] = field(default_factory=dict)
+    sized: int = 0  # how many results `size` counts: the JSON bytes of those results
+    size: int = 0
 
 
 @dataclass
@@ -103,8 +108,12 @@ class CallEach:
 
     scenario: str
     line: BoundLine
-    items: tuple[Any, ...]
+    source: EachSource | tuple[Any, ...] | list[Any]  # a plain sequence is a list source
     var: str
+
+    def __post_init__(self) -> None:
+        if isinstance(self.source, tuple | list):
+            object.__setattr__(self, "source", ListSource(self.source))
 
 
 @dataclass(frozen=True)
@@ -195,6 +204,7 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
         )
         _entered(state, rt, action.scenario, frame.frame_id)
     elif isinstance(action, CallEach):
+        assert not isinstance(action.source, tuple | list), "wrapped in __post_init__"
         caller = state.stack[-1]
         caller.pending = PendingCall(
             action.line,
@@ -202,7 +212,7 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
             _position(rt, action.line),
             each=True,
             var=action.var,
-            items=list(action.items),
+            source=action.source,
             keep_going=action.line.line.sublines.keep_going,
         )
         return next_pass(state, rt)
@@ -295,20 +305,27 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
 def next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
     caller = state.stack[-1]
     pending = caller.pending
-    assert pending is not None
+    assert pending is not None and pending.source is not None
+    over = _over_cap(pending, rt.registry.config.max_output_bytes)
+    if over is not None:  # the line fails at once; this is not a failed pass
+        caller.pending = None
+        return pending.line, Outcome.failed(Failure("error", over)), caller
     number = len(pending.results) + 1
-    if number <= len(pending.items):
+    if number <= pending.source.count():
         frame_id = f"{caller.frame_id}/{pending.position}.{number}"
-        ctx = caller.ctx.branch(frame_id, {pending.var: pending.items[number - 1]})
+        ctx = caller.ctx.branch(frame_id, {pending.var: pending.source.item(number - 1)})
         frame = enter(rt.plan, pending.scenario, ctx, frame_id)
         frame.called, frame.base_metrics = True, dict(ctx.metrics)
         state.stack.append(frame)
+        # The first call record of the line says how resume rebuilds its source.
+        first = pending.source.to_record() if number == 1 else {}
         rt.journal.append(
             "call",
             frame=frame_id,
             scenario=pending.scenario,
             item=number - 1,
             parent=caller.frame_id,
+            **first,
         )
         _entered(state, rt, pending.scenario, frame_id)
         return None
@@ -316,6 +333,21 @@ def next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
     outputs = {"results": list(pending.results), "failed": pending.failed}
     rt.commit_outputs(caller, pending.line.ref_name, outputs, pending.metrics, count=False)
     return pending.line, Outcome.ok(Result(0, outputs=outputs, metrics=pending.metrics)), caller
+
+
+def _over_cap(pending: PendingCall, limit: int) -> str | None:
+    """The message when the JSON of `results` so far is larger than `limit` (docs/19, rule
+    7). Each result is measured once; the list adds its brackets and separators."""
+    for item in pending.results[pending.sized :]:
+        pending.size += len(json.dumps(item, ensure_ascii=False).encode())
+        pending.sized += 1
+    total = pending.size + 2 + 2 * max(len(pending.results) - 1, 0)
+    if total <= limit:
+        return None
+    return (
+        f"the results of this Each line are {total} bytes, over max_output_bytes ({limit}); "
+        "return a File from each pass"
+    )
 
 
 def _add_pass_metrics(pending: PendingCall, frame: Frame) -> None:

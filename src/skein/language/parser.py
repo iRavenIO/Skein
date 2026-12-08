@@ -15,6 +15,7 @@ from skein.language.keywords import (
     parse_condition,
     parse_control,
     parse_duration,
+    parse_size,
 )
 from skein.language.lexer import RawLine, lex
 from skein.language.references import check_references
@@ -44,6 +45,7 @@ SUBLINE_MISPLACED = "S034"
 DOC_TWICE = "S035"
 ON_FAIL_TWICE = "S036"
 WITH_TWICE = "S037"
+SOURCE_SUBLINE_BAD = "S038"  # also the planner's: the sub-line does not fit the source
 TAGS_MISPLACED = "S040"
 INDENT_DEEP = "S050"
 CONTINUATION_FIRST = "S060"
@@ -67,6 +69,8 @@ SUBLINE_UNDER: dict[str, frozenset[str]] = {
     "On <code> go to:": frozenset({"Then", "Wait"}),
     "On fail go to:": frozenset({"Then", "Wait", "Run", "Each"}),
     "Keep going": frozenset({"Each"}),
+    "In batches of": frozenset({"Each"}),
+    "In chunks of": frozenset({"Each"}),
     '"""': frozenset({"step"}),
 }
 
@@ -385,6 +389,8 @@ class _Parser:
             on_fail=_opt_str(values.get("on_fail")),
             keep_going=values.get("keep_going") is True,
             doc_string=_opt_str(values.get("doc_string")),
+            batch=_opt_int(values.get("batch")),
+            chunk=_opt_int(values.get("chunk")),
         )
 
     def subline(
@@ -423,6 +429,8 @@ class _Parser:
                 self.problem(KEEP_GOING_MISPLACED, "Keep going belongs under an Each line", loc)
             else:
                 self.set_once(values, "keep_going", True, raw)
+        elif text.startswith(("In batches of ", "In chunks of ")):
+            self.pass_size(raw, values)
         elif m := _ROUTE.fullmatch(text):
             condition, target, cap = m.group(1), m.group(2).strip(), m.group(3)
             if condition == "fail":
@@ -452,8 +460,28 @@ class _Parser:
                 f"{text!r} is not a sub-line",
                 loc,
                 "Sub-lines are As:, Retry, Timeout, With, On ... go to:, Keep going, "
-                'or a """ doc string.',
+                'In batches of, In chunks of, or a """ doc string.',
             )
+
+    def pass_size(self, raw: RawLine, values: dict[str, object]) -> None:
+        """`In batches of <n>` (rows) or `In chunks of <size>` (bytes) under an Each line."""
+        batches = raw.text.startswith("In batches of ")
+        name = "In batches of" if batches else "In chunks of"
+        if not self.allowed(name, raw):
+            return
+        rest = raw.text[len(name) + 1 :].strip()
+        if batches:
+            value = int(rest) if re.fullmatch(r"\d+", rest) else None
+            hint = "Write a whole number of rows of 1 or more, for example 'In batches of 500'."
+        else:
+            value = parse_size(rest)
+            hint = "Write a size above 0 in B, KB, MB or GB, for example 'In chunks of 64 MB'."
+        if not value:
+            self.problem(
+                SOURCE_SUBLINE_BAD, f"{rest!r} is not a size for {name}", raw.location, hint
+            )
+            return
+        self.set_once(values, "batch" if batches else "chunk", value, raw)
 
     def allowed(self, subline: str, raw: RawLine) -> bool:
         """Report a sub-line that stands under a keyword it does not belong to."""
@@ -500,6 +528,10 @@ def _held(control: Control | None, keyword: str) -> frozenset[str]:
     if isinstance(control, Run):
         return frozenset({"Run"})
     return frozenset()
+
+
+def _opt_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _opt_str(value: object) -> str | None:

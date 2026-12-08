@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from skein.engine import decide
+from skein.engine.each import build_source
 from skein.engine.events import Bus
 from skein.engine.frames import Frame, RunState
 from skein.env.masking import OUTPUT_MASKED
@@ -19,12 +20,13 @@ from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
-from skein.model.protocols import Executor, FrameView, Handle, Kind
+from skein.model.protocols import EachSource, Executor, FrameView, Handle, Kind
 from skein.model.result import Failure, Result, WaitState
 from skein.model.serialize import from_json, to_json
 from skein.registry import Registry
 from skein.sdk.contract import step_hash
 from skein.sdk.patterns import convert_literal
+from skein.sdk.values import PARAM_TYPES, is_value
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout
 from skein.storage.logs import Console, Mask, core_logger
@@ -177,6 +179,10 @@ class EngineRuntime:
                 {"$file": path, "root": "project"} if isinstance(path, str) else path
                 for path in value
             ]
+        if type_name in PARAM_TYPES:
+            if not is_value(value, PARAM_TYPES[type_name]):
+                raise ValueError(f"a {type_name} parameter takes a {PARAM_TYPES[type_name]} value")
+            return value
         if type_name in ("int", "float"):
             if isinstance(value, bool):
                 raise ValueError("boolean values cannot fill numeric parameters")
@@ -246,6 +252,10 @@ class EngineRuntime:
 
         def files(value: Any) -> None:
             if isinstance(value, dict):
+                # A Rows or Chunk source in the run store (a snapshot, or an earlier
+                # output); a URI is read by the worker itself.
+                if is_value(value) and value.get("root") == "run":
+                    inputs.append(value["source"])
                 if "$file" in value and value.get("root") == "run":
                     inputs.append(value["$file"])
                 else:
@@ -400,6 +410,13 @@ class EngineRuntime:
             )
         else:
             self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
+
+    def each_source(self, line: BoundLine, frame: FrameView, value: Any) -> EachSource:
+        # A snapshot lives in the Each line's own folder, so deleting the run removes it.
+        folder = self.layout.step_dir(self.line_execution, line.ref_name or "each")
+        return build_source(
+            value, line.line.sublines, self.registry.root, self.store, f"{folder}/snapshot"
+        )
 
     def cap_failure(self, frame: FrameView, line: BoundLine, result: Result) -> Failure | None:
         if self.state is None or not isinstance(frame, Frame):

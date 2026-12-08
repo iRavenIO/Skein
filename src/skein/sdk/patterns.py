@@ -13,9 +13,13 @@ from skein.language.references import PLACEHOLDER_RE, check_references, split_li
 from skein.model.binding import Reference, Template
 from skein.model.definitions import ParamDef
 from skein.sdk.step import File
+from skein.sdk.values import Chunk, Rows, Slice
 
 RawArg = str | Reference | Template
-TYPES = frozenset({"str", "int", "float", "duration", "list", "file", "files", "json"})
+TYPES = frozenset(
+    {"str", "int", "float", "duration", "list", "file", "files", "json", "rows", "slice", "chunk"}
+)
+VALUE_PARAMS = {"rows": Rows, "slice": Slice, "chunk": Chunk}
 _PARAM = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::([a-z]+))?\}")
 _NUMBER = {
     "int": r"[+-]?\d+",
@@ -135,7 +139,7 @@ def convert_literal(raw: str, type_name: str) -> object:
         if not raw or "\x00" in raw:
             raise ValueError("write a nonempty path or glob")
         return File(raw) if type_name == "file" else raw
-    raise ValueError("json parameters accept only a reference")
+    raise ValueError(f"{type_name} parameters accept only a reference")
 
 
 def accepts(type_name: str, python_type: type) -> bool:
@@ -145,6 +149,8 @@ def accepts(type_name: str, python_type: type) -> bool:
         return True
     if type_name in ("int", "float"):
         return issubclass(python_type, (int, float)) and not issubclass(python_type, bool)
+    if type_name in VALUE_PARAMS:
+        return issubclass(python_type, VALUE_PARAMS[type_name])
     expected = {"duration": timedelta, "list": list, "file": File, "files": list}
     return issubclass(python_type, expected[type_name])
 
@@ -166,6 +172,7 @@ def output_type_name(annotation: object) -> str:
         list: "list",
         dict: "dict",
         File: "File",
+        Rows: "Rows",
     }
     if annotation not in names:
         raise TypeError(f"unsupported output type {annotation!r}")
