@@ -104,3 +104,15 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T10.11 · Tests that prove what they claim
 - [x] T10.12 · Docs and handover
 - [x] T10.13 · Version 0.1.1
+
+## Stage 11 · Version 0.2.0: settings and services
+
+- [ ] T11.1 · The settings schema
+- [ ] T11.2 · Resolving settings
+- [ ] T11.3 · Settings in planning and in the job
+- [ ] T11.4 · Services on drivers
+- [ ] T11.5 · `StepLog` and `step.jsonl`
+- [ ] T11.6 · The run log and the log service settings
+- [ ] T11.7 · CLI, catalog and testing helpers
+- [ ] T11.8 · Docs in sync
+- [ ] T11.9 · Version 0.2.0

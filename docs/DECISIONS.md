@@ -125,6 +125,19 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 | The whiteboard. | Retired. These Markdown files with Mermaid charts are the only design source. |
 | Tracking untrusted values in the engine. | Out of scope. Skein is a workflow system: it guarantees that data cannot change the shape of a workflow. Judging the content of a value is the job of a step, using the drivers it declares. |
 
+## Version 0.2.0: settings, services and the other repositories
+
+| Question | Decision | Where |
+|---|---|---|
+| Where do real drivers and steps live? | In two repositories beside the core: `skein-drivers` (the `files` and `model` driver packages) and `skein-steps` (the `data` and `ai` step packages). The core ships none. They are MIT licensed. | [14](14-roadmap.md) |
+| How is a driver configured? | A `Config(Settings)` schema on the implementation. Values per binding from `config/drivers/<binding>.yaml`, then `SKEIN_<ADDRESS>`, then the default; otherwise a plan problem. The file wins over the environment. | [17](17-settings-and-services.md#settings) |
+| Where do secrets come from? | Only from the environment. A secret in a YAML file is `C004`. Jobs carry the variable name, never the value. | [17](17-settings-and-services.md#resolution) |
+| Are settings part of the plan? | No. They are resolved at start and on resume, like the environment; changing them never needs `--force`. | [17](17-settings-and-services.md#when-they-are-resolved-and-how-they-reach-the-driver) |
+| Is the log a driver? | No. Config, log and metrics are core services, injected into steps (`ctx`) and drivers (`self`). A driver never calls another driver. | [17](17-settings-and-services.md) |
+| What does a run log? | One JSONL file per run at `logs/<feature>/<run_id>.jsonl`, one `step.jsonl` per job. Base fields say where each record came from; user fields go under `fields`. The engine is the only writer of the run log. | [17](17-settings-and-services.md#the-log-service) |
+| How does a step read a large file? | The `files` driver streams items (`rows`); chunking is the step's job. Parquet and Excel are not supported; there is no path restriction. | skein-drivers `docs/files.md` |
+| Is a model call safe? | Its capabilities are `idempotent`, not `read_only`: safe to retry and re-run, and skipped by a dry run, which would otherwise spend money. | skein-drivers `docs/model.md` |
+
 ## Still open
 
 Nothing.

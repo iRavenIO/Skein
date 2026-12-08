@@ -22,6 +22,16 @@ Phase 1 is done: every row of the test matrix has a passing test (`tests/test_ma
 
 Nothing in a later phase changes the feature language or the step contract.
 
+## Phase 2, first part: version 0.2.0
+
+| Repository | Delivers | Plan |
+|---|---|---|
+| `skein` (this one) | Driver settings, core services (config, log, metrics), the run log, `skein config`. Version 0.2.0. | [tasks/11-v0.2.0.md](../tasks/11-v0.2.0.md), [17](17-settings-and-services.md) |
+| [`skein-drivers`](https://github.com/iRavenIO/skein-drivers) | `skein-drivers-files` (CSV, TSV, JSON, JSONL, YAML, text; streamed reading, atomic writing) and `skein-drivers-model` (the `Model` contract, OpenAI, then Anthropic). | its `tasks/` |
+| [`skein-steps`](https://github.com/iRavenIO/skein-steps) | `skein-steps-data` and `skein-steps-ai`, and an example project that triages a CSV of tickets with a model. | its `tasks/` |
+
+Order: the core first, then the drivers, then the steps. The git, GitLab, memory and trace drivers of phase 2 come after.
+
 ## Build order of phase 1
 
 Each milestone ends with something that runs.

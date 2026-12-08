@@ -17,8 +17,11 @@ V1 is phase 1 of the [roadmap](../docs/14-roadmap.md): the core, the five kinds,
 | 8 | [08-resume-dryrun-catalog.md](08-resume-dryrun-catalog.md) | resume, dry run, catalog, lock file | 27–29, 46, 47, 55, 56 |
 | 9 | [09-finish.md](09-finish.md) | the whole matrix green, docs in sync, version 0.1.0 | all |
 | 10 | [10-v0.1.1.md](10-v0.1.1.md) | every bug found in the review of 0.1.0 fixed and tested, version 0.1.1 | all, plus new regression tests |
+| 11 | [11-v0.2.0.md](11-v0.2.0.md) | driver settings, core services, the run log, `skein config`, version 0.2.0 | all, plus two new rows |
 
 Progress is tracked in [STATUS.md](STATUS.md).
+
+After Stage 11, the work continues in two other repositories, each with its own `tasks/`: first [skein-drivers](https://github.com/iRavenIO/skein-drivers), then [skein-steps](https://github.com/iRavenIO/skein-steps). Clone them beside this one (`../skein-drivers`, `../skein-steps`).
 
 ## Working rules
 
@@ -67,7 +70,7 @@ Stop and report only if a task cannot be done without contradicting a rule in [d
 
 - Python 3.11 or newer. Type hints everywhere; `mypy` must pass.
 - Runtime dependencies: only `PyYAML`. Everything else is the standard library (`tomllib`, `argparse`, `dataclasses`, `importlib.metadata`, `json`, `subprocess`).
-- No real driver, no network call, no server. See "Deliberately out of phase 1" in the roadmap.
+- No real driver, no network call, no server in this repository. Real drivers live in `skein-drivers`. See "Deliberately out of phase 1" in the roadmap.
 - Data classes in `model/` are frozen and JSON-serialisable through one pair of helpers, `to_json` and `from_json`, in `model/`.
 - Errors shown to a user name the file, the line and what to do next.
 - Keep modules small. If a file passes about 300 lines, split it along the names in [docs/13](../docs/13-project-structure.md).
