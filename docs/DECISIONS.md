@@ -129,7 +129,7 @@ The goal: an author knows steps and features, never the infrastructure. Full tex
 
 | Question | Decision | Where |
 |---|---|---|
-| Where do real drivers and steps live? | In two repositories beside the core: `skein-drivers` (the `files` and `model` driver packages) and `skein-steps` (the `data` and `ai` step packages). The core ships none. They are MIT licensed. | [14](14-roadmap.md) |
+| Where do real drivers and steps live? | In two repositories beside the core: `skein-drivers` (the `files` and `model` driver packages) and `skein-steps` (the `data` and `ai` step packages). The core ships none. They are Apache 2.0 licensed, like the core. | [14](14-roadmap.md) |
 | How is a driver configured? | A `Config(Settings)` schema on the implementation. Values per binding from `config/drivers/<binding>.yaml`, then `SKEIN_<ADDRESS>`, then the default; otherwise a plan problem. The file wins over the environment. | [17](17-settings-and-services.md#settings) |
 | Where do secrets come from? | Only from the environment. A secret in a YAML file is `C004`. Jobs carry the variable name, never the value. | [17](17-settings-and-services.md#resolution) |
 | Are settings part of the plan? | No. They are resolved at start and on resume, like the environment; changing them never needs `--force`. | [17](17-settings-and-services.md#when-they-are-resolved-and-how-they-reach-the-driver) |
