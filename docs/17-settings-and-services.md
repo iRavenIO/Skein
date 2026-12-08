@@ -233,8 +233,9 @@ Each line shows the address, the value (`***` for a secret), and the source: `fi
 ## Testing
 
 - `run_feature(..., settings={"drivers.model.model": "test"})` gives values as if they were in YAML files; the environment and defaults still apply.
-- `RunResult.log` is the list of run-log records, in order.
+- `Run.log` is the list of run-log records, in order.
 - `skein.testing.fake()` drivers get `log`, `metrics` and `project_root` like real ones.
+- `skein.testing.driver_for_test(cls, root, settings=None, environ=None)` builds an implementation outside a run, with its services set as the worker would: `config` resolved from `settings` (the YAML layer), `environ` and defaults (a problem raises `ValueError`); `log` collecting records in `driver.log.records`; a fresh `metrics`; `store` under `root/.state`; `project_root = root`. Driver packages use it in unit tests.
 
 ## Not in 0.2.0
 

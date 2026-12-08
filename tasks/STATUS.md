@@ -114,5 +114,8 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [ ] T11.5 · `StepLog` and `step.jsonl`
 - [ ] T11.6 · The run log and the log service settings
 - [ ] T11.7 · CLI, catalog and testing helpers
-- [ ] T11.8 · Docs in sync
-- [ ] T11.9 · Version 0.2.0
+- [ ] T11.8 · The interface number
+- [ ] T11.9 · `skein lint`
+- [ ] T11.10 · `skein docs`: wiki pages
+- [ ] T11.11 · Docs in sync
+- [ ] T11.12 · Version 0.2.0
