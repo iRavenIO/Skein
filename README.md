@@ -126,12 +126,20 @@ cat .runs/*/steps/0001-greet/attempt-1/result.json
 | [14 Roadmap](docs/14-roadmap.md) | phases and the build order of phase 1 |
 | [15 Failure modes](docs/15-failure-modes.md) | what happens when each part breaks |
 | [16 Placement](docs/16-placement.md) | tags, executor instances, the run store; how Docker, Temporal, Argo and Airflow fit |
+| [17 Settings and services](docs/17-settings-and-services.md) | typed driver settings, the log service, `skein config` |
+| [18 Interface and packages](docs/18-interface-and-packages.md) | the interface number, `skein lint`, `skein docs` |
+| [19 Large sources](docs/19-large-sources.md) | `Each` over large files, `Rows`, `Slice`, `Chunk` |
 | [Decisions](docs/DECISIONS.md) | every problem of the first design and how this one removes it |
 | [Tasks](tasks/README.md) | the step-by-step plan to build V1; coding agents start at [AGENTS.md](AGENTS.md) |
 
+## Settings and the run log
+
+A driver declares typed settings that Skein reads from `config/drivers/<binding>.yaml`, then the environment, then the defaults, and `skein config` shows where each value came from ([17](docs/17-settings-and-services.md)).
+Every run also writes one structured JSONL log, `logs/<feature>/<run-id>.jsonl`, where each record says which step and driver it came from ([17](docs/17-settings-and-services.md#the-log-service)).
+
 ## Status
 
-V1 is implemented: the CLI and Python API, five kinds, local and inline executors, planning, journals, resume, dry run and test helpers. The sample package in [`examples/skein_sample/`](examples/skein_sample/) runs on fake drivers. Real drivers, a server and sandboxing remain outside this local proof of concept. See the [roadmap](docs/14-roadmap.md) and [`tasks/`](tasks/README.md) for scope and progress.
+Version 0.2.0 adds driver settings, the run log, the interface number, `skein lint` and `skein docs`. V1 is implemented: the CLI and Python API, five kinds, local and inline executors, planning, journals, resume, dry run and test helpers. The sample package in [`examples/skein_sample/`](examples/skein_sample/) runs on fake drivers. Real drivers, a server and sandboxing remain outside this local proof of concept. See the [roadmap](docs/14-roadmap.md) and [`tasks/`](tasks/README.md) for scope and progress.
 
 ## License
 

@@ -11,6 +11,7 @@ from skein.model.definitions import DriverDef, StepDef
 from skein.model.feature import Location
 from skein.model.plan import Problem
 from skein.model.protocols import Kind
+from skein.registry.interface import interface_problem, top_package
 from skein.sdk.driver import Driver
 from skein.sdk.loading import collect_steps, load_folder, project_path
 from skein.sdk.step import Step
@@ -30,6 +31,13 @@ def load_driver_contracts(problems: list[Problem] | None = None) -> dict[str, Dr
     found: dict[str, DriverDef] = {}
     for entry in entry_points(group="skein.drivers"):
         try:
+            refused = (
+                interface_problem(top_package(entry.value)) if hasattr(entry, "value") else None
+            )
+            if refused is not None:
+                if problems is not None:
+                    problems.append(refused)
+                continue
             loaded = entry.load()
             if not isinstance(loaded, type) or not issubclass(loaded, Driver):
                 raise TypeError("it is not a Driver class")
@@ -73,6 +81,10 @@ def load_step_source(
                 )
             )
         for ep in selected:
+            refused = interface_problem(top_package(ep.value))
+            if refused is not None:
+                errors.append(refused)
+                continue
             try:
                 with project_path(root):
                     module = importlib.import_module(ep.value)

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "skein"
-version = "0.1.2"
+version = "0.2.0"
 description = "Run AI and data pipelines from checked feature files."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -39,7 +39,7 @@ packages = ["src/skein"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["*.md"]
+extend-exclude = ["*.md", "tests/unit/lint/packages"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -47,6 +47,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.11"
 files = ["src"]
+exclude = ["tests/unit/lint/packages/"]
 
 [[tool.mypy.overrides]]
 module = ["skein", "skein.*"]
@@ -68,12 +69,13 @@ name = "Layers: static imports point down only"
 type = "layers"
 layers = [
     "skein.cli",
+    "skein.lint | skein.wiki",
     "skein.testing",
     "skein.api",
     "skein.planner | skein.engine",
     "skein.registry",
     "skein.kinds | skein.executors",
-    "skein.worker",
+    "skein.worker | skein.services",
     "skein.sdk",
     "skein.language | skein.env | skein.storage",
     "skein.model",

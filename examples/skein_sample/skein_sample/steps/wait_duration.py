@@ -9,6 +9,8 @@ class WaitDuration(Wait):
     """Wait for the supplied duration."""
 
     pattern = "{d:duration}"
+    params = {"d": "how long to wait"}
+    examples = ["Wait 2s"]
     poll = "1s"
 
     def begin(self, ctx: Any, d: timedelta) -> None:

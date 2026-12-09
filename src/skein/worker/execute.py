@@ -11,6 +11,7 @@ import traceback
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 from skein.env.masking import OUTPUT_MASKED
 from skein.model.job import StepJob
@@ -19,9 +20,11 @@ from skein.sdk.contract import step_hash
 from skein.sdk.driver import Driver, DriverError, DriverStore, map_strings
 from skein.sdk.fakes import fake
 from skein.sdk.loading import load_folder, load_symbol
+from skein.sdk.settings import Settings, build_settings
 from skein.sdk.step import Step
 from skein.storage.store import RunStore
 from skein.worker.context import StepContext
+from skein.worker.log import JobLog, append_bytes
 from skein.worker.values import outputs, parameters
 
 
@@ -31,16 +34,8 @@ class _StoreLog(logging.Handler):
         self.store, self.path, self.mask = store, path, mask
 
     def emit(self, record: logging.LogRecord) -> None:
-        line = (self.mask(self.format(record)) + "\n").encode()
-        local = self.store.local_path(self.path)
-        if local is None:
-            previous = self.store.read_bytes(self.path) if self.store.exists(self.path) else b""
-            self.store.write_bytes(self.path, previous + line)
-            return
         # Append, so lines from the worker and its captured stdout interleave safely.
-        local.parent.mkdir(parents=True, exist_ok=True)
-        with local.open("ab") as stream:
-            stream.write(line)
+        append_bytes(self.store, self.path, (self.mask(self.format(record)) + "\n").encode())
 
 
 def _step(identifier: str, project: Path, job: StepJob) -> type[Step]:
@@ -65,6 +60,7 @@ def _drivers(
     store: RunStore,
     objects: dict[str, Driver],
     mask: Callable[[str], str],
+    environ: Mapping[str, str],
 ) -> dict[str, Driver]:
     result: dict[str, Driver] = {}
     for name, binding in job.drivers.items():
@@ -93,8 +89,27 @@ def _drivers(
         if path is None:
             raise ValueError("V1 drivers require a local state directory")
         driver.store = DriverStore(path, mask)
+        _configure(driver, binding, name, environ)
         result[name] = driver
     return result
+
+
+def _configure(
+    driver: Driver, binding: Mapping[str, Any], name: str, environ: Mapping[str, str]
+) -> None:
+    """Set `driver.config` from the job's settings, unless the object has its own."""
+    config = getattr(type(driver), "Config", None)
+    if driver.config is not None or not (isinstance(config, type) and issubclass(config, Settings)):
+        return
+    secrets = {}
+    for path, variable in binding.get("secret_settings", {}).items():
+        if variable not in environ:
+            raise ValueError(f"setting {path} of driver {name}: {variable} is not set")
+        secrets[path] = environ[variable]
+    try:
+        driver.config = build_settings(config, binding.get("settings", {}), secrets)
+    except (ValueError, TypeError) as error:
+        raise ValueError(f"driver {name}: {error}") from error
 
 
 def execute(
@@ -120,7 +135,8 @@ def execute(
         definition = cls.to_def()
         if step_hash(definition) != job.step_hash:
             raise ValueError("step contract differs from the planned contract")
-        drivers = _drivers(job, project_root, store, driver_objects or {}, masking)
+        source = os.environ if environment is None else environment
+        drivers = _drivers(job, project_root, store, driver_objects or {}, masking, source)
         args = parameters(job, definition, project_root, store)
         workdir = store.local_path(job.workdir)
         if workdir is None:
@@ -129,9 +145,22 @@ def execute(
         run_view = json.loads(store.read_bytes(job.run_view)) if job.run_view else None
         if run_view is not None and definition.keyword != "Watch":
             raise ValueError("only Watch steps may read the run context")
-        source = os.environ if environment is None else environment
-        env = {name: source[mapped] for name, mapped in job.env.items() if mapped in source}
-        ctx = StepContext(job, drivers, workdir, logger, env, run_view)
+        hidden = {  # the secret settings of a driver are for the driver, not for the step
+            variable
+            for binding in job.drivers.values()
+            for variable in binding.get("secret_settings", {}).values()
+        }
+        env = {
+            name: source[mapped]
+            for name, mapped in job.env.items()
+            if mapped in source and name not in hidden
+        }
+        job_log = JobLog(job, store, logger, masking)
+        ctx = StepContext(job, drivers, workdir, job_log.step_log(), env, run_view)
+        for name, driver in drivers.items():
+            driver.log = job_log.driver_log(job.drivers[name].get("binding", name))
+            driver.metrics = ctx.metrics
+            driver.project_root = project_root
         method = getattr(cls(), job.phase)
         signature = inspect.signature(method)
         kwargs = {name: value for name, value in args.items() if name in signature.parameters}

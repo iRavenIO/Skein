@@ -16,6 +16,7 @@ from skein.engine.each import build_source
 from skein.engine.events import Bus
 from skein.engine.frames import Frame, RunState
 from skein.env.masking import OUTPUT_MASKED
+from skein.env.settings import Resolved
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
@@ -25,11 +26,14 @@ from skein.model.result import Failure, Result, WaitState
 from skein.model.serialize import from_json, to_json
 from skein.registry import Registry
 from skein.sdk.contract import step_hash
+from skein.sdk.driver import map_strings
 from skein.sdk.patterns import convert_literal
 from skein.sdk.values import PARAM_TYPES, is_value
+from skein.services.log import LogSettings, sink_class
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout
 from skein.storage.logs import Console, Mask, core_logger
+from skein.storage.runlog import RunLog, core_count
 from skein.storage.snapshots import write_snapshot
 
 
@@ -44,8 +48,11 @@ class EngineRuntime:
         console: Console | None = None,
         mask: Mask | None = None,
         wait_mode: str = "block",
+        settings: Mapping[str, Resolved] | None = None,
+        log_settings: LogSettings | None = None,
     ) -> None:
         self.plan, self.registry, self.layout = plan, registry, layout
+        self.settings = dict(settings or {})  # binding name -> its resolved settings
         assert layout.store is not None
         self.store = layout.store
         self.journal = Journal(layout.journal, self.store)
@@ -65,6 +72,13 @@ class EngineRuntime:
             self.store, layout.core_log, registry.config.log_level, mask or (lambda text: text)
         )
         self.retries = 0
+        self.log_settings = log_settings
+        self.runlog: RunLog | None = None
+        self.log_file: Path | None = None  # the run log
+        self.log_path = ""  # the run log, relative to the project root (run.json `log`)
+        self.job_started: dict[str, float] = {}
+        if log_settings is not None:
+            self._open_log(log_settings, mask or (lambda text: text))
         self.warnings: list[str] = []
         self.active: tuple[Executor, Handle, StepJob] | None = None
         # Resume runs the interrupted line again; its journaled jobs give their results.
@@ -82,6 +96,63 @@ class EngineRuntime:
         info = RunInfo(layout.run_id, str(registry.root), f"file://{root.parent}")
         for executor in {id(e): e for e in self.executors.values()}.values():
             executor.prepare(info)
+
+    def _open_log(self, settings: LogSettings, mask: Mask) -> None:
+        root = Path(self.registry.root)
+        path = root / settings.dir / f"{self.feature_name()}/{self.layout.run_id}.jsonl"
+        sink = sink_class(settings.sink, root)(path, settings)
+        self.log_file = path
+        self.runlog = RunLog(
+            sink,
+            self.layout.run_id,
+            lambda record: map_strings(record, mask),
+            settings.level,
+            settings.fields,
+            core_count(path),
+            self.feature_name(),
+        )
+        try:
+            self.log_path = path.relative_to(root).as_posix()
+        except ValueError:
+            self.log_path = path.as_posix()
+
+    def record(
+        self,
+        event: str,
+        message: str = "",
+        level: str = "info",
+        job: StepJob | None = None,
+        context: Mapping[str, Any] | None = None,
+        **fields: Any,
+    ) -> None:
+        """A core record of the run log. A failing sink never stops the run."""
+        if self.runlog is None:
+            return
+        context = dict(context or {})
+        if job is not None:
+            context = {
+                **job.log_context,
+                "step_id": job.step,
+                "execution": job.execution,
+                "attempt": job.attempt,
+                "phase": job.phase,
+            }
+        try:
+            self.runlog.core(event, message, level, context, **fields)
+        except Exception as error:
+            self.drop_log(error)
+
+    def drop_log(self, error: Exception) -> None:
+        """The run log failed: say so in skein.log and go on without it."""
+        self.logger.error("the run log stopped: %s: %s", type(error).__name__, error)
+        self.runlog = None
+
+    def close_log(self) -> None:
+        if self.runlog is not None:
+            try:
+                self.runlog.close()
+            except Exception as error:
+                self.drop_log(error)
 
     def definition(self, line: BoundLine) -> StepDef:
         return self.steps[line.step_id or ""]
@@ -236,6 +307,7 @@ class EngineRuntime:
             binding = self.registry.config.drivers[binding_name]
             state = self.layout.driver_state(binding_name)
             inputs.append(state)
+            resolved = self.settings.get(binding_name) or Resolved()
             drivers[name] = {
                 "binding": binding_name,
                 "use": binding.use,
@@ -243,7 +315,12 @@ class EngineRuntime:
                 "capabilities": list(step.drivers[name]),
                 "options": binding.options,
                 "state": state,
+                "settings": resolved.values,
+                "secret_settings": resolved.secret_env,
             }
+            for variable in resolved.secret_env.values():
+                env[variable] = variable
+                secret_names.append(variable)
             for declared in self.registry.contracts[binding_name].env:
                 original = declared.split(":")[0]
                 env[original] = binding.env_map.get(original, original)
@@ -280,6 +357,8 @@ class EngineRuntime:
             "logdir": logdir,
             "max_output_bytes": self.registry.config.max_output_bytes,
         }
+        if self.log_settings is not None:
+            options["log_level"] = self.log_settings.level
         source = Path(step.source_file)
         if source.is_relative_to(self.registry.root):
             options["step_source"] = str(source.parent.relative_to(self.registry.root))
@@ -304,7 +383,29 @@ class EngineRuntime:
             self.dry_run,
             run_view,
             options,
+            {
+                "feature": self.feature_name(),
+                "scenario": frame.scenario,
+                "frame": frame.frame_id,
+                "line": line.line.location.line,
+                "keyword": line.line.keyword,
+                "step": ref,
+            },
         )
+
+    def feature_name(self) -> str:
+        """The feature path relative to the features folder, without `.feature`."""
+        file = Path(self.plan.feature.location.file)
+        root = Path(self.registry.root)
+        try:
+            relative = (
+                (root / file)
+                .resolve()
+                .relative_to((root / self.registry.config.features).resolve())
+            )
+        except ValueError:
+            relative = Path(file.name)
+        return relative.with_suffix("").as_posix()
 
     def run_job(self, job: StepJob) -> Result:
         if job.job_id in self.replay:
@@ -362,6 +463,8 @@ class EngineRuntime:
 
     def submit_job(self, job: StepJob) -> tuple[Executor, Handle]:
         executor = self.executors[job.options["executor"]]
+        self.job_started[job.job_id] = time.monotonic()
+        self.record("step.started", job=job)
         self.journal.append(
             "attempt.started",
             job_id=job.job_id,
@@ -383,6 +486,7 @@ class EngineRuntime:
     def finish_job(
         self, executor: Executor, handle: Handle | None, job: StepJob, result: Result
     ) -> None:
+        self.finish_records(job, result)
         step = self.steps.get(job.step)
         if step is not None and step.keyword == "Watch":
             ref = step.name
@@ -410,6 +514,34 @@ class EngineRuntime:
             )
         else:
             self.journal.append("attempt.finished", job_id=job.job_id, result=to_json(result))
+
+    def finish_records(self, job: StepJob, result: Result) -> None:
+        """Copy the job's records into the run log, then write `step.finished`."""
+        started = self.job_started.pop(job.job_id, None)
+        if self.runlog is None:
+            return
+        try:
+            self.runlog.copy_job(self.store, f"{job.options.get('logdir', job.workdir)}/step.jsonl")
+        except Exception as error:
+            self.drop_log(error)
+            return
+        status = (
+            "skipped"
+            if result.skipped
+            else "failed"
+            if result.code == 1
+            else "pending"
+            if result.pending
+            else "ok"
+        )
+        duration = None if started is None else round((time.monotonic() - started) * 1000)
+        self.record(
+            "step.finished",
+            job=job,
+            status=status,
+            reason=result.reason,
+            duration_ms=duration,
+        )
 
     def each_source(self, line: BoundLine, frame: FrameView, value: Any) -> EachSource:
         # A snapshot lives in the Each line's own folder, so deleting the run removes it.
@@ -530,6 +662,14 @@ class EngineRuntime:
 
     def log(self, message: str, level: int = logging.ERROR) -> None:
         self.logger.log(level, message)
+        name = (
+            "debug"
+            if level < logging.INFO
+            else "info"
+            if level < logging.WARNING
+            else ("warning" if level < logging.ERROR else "error")
+        )
+        self.record("log", message, name)
 
     def dry_capabilities(self, line: BoundLine) -> list[str]:
         """In a dry run, the line's capabilities that are not read-only, as driver.name."""
@@ -557,6 +697,25 @@ class EngineRuntime:
             capabilities=capabilities,
         )
         name = line.ref_name or step.name
+        frame = self.current[1] if self.current else None
+        self.record(
+            "step.finished",
+            status="skipped",
+            reason="dry-run",
+            duration_ms=None,
+            context={
+                "feature": self.feature_name(),
+                "scenario": frame.scenario if frame else None,
+                "frame": frame.frame_id if frame else None,
+                "line": line.line.location.line,
+                "keyword": line.line.keyword,
+                "step": name,
+                "step_id": step.id,
+                "execution": self.line_execution,
+                "attempt": 1,
+                "phase": "run",
+            },
+        )
         what = ", ".join(capabilities) or "wait"
         self.dry_skipped.append(f"line {line.line.location.line} {name} ({what})")
         if self.console:

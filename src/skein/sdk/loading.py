@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import importlib.util
+import os
 import sys
 import traceback
 from collections.abc import Iterator
@@ -26,13 +27,15 @@ def project_path(root: str | Path) -> Iterator[None]:
     local_names = {file.stem for file in directory.glob("*.py")} | {
         file.name for file in directory.iterdir() if file.is_dir()
     }
+    # Plain string checks: this runs for every step source of every project, over every
+    # loaded module, so it must stay cheap however many projects were loaded before.
+    current = str(directory) + os.sep
+    earlier = tuple(str(previous) + os.sep for previous in _PROJECT_ROOTS)
     for name, module in list(sys.modules.items()):
         origin = getattr(module, "__file__", None)
         if name.split(".")[0] in local_names and origin:
-            file = Path(origin).resolve()
-            if not file.is_relative_to(directory) and any(
-                file.is_relative_to(previous) for previous in _PROJECT_ROOTS
-            ):
+            file = os.path.abspath(origin)
+            if not file.startswith(current) and file.startswith(earlier):
                 sys.modules.pop(name, None)
     _PROJECT_ROOTS.add(directory)
     sys.path.insert(0, path)

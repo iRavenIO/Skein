@@ -33,6 +33,7 @@ from skein.model.plan import BoundLine, Plan, Problem
 from skein.model.protocols import Executor
 from skein.model.result import Failure
 from skein.model.serialize import from_json, to_json
+from skein.model.settings import leaves
 from skein.planner.dataflow import line_references
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_feature
@@ -40,7 +41,16 @@ from skein.planner.plan import steps_of
 from skein.planner.validation import check_step_imports
 from skein.registry import Registry
 from skein.registry.catalog import step_markdown
+from skein.registry.settings import (
+    resolve_binding,
+    resolve_bindings,
+    resolve_log_service,
+    used_bindings,
+)
 from skein.sdk.driver import Driver
+from skein.sdk.settings import settings_defs
+from skein.services.log import ADDRESS as LOG_ADDRESS
+from skein.services.log import LogSettings
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.lock import RunLock, RunLocked
@@ -70,6 +80,43 @@ class PlanResult:
 
 
 @dataclass(frozen=True)
+class ConfigEntry:
+    """One setting: its address, the value (`***` for a secret) and where it came from."""
+
+    address: str
+    type: str
+    value: Any
+    source: str  # file, env, default or missing
+    secret: bool
+    doc: str
+
+
+@dataclass(frozen=True)
+class ConfigReport:
+    entries: tuple[ConfigEntry, ...]
+    problems: tuple[Problem, ...]
+
+
+def _config_entries(
+    where: str, defs: tuple[Any, ...], found: Any, environment: Mapping[str, str]
+) -> list[ConfigEntry]:
+    entries: list[ConfigEntry] = []
+    for path, item in leaves(defs):
+        dotted = ".".join(path)
+        value: Any = found.values
+        for part in path:
+            value = value.get(part) if isinstance(value, dict) else None
+        source = found.sources.get(dotted, "missing")
+        if item.secret:
+            variable = found.secret_env.get(dotted)
+            value = "***" if variable and environment.get(variable) else None
+        entries.append(
+            ConfigEntry(f"{where}.{dotted}", item.type, value, source, item.secret, item.doc)
+        )
+    return entries
+
+
+@dataclass(frozen=True)
 class Run:
     """A finished, paused or refused run."""
 
@@ -82,6 +129,18 @@ class Run:
     failure: Failure | None = None
     context: RunContext | None = field(default=None, repr=False)
     reason: str | None = None  # why the When step skipped the run
+    log_file: Path | None = field(default=None, repr=False)  # the run log (docs/17)
+
+    @property
+    def log(self) -> list[dict[str, Any]]:
+        """The records of the run log, in order. Empty when the run wrote none."""
+        if self.log_file is None or not self.log_file.is_file():
+            return []
+        records: list[dict[str, Any]] = []
+        for line in self.log_file.read_text(encoding="utf-8").splitlines():
+            with suppress(ValueError):
+                records.append(json.loads(line))
+        return records
 
     def outputs(self, ref: str) -> dict[str, Any]:
         """The committed outputs of one reference name."""
@@ -169,6 +228,8 @@ class Skein:
     drivers: Mapping[str, str] | None = None
     # --wait block | exit; the [skein] wait setting when not given.
     wait: str | None = None
+    # Setting values given as if they were in YAML files: `drivers.<binding>.<field>`.
+    settings: Mapping[str, Any] | None = None
     registry: Registry = field(init=False)
 
     def __post_init__(self) -> None:
@@ -213,6 +274,7 @@ class Skein:
             registry.config,
             self.root,
             dry_run,
+            self.settings,
         )
         return PlanResult(feature, built, tuple(self.problems + problems))
 
@@ -425,9 +487,13 @@ class Skein:
         for instance in chosen.values():
             if isinstance(instance, BaseExecutor):
                 instance.environment = environment
-        masker = Masker(
-            environment[name] for name in plan_secrets(built, registry) if name in environment
-        )
+        resolved = resolve_bindings(registry, used_bindings(built), environment, self.settings)
+        log_settings, _ = resolve_log_service(registry, environment, self.settings)
+        secrets = [
+            *plan_secrets(built, registry),
+            *(variable for found in resolved.values() for variable in found.secret_env.values()),
+        ]
+        masker = Masker(environment[name] for name in secrets if name in environment)
         if console is not None:
             console.mask = masker.mask
         state = RunState([], RunContext(run_id))
@@ -450,6 +516,8 @@ class Skein:
                 mask=masker.mask,
                 wait_mode=wait_mode,
                 dry_run=dry_run,
+                settings=resolved,
+                log_settings=log_settings,
             )
             state = setup(rt)
             status = controller.run(built, state, rt)
@@ -475,6 +543,8 @@ class Skein:
                 with suppress(Exception):
                     controller.write_run_json(rt, state, status, exit_status)
         finally:
+            if rt is not None:
+                rt.close_log()
             if held is None:
                 lock.release()
         run = Run(
@@ -486,6 +556,7 @@ class Skein:
             failure=state.failure,
             context=state.root,
             reason=state.skip_reason,
+            log_file=rt.log_file if rt is not None else None,
         )
         if console is not None:
             console.summary(
@@ -544,6 +615,14 @@ class Skein:
         registry = copy.copy(self.registry)
         registry.config = dataclasses.replace(self.config, drivers=drivers)
         registry.contracts = contracts
+        # An object that has its config keeps it; otherwise its class's schema applies.
+        registry.settings = {
+            **{n: d for n, d in self.registry.settings.items() if n not in objects},
+            **{
+                name: () if driver.config is not None else type(driver).settings()
+                for name, driver in objects.items()
+            },
+        }
         return registry
 
     def input_values(self, inputs: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -609,6 +688,36 @@ class Skein:
 
     def catalog(self) -> list[dict[str, Any]]:
         return self.registry.catalog()
+
+    def config_report(self, address: str | None = None) -> ConfigReport:
+        """Every setting of a binding (`model` or `drivers.model`) or of the log service
+        (`services.log`), with its value and where it came from. Without an address: all.
+        Raises `ValueError` for a name the project does not have."""
+        environment = self.environment
+        known = [*self.config.drivers, LOG_ADDRESS]
+        wanted = known
+        if address is not None:
+            name = address.removeprefix("drivers.")
+            if name not in known:
+                raise ValueError(
+                    f"no driver binding or service named {address!r}; "
+                    f"known: {', '.join(f'drivers.{n}' if n != LOG_ADDRESS else n for n in known)}"
+                )
+            wanted = [name]
+        entries: list[ConfigEntry] = []
+        problems: list[Problem] = []
+        for name in wanted:
+            if name == LOG_ADDRESS:
+                defs = settings_defs(LogSettings)
+                _, found = resolve_log_service(self.registry, environment, self.settings)
+                where = LOG_ADDRESS
+            else:
+                defs = self.registry.settings.get(name, ())
+                found = resolve_binding(self.registry, name, environment, self.settings)
+                where = f"drivers.{name}"
+            problems += found.problems
+            entries += _config_entries(where, defs, found, environment)
+        return ConfigReport(tuple(entries), tuple(problems))
 
     def describe(self, text: str) -> Description:
         """One step by its name or id, or the step a feature line matches and how each

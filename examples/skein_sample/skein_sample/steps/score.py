@@ -3,7 +3,13 @@ from typing import Any
 from skein import Result, then
 
 
-@then("score the check {check}", drivers={"model": ["score"]}, outputs={"value": int})
+@then(
+    "score the check {check}",
+    params={"check": "the check to score"},
+    examples=["Then score the check tests"],
+    drivers={"model": ["score"]},
+    outputs={"value": int},
+)
 def score(ctx: Any, check: str) -> Result:
     """Score one readiness check."""
     answer = ctx.drivers.model.score(check)

@@ -5,7 +5,12 @@ import yaml
 from skein import File, Result, then
 
 
-@then("list the checks in {f:file}", outputs={"checks": list[str]})
+@then(
+    "list the checks in {f:file}",
+    params={"f": "the YAML file that lists the checks"},
+    examples=["Then list the checks in checks.yaml"],
+    outputs={"checks": list[str]},
+)
 def list_checks(ctx: Any, f: File) -> Result:
     """Read a YAML list of checks."""
     checks = yaml.safe_load(f.read_text())

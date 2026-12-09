@@ -154,7 +154,7 @@ Steps cannot define `__init__`. A concrete class with a pattern must have its ma
 | Member | Meaning |
 |---|---|
 | `ctx.drivers.<name>` | The bound driver. Only the declared capabilities can be called; any other call raises. |
-| `ctx.log` | The step's logger. Goes to `step.log` and, prefixed, to the console when the job ends. Masked. |
+| `ctx.log` | A `StepLog` ([17](17-settings-and-services.md#the-api-steplog)): `debug`, `info`, `warning`, `error`, `exception` and `bind`, with `%` arguments and keyword fields. Goes to `step.log` and, prefixed, to the console when the job ends, and as a record to `step.jsonl`. Masked. |
 | `ctx.workdir` | `steps/<NNNN>-<ref>/files/`, shared by this line execution's jobs. |
 | `ctx.metrics.add(name, number)` | Counters such as `tokens` or `cost_usd`. The engine sums them into the run context. |
 | `ctx.run_id`, `ctx.attempt`, `ctx.dry_run` | Facts about this job. |

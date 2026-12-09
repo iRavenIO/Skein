@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0
+
+Driver settings, core services and the run log: the first part of phase 2
+([docs/17](docs/17-settings-and-services.md), [docs/18](docs/18-interface-and-packages.md)).
+Not published to PyPI; the reports are `tasks/reports/T12.*.md`.
+
+### Added
+
+- Typed driver settings: `Settings` and `setting()` in `skein`, a nested `Config` class on a driver implementation, `Driver.settings()`. The settings of a binding are read from `config/drivers/<binding>.yaml`, then `SKEIN_DRIVERS__<BINDING>__<FIELD>`, then the default; secrets only from the environment. `[skein] config` names the folder. Plan problems `C003` to `C007`. (T12.1 to T12.3)
+- Services on a driver: `self.config`, `self.log`, `self.metrics` and `self.project_root`, set by the worker before a capability runs; a driver's metrics are summed into the run's. (T12.4)
+- `StepLog` (`ctx.log` and `self.log`): `debug`, `info`, `warning`, `error`, `exception` and `bind`, with `%` arguments and keyword fields; each call also writes a record with every base field to `step.jsonl`, masked. `StepJob.log_context`. (T12.5)
+- The run log: one JSONL file per run at `<dir>/<feature>/<run-id>.jsonl` (default `logs/`), with core records (`run.started`, `run.resumed`, `step.started`, `step.finished`, `run.paused`, `run.finished`, `log`) and each job's records, copied when its result is read. `services.log` settings `dir`, `level`, `fields` and `sink` (a `LogSink` class). `run.json` has `log`. (T12.6)
+- `skein config [address] [--json]`; the settings of each implementation in `skein list drivers`; `run_feature(..., settings=...)`, `Run.log` and `skein.testing.driver_for_test`. (T12.7)
+- `skein.INTERFACE = 0`, printed by `skein --version` as `skein 0.2.0 (interface 0)`; a package declares `SKEIN_INTERFACE`, and a missing or different number is `R008`. (T12.8)
+- `skein lint <folder>... [--json]`: the rules `L001` to `L026` for step and driver packages. (T12.9)
+- `skein docs <folder>... --out <dir> [--check]`: the wiki pages of a package, deterministic, with `<page>.extra.md` notes. (T12.10)
+- Matrix rows 64 (settings resolve from file, environment, default) and 65 (every record of the run log has every base field). (T12.11)
+
+### Changed
+
+- The sample package declares `SKEIN_INTERFACE`, registers its three driver contracts, describes every parameter, gives an example for every step and has `tests/` and `wiki/` folders, so it passes `skein lint` and `skein docs --check`. Its dependency is `skein>=0.2,<1`.
+- `Settings` checks every field before it applies `dataclass`, so the `TypeError` naming the class and the field comes first on every Python version, including 3.14 and later, where annotations are evaluated lazily. `.python-version` holds `3.12`. (T12.1)
+- Loading a project's step sources no longer compares each loaded module with every project root seen before using `pathlib`; the feature tests run in about a minute instead of five. Behaviour is unchanged. (T12.9)
+
 ## 0.1.2
 
 `Each` over large sources ([docs/19](docs/19-large-sources.md)). Not published to PyPI; the

@@ -160,6 +160,8 @@ Every record is one JSON object on one line. Base fields are always present (`nu
 | `record_id` | `<run_id>/<execution>/<phase>/<attempt>/<n>` for step and driver records, `<run_id>/core/<n>` for core records. Unique; see "Delivery". |
 | `fields` | A JSON object; `{}` when nothing was added. Includes the service's static `fields` setting. |
 
+A job writes `step.started` when it is submitted and `step.finished` when its result is read, one pair per attempt, hook and watcher job. A dry run that skips a line writes only `step.finished` (status `skipped`, reason `dry-run`). `run.paused` carries `status` and `exit_status` like `run.finished`.
+
 `step.finished` adds `fields.status` (`ok`, `failed`, `pending`, `skipped`), `fields.reason` and `fields.duration_ms`. `run.finished` adds `fields.status` and `fields.exit_status`.
 
 ### The API: `StepLog`
@@ -218,7 +220,7 @@ The worker masks each record's strings (message and fields, keys included) with 
 | `worker/log.py` | `StepLog`, the `step.jsonl` writer |
 | `services/log.py` | `LogSettings` (a `Settings` subclass) |
 
-`skein.services` sits beside `skein.sdk` in the import layers. `skein` exports `Settings`, `setting` and `StepLog`.
+`skein.services` sits beside `skein.worker`, directly above `skein.sdk`, in the import layers (`LogSettings` is a `Settings` subclass, so it needs `skein.sdk`). `skein` exports `Settings`, `setting` and `StepLog`.
 
 ## CLI
 
@@ -228,7 +230,7 @@ skein config model                 # one binding: each setting, its value and wh
 skein config services.log
 ```
 
-Each line shows the address, the value (`***` for a secret), and the source: `file`, `env`, `default` or `missing`. `skein config` exits with status 2 when a setting has a problem. `skein list drivers` also shows each implementation's settings with their types, defaults and docs.
+Each line is `<address> = <value> (<source>)`: the value is `***` for a secret and `<missing>` for a setting with no value; the source is `file`, `env`, `default` or `missing`. `--json` prints `{"settings": [...], "problems": [...]}`. `skein config` exits with status 2 when a setting has a problem. `skein list drivers` also shows each implementation's settings with their types, defaults and docs.
 
 ## Testing
 

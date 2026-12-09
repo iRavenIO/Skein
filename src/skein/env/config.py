@@ -43,6 +43,7 @@ class StepOverride:
 @dataclass(frozen=True)
 class ProjectConfig:
     features: str = "features/"
+    config_dir: str = "config/"
     log_level: str = "info"
     wait: str = "block"
     step_sources: tuple[str, ...] = ()
@@ -163,7 +164,8 @@ class _Loader:
             self.problem(unknown, "unknown top-level table")
         tables = {name: self.table(data.get(name, {}), name) for name in known}
         skein = tables["skein"]
-        for unknown in skein.keys() - {"features", "log_level", "wait", "max_output_bytes"}:
+        allowed = {"features", "config", "log_level", "wait", "max_output_bytes"}
+        for unknown in skein.keys() - allowed:
             self.problem(f"skein.{unknown}", "unknown setting")
         wait = self.string(skein.get("wait", "block"), "skein.wait")
         if wait not in ("block", "exit"):
@@ -240,6 +242,7 @@ class _Loader:
         default_sources = ["steps/"] if (root / "steps").is_dir() else []
         return ProjectConfig(
             features=self.string(skein.get("features", "features/"), "skein.features"),
+            config_dir=self.string(skein.get("config", "config/"), "skein.config"),
             log_level=log_level,
             wait=wait,
             step_sources=self.strings(tables["use"].get("steps", default_sources), "use.steps"),

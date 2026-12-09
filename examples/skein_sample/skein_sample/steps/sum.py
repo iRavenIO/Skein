@@ -3,7 +3,12 @@ from typing import Any
 from skein import Result, then
 
 
-@then("sum {values:json}", outputs={"total": int})
+@then(
+    "sum {values:json}",
+    params={"values": "a JSON list of whole numbers"},
+    examples=["Then sum [1, 2, 3]"],
+    outputs={"total": int},
+)
 def sum(ctx: Any, values: list[int]) -> Result:
     """Sum the scores returned by the check passes."""
     if not isinstance(values, list) or any(type(value) is not int for value in values):

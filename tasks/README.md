@@ -22,7 +22,7 @@ V1 is phase 1 of the [roadmap](../docs/14-roadmap.md): the core, the five kinds,
 
 Progress is tracked in [STATUS.md](STATUS.md).
 
-After Stage 12, the work continues in two other repositories, each with its own `tasks/`: first [skein-drivers](https://github.com/iRavenIO/skein-drivers), then [skein-steps](https://github.com/iRavenIO/skein-steps). Clone them beside this one (`../skein-drivers`, `../skein-steps`).
+After Stage 12, the work continues in two other repositories, each with its own `tasks/`: first [skein-drivers](https://github.com/iRavenIO/skein-drivers), then [skein-steps](https://github.com/iRavenIO/skein-steps). Clone them beside this one (`../Drivers`, `../Steps`).
 
 ## Working rules
 

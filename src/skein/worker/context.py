@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +10,7 @@ from typing import Any
 
 from skein.model.job import StepJob
 from skein.sdk.driver import Driver
+from skein.worker.log import StepLog
 
 
 class CapabilityProxy:
@@ -77,7 +77,7 @@ class StepContext:
         job: StepJob,
         drivers: dict[str, Driver],
         workdir: Path,
-        log: logging.Logger,
+        log: StepLog,
         env: dict[str, str],
         run_view: dict[str, Any] | None = None,
     ) -> None:

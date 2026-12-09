@@ -36,11 +36,28 @@ class GitLab(Driver):
 
 ```python
 # skein_drivers_gitlab/http.py
+from skein import Settings, setting
+
+
 class GitLabHTTP(GitLab):
+    class Config(Settings):
+        url: str = setting(doc="The GitLab server, for example https://gitlab.example.com.")
+        token: str = setting(secret=True, doc="A token with the api scope.")
+        timeout_s: float = setting(30.0, doc="Seconds before one request gives up.")
+
     def changed_files(self, mr):
-        return [c["new_path"] for c in self._get(f"/merge_requests/{mr}/changes")["changes"]]
+        changes = self._get(f"/merge_requests/{mr}/changes", self.config.url, self.config.token)
+        return [c["new_path"] for c in changes["changes"]]
     ...
 ```
+
+The contract keeps `env`, as before: it names variables the step may read. An implementation that needs its own values declares a `Config` instead (next section).
+
+## Settings and services
+
+An implementation declares typed settings in a nested `Config` class; the core reads them from `config/drivers/<binding>.yaml`, then the environment, then the defaults ([17](17-settings-and-services.md#settings)).
+Before a capability runs, the worker sets `self.config`, `self.log`, `self.metrics` and `self.project_root` on the driver ([17](17-settings-and-services.md#services-on-a-driver)).
+A driver without a `Config` works as before, and a driver never calls another driver.
 
 `@capability()` with no flags means: changes something, and is not safe to repeat. `read_only=True` implies idempotent.
 

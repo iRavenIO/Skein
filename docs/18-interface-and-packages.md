@@ -65,7 +65,7 @@ skein lint packages/*                # several
 skein lint --json packages/files
 ```
 
-`skein lint` imports the package from its folder, finds its steps and drivers through its `pyproject.toml` entry points, and checks every rule below. It exits with status 0 when there are no problems and 2 otherwise. Each problem names the file, the line, the rule and the fix, like a plan problem.
+`skein lint` imports the package from its folder (`<folder>/src` first when it exists), finds its steps and drivers through its `pyproject.toml` entry points, and checks every rule below. It exits with status 0 when there are no problems and 2 otherwise. Each problem names the file, the line, the rule and the fix, like a plan problem; `--json` prints a list of `{"folder", "problems": [{"code", "message", "file", "line", "hint"}]}`.
 
 ### Package rules
 
@@ -110,7 +110,7 @@ skein docs packages/files --out wiki/          # write the pages
 skein docs packages/* --out wiki/ --check      # exit 1 if a page is missing or out of date
 ```
 
-`skein docs` writes one Markdown page per driver contract and per step, and `Home.md`, an index of every page with one line each. Pages are generated from the code, so they cannot drift from it.
+`skein docs` writes one Markdown page per driver contract and per step, and `Home.md`, an index of every page with one line each. Pages are generated from the code, so they cannot drift from it. The output is the same on every machine: sorted, with no dates and no absolute paths.
 
 | Page | Name | Holds |
 |---|---|---|
@@ -145,4 +145,4 @@ A pull request that adds or changes a step or driver passes all five, and its de
 | `lint/` | `skein lint`: `package.py`, `steps.py`, `drivers.py`, one function per rule |
 | `wiki/` (`skein.wiki`) | `skein docs`: page builders and the check |
 
-`skein.lint` and `skein.wiki` sit in the layer of `skein.api`: they may use the registry, the planner and the testing helpers.
+`skein.lint` and `skein.wiki` sit on one layer between `skein.cli` and `skein.testing`: they may use the registry (which holds the shared package loader, `registry/package.py`), the planner and the testing helpers, and only the CLI imports them. Each imports the package in a child process (`python -m skein.lint.worker`, `python -m skein.wiki.worker`), so a broken package cannot break the command.

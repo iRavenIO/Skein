@@ -11,6 +11,7 @@ from skein.model.definitions import DriverDef
 from skein.model.feature import Location
 from skein.model.plan import Problem
 from skein.model.protocols import Executor
+from skein.model.settings import SettingDef
 from skein.registry.bindings import driver_contract, resolve_driver
 from skein.registry.catalog import catalog
 from skein.registry.discover import (
@@ -20,6 +21,7 @@ from skein.registry.discover import (
     load_step_source,
 )
 from skein.registry.sources import StepSources
+from skein.sdk.driver import Driver
 
 
 class Registry:
@@ -65,10 +67,16 @@ class Registry:
                     steps[index] = replace(step, **changes)
         self.bindings: dict[str, Any] = {}
         self.contracts: dict[str, DriverDef] = {}
+        # The settings schema of each binding (none for a fake): see registry/settings.py.
+        self.settings: dict[str, tuple[SettingDef, ...]] = {}
         for name, binding in config.drivers.items():
             try:
                 self.contracts[name] = driver_contract(binding, self.root).contract()
                 self.bindings[name] = resolve_driver(binding, self.root)
+                if not binding.use.startswith("fake:"):
+                    implementation = self.bindings[name]
+                    assert isinstance(implementation, type) and issubclass(implementation, Driver)
+                    self.settings[name] = implementation.settings()
             except Exception as error:
                 self.problem(f"cannot bind driver {name}: {error}")
 
