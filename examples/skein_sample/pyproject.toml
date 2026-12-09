@@ -7,7 +7,12 @@ name = "skein-sample"
 version = "0.0.1"
 description = "Sample Skein workflows using scripted drivers."
 requires-python = ">=3.11"
-dependencies = ["skein"]
+dependencies = ["skein>=0.2,<1"]
+
+[project.entry-points."skein.drivers"]
+chat = "skein_sample.drivers:Chat"
+gitlab = "skein_sample.drivers:GitLab"
+model = "skein_sample.drivers:Model"
 
 [project.entry-points."skein.steps"]
 assign = "skein_sample.steps.assign"

@@ -5,6 +5,8 @@ from skein import Result, then
 
 @then(
     "assign {n:int} reviewers from {group}",
+    params={"n": "how many reviewers to assign", "group": "the group the reviewers come from"},
+    examples=["Then assign 2 reviewers from platform"],
     drivers={"gitlab": ["assign_reviewers"]},
     outputs={"reviewers": list[str]},
     dry_outputs={"reviewers": ["sample-reviewer"]},

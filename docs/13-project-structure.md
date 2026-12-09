@@ -19,7 +19,7 @@ skein/
 ├── docs/                            # these documents
 │
 ├── src/skein/
-│   ├── __init__.py                  # public names: Skein, When, Then, Wait, Watch, when, then, wait, watch, Result, Retry, File, Driver, capability
+│   ├── __init__.py                  # public names: Skein, When, Then, Wait, Watch, when, then, wait, watch, Result, Retry, File, Driver, capability, Settings, setting, StepLog, Rows, Slice, Chunk, INTERFACE
 │   ├── api.py                       # Skein, PlanResult, Run, Description
 │   ├── cli.py                       # argument parsing only
 │   │
@@ -33,6 +33,8 @@ skein/
 │   │   ├── job.py                   # StepJob, RunInfo
 │   │   ├── context.py               # RunContext
 │   │   ├── events.py                # Event names and payloads
+│   │   ├── interface.py             # INTERFACE, the interface number
+│   │   ├── settings.py              # SettingDef, LogSink
 │   │   ├── protocols.py             # Kind, Executor, Runtime
 │   │   └── serialize.py             # to_json, from_json
 │   │
@@ -48,6 +50,7 @@ skein/
 │   │   ├── __init__.py
 │   │   ├── config.py                # load skein.toml
 │   │   ├── resolve.py               # shell > --env file > [env]
+│   │   ├── settings.py              # resolve(defs, address, …): YAML file > environment > default
 │   │   └── masking.py               # Masker.mask(text), Masker.mask_json(value)
 │   │
 │   ├── storage/                     # layer 1
@@ -57,6 +60,7 @@ skein/
 │   │   ├── journal.py               # append, replay
 │   │   ├── lock.py                  # one engine per run
 │   │   ├── snapshots.py             # context/<frame>.json
+│   │   ├── runlog.py                # JsonlSink, RunLog: the run log
 │   │   └── logs.py                  # skein.log, step.log, console prefixing
 │   │
 │   ├── sdk/                         # layer 2: what authors import
@@ -68,6 +72,7 @@ skein/
 │   │   ├── fakes.py                 # fake(Contract, …): the generic fake builder
 │   │   ├── contract.py              # shared step contract hash
 │   │   ├── routes.py                # route matching and validation
+│   │   ├── settings.py              # Settings, setting, settings_defs (docs/17)
 │   │   ├── values.py                # Rows, Slice, Chunk (docs/19)
 │   │   └── loading.py               # import the step files of a folder; used by registry and worker
 │   │
@@ -90,6 +95,7 @@ skein/
 │   ├── worker/                      # layer 3: the second entry point
 │   │   ├── __init__.py
 │   │   ├── __main__.py              # python -m skein.worker <job-id> --project <dir> --store <url>
+│   │   ├── log.py                   # StepLog, step.jsonl
 │   │   ├── execute.py               # execute(job, project_root, store, …) -> Result
 │   │   ├── values.py                # parameter conversion and output validation
 │   │   └── context.py               # the ctx object given to a step
@@ -99,6 +105,9 @@ skein/
 │   │   ├── discover.py              # project folders and entry points
 │   │   ├── sources.py               # [use] steps, precedence
 │   │   ├── bindings.py              # [drivers.*]
+│   │   ├── interface.py             # SKEIN_INTERFACE of a package: R008
+│   │   ├── package.py               # load a package from its folder (lint, docs)
+│   │   ├── settings.py              # the settings of the bindings a plan uses; the log service
 │   │   └── catalog.py               # the data behind list, describe, catalog
 │   │
 │   ├── planner/                     # layer 6
@@ -123,12 +132,29 @@ skein/
 │   │   ├── events.py                # the bus, gates, async watchers
 │   │   └── resume.py                # rebuild state from the journal
 │   │
-│   └── testing/                     # layer 8
-│       ├── __init__.py
-│       ├── run.py                   # run_feature, plan_feature
-│       ├── fakes.py                 # re-exports fake from skein.sdk
-│       ├── contract.py              # contract_suite
-│       └── plugin.py                # the pytest plugin
+│   ├── services/                    # layer 3, beside worker/
+│   │   ├── __init__.py
+│   │   └── log.py                   # LogSettings: services.log
+│   │
+│   ├── testing/                     # layer 8
+│   │   ├── __init__.py
+│   │   ├── run.py                   # run_feature, plan_feature
+│   │   ├── driver.py                # driver_for_test
+│   │   ├── fakes.py                 # re-exports fake from skein.sdk
+│   │   ├── contract.py              # contract_suite
+│   │   └── plugin.py                # the pytest plugin
+│   │
+│   ├── lint/                        # layer 9: skein lint (docs/18)
+│   │   ├── __init__.py              # lint(folders)
+│   │   ├── package.py               # L001-L005
+│   │   ├── steps.py                 # L010-L016
+│   │   ├── drivers.py               # L020-L026
+│   │   └── worker.py                # the process that imports the package
+│   │
+│   └── wiki/                        # layer 9: skein docs (docs/18)
+│       ├── __init__.py              # build_pages, write_pages, check_pages
+│       ├── pages.py                 # driver pages, step pages
+│       └── worker.py                # the process that imports the package
 │
 ├── examples/
 │   ├── quickstart/                  # standalone project for the quickstart
@@ -192,6 +218,7 @@ pet-shop/
 ├── skein.toml
 ├── skein.lock                       # written by `skein plan --lock`
 ├── .env                             # local only, not committed
+├── config/                          # settings: drivers/<binding>.yaml, services/log.yaml (docs/17)
 ├── features/
 │   └── route-new-mr.feature
 ├── steps/                           # optional: the project's own steps, one file each
@@ -199,6 +226,7 @@ pet-shop/
 ├── drivers/                         # optional: the project's own driver subclasses
 │   └── model.py
 ├── fixtures/                        # optional: fake scripts for tests and dry demos
+├── logs/                            # run logs: <feature>/<run-id>.jsonl, written by Skein (docs/17)
 └── .runs/                           # written by Skein, not committed
     └── .steps/                      # one-line features written by `skein step`
 ```

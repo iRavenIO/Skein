@@ -103,3 +103,15 @@ def test_contract_suite_rejects_a_wrong_return_type() -> None:
     suite.test_implements_the_contract()
     with pytest.raises(AssertionError, match="echo returned 1"):
         suite.test_echo()
+
+
+def test_run_feature_writes_no_run_log_into_the_project(straight: Path) -> None:
+    # A test helper must leave the project as it found it: the run log goes beside the
+    # temporary runs folder, not into <project>/logs.
+    logs = ROOT / "logs"
+    existed = logs.exists()
+    gitlab = fake(GitLab, from_yaml=FIXTURES / "gitlab.yaml")
+    run = run_feature(straight, {"mr_iid": 42}, drivers={"gitlab": gitlab}, root=ROOT)
+    assert run.status == "passed"
+    assert run.log, "the run log is still written, outside the project"
+    assert logs.exists() == existed

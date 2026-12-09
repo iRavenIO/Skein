@@ -6,9 +6,10 @@ Skein pipelines read content that nobody on the team wrote (a diff, an issue, a 
 
 | Rule | How |
 |---|---|
-| A secret is an environment variable declared with `:secret` by a step or a driver. | `env = ["GITLAB_TOKEN:secret"]` |
+| A secret is an environment variable declared with `:secret` by a step or a driver, or a driver setting declared with `secret=True`. | `env = ["GITLAB_TOKEN:secret"]`; `token: str = setting(secret=True)` |
 | Secrets come only from the environment. | shell > `--env` file > nothing. `[env]` in `skein.toml` is for non-secret defaults; a secret name there is plan problem `P027`, using the source name after a driver's `env` map. |
-| A step job never holds a secret value. | `job.env` maps the name the step sees to the name to read; the worker reads values where it runs. |
+| A step job never holds a secret value. | `job.env` maps the name the step sees to the name to read; the worker reads values where it runs. A secret setting travels the same way: `job.json` holds only the variable name (`secret_settings`), the worker reads the value and gives it to the driver as `self.config`. |
+| A secret setting is never written in a file. | It comes only from the environment (`SKEIN_DRIVERS__<BINDING>__<FIELD>`). A secret in `config/drivers/<binding>.yaml` is plan problem `C004`. Its value is masked in `step.jsonl`, the run log, outputs and error messages like every secret ([17](17-settings-and-services.md#masking)). |
 | A step gets only what it declared. | The local executor builds the subprocess environment from the declared names. |
 | Secrets cannot be referenced from a feature. | There is no `{env.…}`. Run inputs are non-secret by definition. |
 | Secrets do not reach the run folder. | The worker replaces every secret value with `***` in outputs, metric names, the result message, logs and the driver store before writing them. Outputs, metric names and driver-store values are masked as values (each string of the JSON value), never as serialized JSON text. Forms masked for each secret: the value; standard, URL-safe and unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped form. A multi-line secret also masks each of its lines of 8 or more characters, so a key printed line by line is masked. Secrets shorter than 4 characters are not masked. An output that needed masking also raises a warning. |

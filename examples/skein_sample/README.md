@@ -98,3 +98,5 @@ Waits 2 seconds, printing a line at each check, then passes. Exit status 0.
 Add `--wait exit` to pause instead (exit status 3). `skein resume --paused`
 checks each paused run once: before the 2 seconds are over the run stays
 paused, after that it passes.
+
+Every driver and step has a page in the [wiki](wiki/Home.md).

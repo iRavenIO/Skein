@@ -1,16 +1,20 @@
 """Parse command-line arguments."""
 
 import argparse
+import dataclasses
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from skein import __version__
+from skein import INTERFACE, __version__
 from skein.api import PlanResult, Skein
+from skein.lint import lint
 from skein.model.plan import Problem
 from skein.registry.catalog import catalog_json, catalog_markdown
 from skein.storage.logs import Console
+from skein.wiki import DocsError, build_pages, check_pages, write_pages
 
 
 def _root(path: str | None) -> Path:
@@ -55,6 +59,9 @@ def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
                 "contract": contract.name,
                 "capabilities": [cap.name for cap in contract.capabilities],
                 "source": source,
+                "settings": [d.to_json() for d in sk.registry.settings.get(name, ())]
+                if source == "skein.toml"
+                else [],
             }
             for source, contracts in (
                 ("skein.toml", sk.registry.contracts),
@@ -71,6 +78,104 @@ def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
         {"name": name, "type": instance.type, "offers": list(instance.offers)}
         for name, instance in sk.config.executors.items()
     ]
+
+
+def _setting_lines(settings: Sequence[dict[str, Any]], prefix: str = "") -> list[str]:
+    """One indented line per setting of a driver: type, default or required, secret, doc."""
+    lines: list[str] = []
+    for item in settings:
+        name = f"{prefix}{item['name']}"
+        if item["type"] == "group":
+            lines += _setting_lines(item["children"], name + ".")
+            continue
+        facts = [item["type"]]
+        facts.append("required" if item["required"] else f"default {json.dumps(item['default'])}")
+        if item["secret"]:
+            facts.append("secret")
+        lines.append(f"  {name}: {', '.join(facts)}" + (f": {item['doc']}" if item["doc"] else ""))
+    return lines
+
+
+def _config(sk: Skein, address: str | None, as_json: bool) -> int:
+    try:
+        report = sk.config_report(address)
+    except ValueError as error:
+        print(f"skein config: {error}", file=sys.stderr)
+        return 2
+    if as_json:
+        data = {
+            "settings": [dataclasses.asdict(entry) for entry in report.entries],
+            "problems": [
+                {
+                    "code": p.code,
+                    "message": p.message,
+                    "file": p.location.file if p.location else None,
+                    "line": p.location.line if p.location else None,
+                    "hint": p.hint,
+                }
+                for p in report.problems
+            ],
+        }
+        print(json.dumps(data, indent=2))
+        return 2 if report.problems else 0
+    for entry in report.entries:
+        if entry.source == "missing":
+            shown = "<missing>"
+        else:
+            shown = entry.value if isinstance(entry.value, str) else json.dumps(entry.value)
+        print(f"{entry.address} = {shown} ({entry.source})")
+    _problems(report.problems)
+    return 2 if report.problems else 0
+
+
+def _lint(folders: Sequence[str], as_json: bool) -> int:
+    results = lint(folders)
+    failed = any(results.values())
+    if as_json:
+        data = [
+            {
+                "folder": folder,
+                "problems": [
+                    {
+                        "code": p.code,
+                        "message": p.message,
+                        "file": p.location.file if p.location else None,
+                        "line": p.location.line if p.location else None,
+                        "hint": p.hint,
+                    }
+                    for p in problems
+                ],
+            }
+            for folder, problems in results.items()
+        ]
+        print(json.dumps(data, indent=2))
+    else:
+        for folder, problems in results.items():
+            if not problems:
+                print(f"{folder}: ok")
+            for p in problems:
+                at = f"{p.location.file}:{p.location.line}" if p.location else folder
+                print(f"{at}: {p.code} {p.message}")
+                if p.hint:
+                    print(f"  {p.hint}")
+    return 2 if failed else 0
+
+
+def _docs(folders: Sequence[str], out: str, check: bool) -> int:
+    try:
+        pages = build_pages(folders)
+    except DocsError as error:
+        print(f"skein docs: {error}", file=sys.stderr)
+        return 2
+    target = Path(out)
+    if check:
+        found = check_pages(pages, target)
+        for line in found:
+            print(line)
+        return 1 if found else 0
+    write_pages(pages, target)
+    print(f"wrote {len(pages)} pages to {out}")
+    return 0
 
 
 def _run_inputs(items: Sequence[str], parser: argparse.ArgumentParser) -> dict[str, Any]:
@@ -155,7 +260,9 @@ def _runs(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="skein")
-    parser.add_argument("--version", action="version", version=f"skein {__version__}")
+    parser.add_argument(
+        "--version", action="version", version=f"skein {__version__} (interface {INTERFACE})"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     run.add_argument("feature")
@@ -172,6 +279,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("--rerun-interrupted", action="store_true")
     resume.add_argument("--env")
     resume.add_argument("--wait", choices=("block", "exit"))
+    config = commands.add_parser("config")
+    config.add_argument("address", nargs="?")
+    config.add_argument("--env")
+    config.add_argument("--json", action="store_true")
+    lint_parser = commands.add_parser("lint")
+    lint_parser.add_argument("folder", nargs="+")
+    lint_parser.add_argument("--json", action="store_true")
+    docs = commands.add_parser("docs")
+    docs.add_argument("folder", nargs="+")
+    docs.add_argument("--out", required=True)
+    docs.add_argument("--check", action="store_true")
     runs = commands.add_parser("runs")
     runs.add_argument("--status", choices=("running", "passed", "failed", "skipped", "paused"))
     plan = commands.add_parser("plan")
@@ -196,6 +314,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     listing.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     path = args.folder if args.command == "check" else getattr(args, "feature", None)
+    if args.command == "docs":
+        return _docs(args.folder, args.out, args.check)
+    if args.command == "lint":
+        return _lint(args.folder, args.json)
     if args.command == "run":
         return _run(args, parser)
     if args.command == "resume":
@@ -203,6 +325,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "runs":
         return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))
+    if args.command == "config":
+        return _config(sk, args.address, args.json)
     if args.command == "catalog":
         entries = sk.catalog()
         print(catalog_json(entries) if args.format == "json" else catalog_markdown(entries), end="")
@@ -259,6 +383,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(data, indent=2))
     else:
         for entry in data:
+            settings = entry.pop("settings", None)
             print(" | ".join(f"{key}: {value}" for key, value in entry.items()))
+            for line in _setting_lines(settings or []):
+                print(line)
     _problems(sk.problems)
     return 2 if sk.problems else 0

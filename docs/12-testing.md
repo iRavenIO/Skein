@@ -10,11 +10,12 @@ Shipped with the library, generic, and free of any real system:
 | `fake(Contract, answers=… \| from_yaml=…)` | Builds an implementation of any driver contract that answers from a script and records calls. |
 | `contract_suite(Contract, make)` | One test class that every implementation of a contract must pass, the real one and the fake. |
 | `plan_feature(path, inputs)` | Plans only; returns the problems. |
+| `driver_for_test(cls, root, settings=…, environ=…)` | Builds a driver implementation outside a run with its settings and services set, for unit tests of a driver package ([17](17-settings-and-services.md#testing)). |
 | pytest plugin | Loaded through the `pytest11` entry point. `skein_project` returns a function that copies a project without `.runs`, `__pycache__` or `.git` into the test's temporary folder. |
 
 Use `assert run.status == "passed", run.explain()` for failures with the run's path and the failing attempt's log. `contract_suite` calls capabilities with sample values from their parameter annotations and checks return types one level into containers.
 
-`run_feature` accepts `root=` and `dry_run=`. Its temporary runs folder stays after the call so a test can inspect it; delete that folder when finished. `plan_feature` also accepts `root=`.
+`run_feature` accepts `root=`, `dry_run=` and `settings=` (setting values as if they were in YAML files); the `Run` it returns has `log`, the records of the run log. Its temporary runs folder stays after the call so a test can inspect it; delete that folder when finished. `plan_feature` also accepts `root=`.
 
 On the command line, `--driver gitlab=fake:fixtures/gitlab.yaml` gives the same fake to a real run on the local executor. A fake keeps each `$sequence` position in its driver store so it continues across jobs.
 
@@ -167,3 +168,12 @@ See [19](19-large-sources.md).
 | 61 | Each over a File passes chunks | 150 MB in chunks of 64 MB: three `Chunk` passes, the last of 22 MB; the first `call` record carries the size and `mtime_ns` |
 | 62 | a byte source is cloned where free and checked otherwise | with a clone, a change of the original is not read; without one, the chunks name the original with its size and `mtime_ns`, for the check on every read (the `files` driver makes it) |
 | 63 | results of Each are capped | passes of 300 KiB with `max_output_bytes` of 1 MiB fail the line at pass 4 with `error` |
+
+### Settings and the run log
+
+See [17](17-settings-and-services.md).
+
+| # | Case | Expected |
+|---|---|---|
+| 64 | settings resolve from file, environment, default | a driver with a required setting, an optional one and a secret: the file wins over the environment, the environment over the default; the secret comes only from the environment; `skein config` shows each source |
+| 65 | every record of the run log has every base field | a feature of several lines: each record, core, step and driver, has all the base fields of [17](17-settings-and-services.md#records); the ids are unique; the step and driver records carry the line, scenario and frame |

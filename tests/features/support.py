@@ -10,7 +10,7 @@ FIXTURES = SAMPLE / "fixtures"
 def copy_sample(tmp_path: Path) -> Path:
     root = tmp_path / "sample"
     shutil.copytree(
-        SAMPLE, root, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", ".runs")
+        SAMPLE, root, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", ".runs", "tests")
     )
     return root
 

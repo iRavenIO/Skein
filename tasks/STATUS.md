@@ -117,15 +117,15 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 
 ## Stage 12 · Version 0.2.0: settings and services
 
-- [ ] T12.1 · The settings schema
-- [ ] T12.2 · Resolving settings
-- [ ] T12.3 · Settings in planning and in the job
-- [ ] T12.4 · Services on drivers
-- [ ] T12.5 · `StepLog` and `step.jsonl`
-- [ ] T12.6 · The run log and the log service settings
-- [ ] T12.7 · CLI, catalog and testing helpers
-- [ ] T12.8 · The interface number
-- [ ] T12.9 · `skein lint`
-- [ ] T12.10 · `skein docs`: wiki pages
-- [ ] T12.11 · Docs in sync
-- [ ] T12.12 · Version 0.2.0
+- [x] T12.1 · The settings schema
+- [x] T12.2 · Resolving settings
+- [x] T12.3 · Settings in planning and in the job
+- [x] T12.4 · Services on drivers
+- [x] T12.5 · `StepLog` and `step.jsonl`
+- [x] T12.6 · The run log and the log service settings
+- [x] T12.7 · CLI, catalog and testing helpers
+- [x] T12.8 · The interface number
+- [x] T12.9 · `skein lint`
+- [x] T12.10 · `skein docs`: wiki pages
+- [x] T12.11 · Docs in sync
+- [x] T12.12 · Version 0.2.0

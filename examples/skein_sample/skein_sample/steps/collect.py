@@ -5,6 +5,8 @@ from skein import File, Result, then
 
 @then(
     "collect the changed files of {mr:int}",
+    params={"mr": "the merge request number"},
+    examples=["Then collect the changed files of 42"],
     drivers={"gitlab": ["changed_files", "diff"]},
     outputs={"files": list[str], "diff": File},
 )

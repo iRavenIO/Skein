@@ -29,11 +29,15 @@ def run_feature(
     drivers: Mapping[str, Driver] | None = None,
     root: str | Path | None = None,
     dry_run: bool = False,
+    settings: Mapping[str, Any] | None = None,
 ) -> Run:
     """Plan and run a feature on the inline executor in a temporary runs folder."""
     feature = Path(path)
-    # The folder outlives the call so a test can inspect the run.
-    project = Skein(_root(feature, root), runs=tempfile.mkdtemp(prefix="skein-runs-"))
+    # The folder outlives the call so a test can inspect the run. The run log goes beside
+    # it, so a test never writes into the project (unless it sets services.log.dir).
+    runs = tempfile.mkdtemp(prefix="skein-runs-")
+    merged = {"services.log.dir": str(Path(runs) / "logs"), **(settings or {})}
+    project = Skein(_root(feature, root), runs=runs, settings=merged)
     return project.run(feature, inputs, executor="inline", driver_objects=drivers, dry_run=dry_run)
 
 

@@ -68,7 +68,9 @@ def plan_problems(block: str, tmp_path: Path) -> list[str]:
         root = large_project(tmp_path)
     else:
         source = QUICKSTART if USES_QUICKSTART in block else SAMPLE
-        shutil.copytree(source, tmp_path / "sample", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            source, tmp_path / "sample", ignore=shutil.ignore_patterns("__pycache__", "tests")
+        )
         root = tmp_path / "sample"
     path = root / "features/example.feature"
     path.write_text(block)

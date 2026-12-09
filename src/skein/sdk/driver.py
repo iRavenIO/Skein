@@ -10,9 +10,11 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import is_dataclass
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar, get_type_hints
+from typing import Any, ClassVar, Protocol, TypeVar, get_type_hints
 
 from skein.model.definitions import CapabilityDef, DriverDef
+from skein.model.settings import SettingDef
+from skein.sdk.settings import Settings, settings_defs
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -88,9 +90,36 @@ class DriverStore:
             stream.write(json.dumps(masked, ensure_ascii=False, allow_nan=False) + "\n")
 
 
+class DriverLog(Protocol):
+    """What a driver may call on `self.log` (the worker gives it a `StepLog`)."""
+
+    def debug(self, message: str, /, *args: object, **fields: object) -> None: ...
+
+    def info(self, message: str, /, *args: object, **fields: object) -> None: ...
+
+    def warning(self, message: str, /, *args: object, **fields: object) -> None: ...
+
+    def error(self, message: str, /, *args: object, **fields: object) -> None: ...
+
+    def exception(self, message: str, /, *args: object, **fields: object) -> None: ...
+
+    def bind(self, **fields: object) -> DriverLog: ...
+
+
+class DriverMetrics(Protocol):
+    """What a driver may call on `self.metrics`: the step's own `ctx.metrics`."""
+
+    def add(self, name: str, number: float) -> None: ...
+
+
 class Driver:
     env: ClassVar[list[str]] = []
     store: DriverStore | None = None
+    # Services the worker sets before a step method runs (docs/17); `None` outside a job.
+    config: Settings | None = None
+    log: DriverLog | None = None
+    metrics: DriverMetrics | None = None
+    project_root: Path | None = None
     calls: list[tuple[str, dict[str, Any]]]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -103,6 +132,14 @@ class Driver:
                 inherited = getattr(base.__dict__.get(name), "_skein_capability", None)
                 if inherited is not None and flags != inherited:
                     raise TypeError(f"capability {name} must keep its contract flags")
+
+    @classmethod
+    def settings(cls) -> tuple[SettingDef, ...]:
+        """The defs of `cls.Config`, or `()` when the class declares none."""
+        config = getattr(cls, "Config", None)
+        if isinstance(config, type) and issubclass(config, Settings):
+            return settings_defs(config)
+        return ()
 
     @classmethod
     def contract_class(cls) -> type[Driver]:

@@ -7,6 +7,8 @@ class Comment(Then):
     """Post a note on a merge request."""
 
     pattern = "comment {text} on {mr:int}"
+    params = {"text": "what the note says", "mr": "the merge request number"}
+    examples = ["Then comment looks good on 42"]
     drivers = {"gitlab": ["post_note"]}
 
     def run(self, ctx: Any, text: str, mr: int) -> Result:

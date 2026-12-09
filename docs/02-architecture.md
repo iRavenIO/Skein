@@ -46,16 +46,19 @@ flowchart LR
 |---|---|---|
 | `model/` | Data classes: `Feature`, `Scenario`, `Line`, `Route`, `StepDef`, `DriverDef`, `Plan`, `BoundLine`, `Result`, `Outcome`, `WaitState`, `StepJob`, `Event`, `Problem`. Bindings (`Reference`, `Literal`, `Template`) live in `binding.py` and are re-exported by `plan.py`. Protocols: `Kind`, `Executor`, `Runtime`. | do I/O; import anything else from skein |
 | `language/` | Text to model: lexer, parser, syntax errors with line numbers. The keyword table is passed in. | know about steps or kinds |
-| `env/` | Load `skein.toml`; resolve environment (shell > `--env` file > `[env]`); the secret set; masking. | read features |
-| `storage/` | The run store interface and the directory store; the run-folder layout, the journal, context snapshots, the lock, logs. | decide anything |
+| `env/` | Load `skein.toml`; resolve environment (shell > `--env` file > `[env]`); resolve the settings of drivers and services (YAML file, environment, default; [17](17-settings-and-services.md)); the secret set; masking. | read features |
+| `storage/` | The run store interface and the directory store; the run-folder layout, the journal, context snapshots, the lock, logs, the run log (`runlog.py`). | decide anything |
 | `sdk/` | What authors import: `When`, `Then`, `Wait`, `Watch`, their decorators, `Retry` and `File` in `step.py`; `Result` in `result.py`; `Driver` and `capability` in `driver.py`; `fake()` in `fakes.py`. Shared helpers: `loading.py`, `contract.py`, `patterns.py`, `routes.py`. | contain real steps or drivers |
-| `registry/` | Find and load step, driver, kind and executor definitions; precedence; the catalog. | run a step; import `kinds` or `executors` statically |
+| `registry/` | Find and load step, driver, kind and executor definitions; precedence; the catalog; compare a package's `SKEIN_INTERFACE` with the core's (`R008`); load a package from its folder for lint and docs. | run a step; import `kinds` or `executors` statically |
 | `kinds/` | `base.py`, one file per kind, the shared attempt loop. | know executor details; import `engine` |
 | `executors/` | `base.py`, `local.py`, `inline.py`. Later: `docker.py`, `temporal.py`, `argo.py`, `airflow.py`. | contain feature logic |
 | `planner/` | Model + registry to `Plan`: match, bind, data-flow, loops, drivers, env, tags. | run a step |
 | `engine/` | `controller.py`, `frames.py`, `decide.py`, `events.py`, `runtime.py`, `resume.py`. | run step code; import `planner` |
-| `worker/` | Run one step job anywhere. | import `engine` or `planner` |
-| `testing/` | `run_feature`, `plan_feature`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
+| `worker/` | Run one step job anywhere; `StepLog` and `step.jsonl`. | import `engine` or `planner` |
+| `services/` | The settings of the core services: `LogSettings` ([17](17-settings-and-services.md)). Beside `worker/`. | import `worker` or `engine` |
+| `testing/` | `run_feature`, `plan_feature`, `driver_for_test`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
+| `lint/` | `skein lint`: the rules `L001` to `L026` for step and driver packages ([18](18-interface-and-packages.md)). | be imported by anything but `cli.py` |
+| `wiki/` | `skein docs`: the wiki pages of a package. | be imported by anything but `cli.py` |
 | `api.py` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`. | parse arguments |
 | `cli.py` | Parse arguments, call the API, map run status to exit status. | contain logic |
 
@@ -67,17 +70,18 @@ Static imports point down only. Modules on the same layer do not import each oth
 
 ```mermaid
 flowchart TB
-    L9["9 · cli.py"]
+    L10["10 · cli.py"]
+    L9["9 · lint/, wiki/"]
     L8["8 · testing/"]
     L7["7 · api.py"]
     L6["6 · planner/, engine/"]
     L5["5 · registry/"]
     L4["4 · kinds/, executors/"]
-    L3["3 · worker/"]
+    L3["3 · worker/, services/"]
     L2["2 · sdk/"]
     L1["1 · language/, env/, storage/"]
     L0["0 · model/"]
-    L9 --> L8 --> L7 --> L6 --> L5 --> L4 --> L3 --> L2 --> L1 --> L0
+    L10 --> L9 --> L8 --> L7 --> L6 --> L5 --> L4 --> L3 --> L2 --> L1 --> L0
 ```
 
 Four places look like they break the rule and do not:

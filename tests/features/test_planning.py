@@ -16,7 +16,9 @@ INPUTS = {"repo": "pet-shop", "mr_iid": 42, "event": "merge_request_event", "pro
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     root = tmp_path / "sample"
-    shutil.copytree(SAMPLE, root, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+    shutil.copytree(
+        SAMPLE, root, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "tests")
+    )
     return root
 
 

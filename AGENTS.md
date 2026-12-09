@@ -4,17 +4,17 @@ This repository holds **Skein**: its design in `docs/`, its code in `src/skein/`
 
 ## Where the project stands
 
-- **Version 0.1.2.** V1, the local proof of concept and phase 1 of the [roadmap](docs/14-roadmap.md), is built (Stages 0 to 9, version 0.1.0). Stage 10 fixed the problems found in the review of 0.1.0 (version 0.1.1). Stage 11 added `Each` over large sources (version 0.1.2).
-- Stages 0 to 11 in `tasks/STATUS.md` are ticked. Each task has a report in `tasks/reports/T<id>.md`.
-- **Next: Stage 12, version 0.2.0** (`tasks/12-v0.2.0.md`): driver settings, core services, the run log, the interface number, `skein lint` and `skein docs`. It starts phase 2.
-- After Stage 12 the work continues in `../skein-drivers` and then `../skein-steps`, each with its own `AGENTS.md` and `tasks/`. Clone them beside this repository.
+- **Version 0.2.0.** V1, the local proof of concept and phase 1 of the [roadmap](docs/14-roadmap.md), is built (Stages 0 to 9, version 0.1.0). Stage 10 fixed the problems found in the review of 0.1.0 (version 0.1.1). Stage 11 added `Each` over large sources (version 0.1.2). Stage 12 added driver settings, core services, the run log, the interface number, `skein lint` and `skein docs` (version 0.2.0).
+- Stages 0 to 12 in `tasks/STATUS.md` are ticked. Each task has a report in `tasks/reports/T<id>.md`; `tasks/reports/PR-v0.2.0.md` describes Stage 12.
+- **Next: the drivers**, in `../Drivers/tasks/` (its `AGENTS.md`), then the steps in `../Steps/tasks/`.
+- Across repositories (order of work, shared rules, prerequisites): see [../AGENTS.md](../AGENTS.md).
 - Items still open for review before phase 2 are listed under "Fixed in 0.1.1" in `tasks/reports/T9.2.md`.
 
 ## Before you change anything
 
 1. Read `README.md`, then every file in `docs/` in number order (`01` to `19`, then `DECISIONS.md`). The docs are the specification.
 2. Read `tasks/README.md`. Its working rules apply to any new stage.
-3. Take the first unchecked task in `tasks/STATUS.md` and follow its file. When every task is checked, go on in `../skein-drivers` (its `AGENTS.md`).
+3. Take the first unchecked task in `tasks/STATUS.md` and follow its file. When every task is checked, go on as `../AGENTS.md` says.
 
 ## The short version of the rules
 

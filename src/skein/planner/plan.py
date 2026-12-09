@@ -35,6 +35,7 @@ from skein.planner.graph import build_graph
 from skein.planner.match import match_line
 from skein.planner.validation import resolve_files
 from skein.registry import Registry
+from skein.registry.settings import resolve_bindings, resolve_log_service, settings_problems
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,7 @@ def plan(
     config: ProjectConfig | None = None,
     root: str | Path = ".",
     dry_run: bool = False,
+    overrides: Mapping[str, Any] | None = None,
 ) -> tuple[Plan | None, list[Problem]]:
     """Parse, match, bind and check one feature file. The problems come with the plan."""
     settings = config or registry.config
@@ -127,6 +129,11 @@ def plan(
         problems += found_problems
         checked.append(item)
     problems += check_kinds(checked, steps, registry.kinds, view)
+    # Settings of every binding the plan uses; they are not part of the plan or its hash.
+    used = sorted({name for item in checked for name in item.drivers.values()})
+    resolved = resolve_bindings(registry, used, environment, overrides)
+    problems += settings_problems(resolved)
+    problems += list(resolve_log_service(registry, environment, overrides)[1].problems)
 
     start = next((line for line in checked if line.line.kind == "start"), None)
     entry = model.scenarios[0].name if model.scenarios else ""

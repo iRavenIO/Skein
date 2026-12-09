@@ -1,16 +1,23 @@
 """Run pipelines from checked feature files."""
 
 from skein.api import Skein
+from skein.model.interface import INTERFACE
 from skein.sdk.driver import Driver, capability
 from skein.sdk.result import Result
+from skein.sdk.settings import Settings, setting
 from skein.sdk.step import File, Retry, Then, Wait, Watch, When, then, wait, watch, when
 from skein.sdk.values import Chunk, Rows, Slice
+from skein.worker.log import StepLog
 
 __all__ = [
     "Skein",
+    "INTERFACE",
     "Driver",
     "capability",
     "Result",
+    "Settings",
+    "setting",
+    "StepLog",
     "File",
     "Rows",
     "Slice",
@@ -26,4 +33,4 @@ __all__ = [
     "when",
 ]
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"

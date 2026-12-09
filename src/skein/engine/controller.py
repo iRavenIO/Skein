@@ -27,9 +27,11 @@ EXIT_STATUS = {"passed": 0, "skipped": 0, "failed": 1, "invalid": 2, "paused": 3
 
 def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
     rt.state = state
+    fresh = state.is_new
     if state.is_new:
         state.is_new = False
         rt.journal.append("run.started", plan_hash=plan.hash, inputs=state.root.inputs)
+        rt.record("run.started")
         # A run the engine never finishes must still say what it runs, so resume finds it.
         write_run_json(rt, state, "running", None)
         root = frames.enter(plan, plan.entry, state.root, "root")
@@ -54,6 +56,8 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
         state.path = [plan.entry]
         rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
 
+    if not fresh:
+        rt.record("run.resumed")
     decision: frames.Decision | None = state.decision
     state.decision = None
     while decision is not None:
@@ -110,6 +114,7 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
         # The last record of a paused run; resume looks for it. A crash before it leaves an
         # interrupted run, which resume continues from the journal.
         rt.journal.append("run.paused", waiting=waiting(rt))
+        rt.record("run.paused", status=status, exit_status=exit_status)
         return status
     # The journal is the truth: its closing record comes first. A crash before run.json is
     # written leaves a finished journal, and `skein resume` completes run.json from it.
@@ -122,6 +127,7 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
         path=list(state.root.path),
         reason=state.skip_reason,
     )
+    rt.record("run.finished", status=status, exit_status=exit_status)
     write_run_json(rt, state, status, exit_status)
     return status
 
@@ -156,6 +162,8 @@ def write_run_json(
         "dry_run": rt.dry_run,
         "failure": to_json(state.failure) if state.failure else None,
     }
+    if rt.runlog is not None:
+        data["log"] = rt.log_path
     if state.skip_reason is not None:
         data["reason"] = state.skip_reason
     if status == "paused":

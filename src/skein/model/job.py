@@ -31,6 +31,9 @@ class StepJob:
     dry_run: bool
     run_view: str | None = None  # watchers only; relative to the run root
     options: dict[str, Any] = field(default_factory=dict)
+    # Base fields of the log records that the worker cannot know (docs/17 · Records):
+    # feature, scenario, frame, line, keyword, step. Filled by the engine.
+    log_context: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.phase not in PHASES:

@@ -4,13 +4,13 @@
 
 ### merge_request_opened
 
-    When a merge request is opened in {repo}
+    When a merge request is opened in group/app
 
 Match a pipeline for a newly opened merge request.
 
 | Parameter | Type | Description |
 |---|---|---|
-| repo | str |  |
+| repo | str | the repository path, for example group/app |
 
 Outputs: none
 
@@ -23,14 +23,14 @@ Outputs: none
 
 ### assign
 
-    Then assign {n:int} reviewers from {group}
+    Then assign 2 reviewers from platform
 
 Assign generated sample reviewers to merge request 42.
 
 | Parameter | Type | Description |
 |---|---|---|
-| n | int |  |
-| group | str |  |
+| n | int | how many reviewers to assign |
+| group | str | the group the reviewers come from |
 
 | Output | Type |
 |---|---|
@@ -43,14 +43,14 @@ Assign generated sample reviewers to merge request 42.
 
 ### classify
 
-    Then classify the risk of {diff:file} as {levels:list}
+    Then classify the risk of {collect.diff} as low, medium, high
 
 Classify a patch into one of the supplied risk levels.
 
 | Parameter | Type | Description |
 |---|---|---|
-| diff | file |  |
-| levels | list |  |
+| diff | file | the patch to read |
+| levels | list | the allowed labels, lowest first |
 
 | Output | Type |
 |---|---|
@@ -64,13 +64,13 @@ Classify a patch into one of the supplied risk levels.
 
 ### collect
 
-    Then collect the changed files of {mr:int}
+    Then collect the changed files of 42
 
 Collect changed paths and the merge request patch.
 
 | Parameter | Type | Description |
 |---|---|---|
-| mr | int |  |
+| mr | int | the merge request number |
 
 | Output | Type |
 |---|---|
@@ -84,14 +84,14 @@ Collect changed paths and the merge request patch.
 
 ### comment
 
-    Then comment {text} on {mr:int}
+    Then comment looks good on 42
 
 Post a note on a merge request.
 
 | Parameter | Type | Description |
 |---|---|---|
-| text | str |  |
-| mr | int |  |
+| text | str | what the note says |
+| mr | int | the merge request number |
 
 Outputs: none
 
@@ -136,13 +136,13 @@ Parameters: none
 
 ### list_checks
 
-    Then list the checks in {f:file}
+    Then list the checks in checks.yaml
 
 Read a YAML list of checks.
 
 | Parameter | Type | Description |
 |---|---|---|
-| f | file |  |
+| f | file | the YAML file that lists the checks |
 
 | Output | Type |
 |---|---|
@@ -155,14 +155,14 @@ Read a YAML list of checks.
 
 ### notify
 
-    Then notify the channel {channel} about {text}
+    Then notify the channel ops about the failed run
 
 Post a notification about the named workflow failure.
 
 | Parameter | Type | Description |
 |---|---|---|
-| channel | str |  |
-| text | str |  |
+| channel | str | the channel to post in |
+| text | str | what to tell it |
 
 Outputs: none
 
@@ -173,13 +173,13 @@ Outputs: none
 
 ### score
 
-    Then score the check {check}
+    Then score the check tests
 
 Score one readiness check.
 
 | Parameter | Type | Description |
 |---|---|---|
-| check | str |  |
+| check | str | the check to score |
 
 | Output | Type |
 |---|---|
@@ -192,13 +192,13 @@ Score one readiness check.
 
 ### sum
 
-    Then sum {values:json}
+    Then sum [1, 2, 3]
 
 Sum the scores returned by the check passes.
 
 | Parameter | Type | Description |
 |---|---|---|
-| values | json |  |
+| values | json | a JSON list of whole numbers |
 
 | Output | Type |
 |---|---|
@@ -213,13 +213,13 @@ Sum the scores returned by the check passes.
 
 ### wait_duration
 
-    Wait {d:duration}
+    Wait 2s
 
 Wait for the supplied duration.
 
 | Parameter | Type | Description |
 |---|---|---|
-| d | duration |  |
+| d | duration | how long to wait |
 
 Outputs: none
 
@@ -230,13 +230,13 @@ Outputs: none
 
 ### wait_file
 
-    Wait until {f} exists
+    Wait until ready.txt exists
 
 Wait until the named file appears.
 
 | Parameter | Type | Description |
 |---|---|---|
-| f | str |  |
+| f | str | the path of the file |
 
 Outputs: none
 
@@ -247,13 +247,13 @@ Outputs: none
 
 ### wait_for_approval
 
-    Wait for approval from {user}
+    Wait for approval from lead
 
 Ask a person to approve and wait for the answer.
 
 | Parameter | Type | Description |
 |---|---|---|
-| user | str |  |
+| user | str | the person who must approve |
 
 | Output | Type |
 |---|---|
