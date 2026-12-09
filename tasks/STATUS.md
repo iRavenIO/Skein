@@ -129,3 +129,21 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T12.10 · `skein docs`: wiki pages
 - [x] T12.11 · Docs in sync
 - [x] T12.12 · Version 0.2.0
+
+## Stage 13 · Version 0.2.1: the language of 0.2.1
+
+- [ ] T13.1 · Reading list files in the core
+- [ ] T13.2 · The lexer
+- [ ] T13.3 · The feature model
+- [ ] T13.4 · The parser
+- [ ] T13.5 · Kinds, step classes and matching
+- [ ] T13.6 · Migrate every feature and test
+- [ ] T13.7 · Scopes, keys and references in the planner
+- [ ] T13.8 · The engine: the root, keys, conditions and outlines
+- [ ] T13.9 · Indexing and row fields
+- [ ] T13.10 · `SAMPLE` and `--sample`
+- [ ] T13.11 · Data tables
+- [ ] T13.12 · Validation rules
+- [ ] T13.13 · The result cache
+- [ ] T13.14 · Docs in sync
+- [ ] T13.15 · Version 0.2.1
