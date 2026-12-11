@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "skein"
-version = "0.2.0"
+version = "0.2.1"
 description = "Run AI and data pipelines from checked feature files."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -75,7 +75,8 @@ layers = [
     "skein.planner | skein.engine",
     "skein.registry",
     "skein.kinds | skein.executors",
-    "skein.worker | skein.services",
+    "skein.worker | skein.services | skein.builtin",
+    "skein.rows",
     "skein.sdk",
     "skein.language | skein.env | skein.storage",
     "skein.model",
@@ -86,3 +87,10 @@ name = "The registry loads kinds and executors through entry points only"
 type = "forbidden"
 source_modules = ["skein.registry"]
 forbidden_modules = ["skein.kinds", "skein.executors"]
+
+[[tool.importlinter.contracts]]
+name = "The engine reads no rows: only the worker and the built-in steps import skein.rows"
+type = "forbidden"
+source_modules = ["skein.engine", "skein.kinds", "skein.planner", "skein.api"]
+forbidden_modules = ["skein.rows"]
+allow_indirect_imports = true

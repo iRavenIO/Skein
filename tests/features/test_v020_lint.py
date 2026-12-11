@@ -12,7 +12,7 @@ def test_a_linted_package_runs_a_feature(tmp_path: Path) -> None:
     root = copy_sample(tmp_path)
     from skein_sample.drivers import GitLab
 
-    path = feature(root, "\n  Scenario: Main\n    Then collect the changed files of 7\n")
+    path = feature(root, "\n  SCENARIO: Main\n    THEN collect the changed files of 7\n")
     gitlab = fake(GitLab, {"changed_files": ["a.py"], "diff": "patch"})
     result = run_feature(path, drivers={"gitlab": gitlab}, root=root)
     assert result.status == "passed", result.explain()

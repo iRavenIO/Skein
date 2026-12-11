@@ -11,17 +11,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from skein.builtin.rows import IndexRows, WriteRejected
 from skein.engine import decide
 from skein.engine.each import build_source
 from skein.engine.events import Bus
 from skein.engine.frames import Frame, RunState
 from skein.env.masking import OUTPUT_MASKED
 from skein.env.settings import Resolved
-from skein.model.binding import Binding, Literal, Reference, Template
+from skein.model.binding import Binding, Cell, Literal, Reference, Table, Template
 from skein.model.definitions import StepDef
+from skein.model.feature import Per
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
 from skein.model.plan import BoundLine, Plan
-from skein.model.protocols import EachSource, Executor, FrameView, Handle, Kind
+from skein.model.protocols import Executor, FrameView, Handle, Kind, OutlineSource
 from skein.model.result import Failure, Result, WaitState
 from skein.model.serialize import from_json, to_json
 from skein.registry import Registry
@@ -50,14 +52,19 @@ class EngineRuntime:
         wait_mode: str = "block",
         settings: Mapping[str, Resolved] | None = None,
         log_settings: LogSettings | None = None,
+        cache: bool = False,
     ) -> None:
         self.plan, self.registry, self.layout = plan, registry, layout
+        self.cache = cache  # the result cache is on for this run (docs/20)
         self.settings = dict(settings or {})  # binding name -> its resolved settings
         assert layout.store is not None
         self.store = layout.store
         self.journal = Journal(layout.journal, self.store)
         self.executors = dict(executors if executors is not None else registry.executors)
         self.steps = {step.id: step for step in registry.sources.all()}
+        for cls in (IndexRows, WriteRejected):  # never matched by a line, but run as jobs
+            self.steps[cls.to_def().id] = cls.to_def()
+        self.outlines = {s.name: s.per for s in plan.feature.scenarios if s.outline and s.per}
         self.dry_run = dry_run
         self.execution = 0  # the last execution number given to a line or a watcher
         self.line_execution = 0  # the execution number of the current line
@@ -204,6 +211,8 @@ class EngineRuntime:
             self.console.engine(f"line {where}: {line.line.written_keyword} {line.line.text}")
 
     def resolve(self, binding: Binding, frame: FrameView) -> object:
+        if isinstance(binding, Table):
+            return self._table(binding, frame)
         if isinstance(binding, Literal):
             return binding.value
         if isinstance(binding, Template):
@@ -214,6 +223,17 @@ class EngineRuntime:
 
             return "".join(part if isinstance(part, str) else text(part) for part in binding.parts)
         ctx = frame.ctx
+        # The row of a file is read by the worker of a step, never here (docs/20 · Loop
+        # variables): `{x}` and `{x.field}` of rows fill a whole parameter or table cell.
+        if (
+            binding.namespace == "each"
+            and len(binding.path) > 1
+            and is_value(ctx.each.get(binding.path[0]), "Slice")
+        ):
+            raise ValueError(
+                f"{{{'.'.join(binding.path)}}} is a field of a row of a file: it can only "
+                "fill a whole parameter or a table cell (D013)"
+            )
         namespaces: dict[str, Any] = {
             "input": ctx.inputs,
             "config": ctx.config,
@@ -233,7 +253,38 @@ class EngineRuntime:
             ) from None
         return value
 
+    def _row(
+        self, binding: Binding | Cell, type_name: str, frame: FrameView
+    ) -> dict[str, Any] | None:
+        """`{x}` or `{x.field}` of a loop variable that holds a `Slice`: the engine never
+        reads the row; it passes where the worker finds it (docs/20 · Loop variables)."""
+        if not (isinstance(binding, Reference) and binding.namespace == "each"):
+            return None
+        item = frame.ctx.each.get(binding.path[0])
+        if not is_value(item, "Slice") or type_name in ("slice", "chunk"):
+            return None
+        if len(binding.path) > 2:
+            raise ValueError(f"{{{'.'.join(binding.path)}}} reads inside a field of a row")
+        field = binding.path[1] if len(binding.path) == 2 else None
+        return {"$row": item, "field": field}
+
+    def _table(self, table: Table, frame: FrameView) -> list[dict[str, Any]]:
+        """The rows of a data table: a literal cell is its text, a reference its value."""
+        found = []
+        for row in table.rows:
+            cells: dict[str, Any] = {}
+            for name, cell in zip(table.header, row, strict=True):
+                moved = self._row(cell, "str", frame)
+                cells[name] = moved if moved is not None else self.resolve(cell, frame)
+            found.append(cells)
+        return found
+
     def _parameter(self, binding: Binding, type_name: str, frame: FrameView) -> Any:
+        if isinstance(binding, Table):
+            return self._table(binding, frame)
+        moved = self._row(binding, type_name, frame)
+        if moved is not None:
+            return moved
         value: Any = self.resolve(binding, frame)
         if value is None:
             return None
@@ -269,6 +320,7 @@ class EngineRuntime:
         phase: str = "run",
         attempt: int = 1,
         error: dict[str, Any] | None = None,
+        fresh: bool = False,
     ) -> StepJob:
         step = self.definition(line)
         types = {param.name: param.type for param in step.params}
@@ -276,7 +328,7 @@ class EngineRuntime:
             name: self._parameter(binding, types.get(name, "str"), frame)
             for name, binding in line.params.items()
         }
-        if step.keyword == "When":
+        if step.keyword == "Start":
             params.update(
                 {
                     name: frame.ctx.inputs[name]
@@ -285,6 +337,10 @@ class EngineRuntime:
                 }
             )
         execution = self.line_execution
+        if fresh:
+            # A built-in job of a RUN line, which can have two: its own execution number.
+            self.execution += 1
+            execution = self.execution
         if step.keyword == "Watch":
             # A watcher job is its own execution, with no line.started record.
             self.execution += 1
@@ -359,6 +415,8 @@ class EngineRuntime:
         }
         if self.log_settings is not None:
             options["log_level"] = self.log_settings.level
+        if step.cache and line.safe and self.cache and not self.dry_run:
+            options["cache"] = True
         source = Path(step.source_file)
         if source.is_relative_to(self.registry.root):
             options["step_source"] = str(source.parent.relative_to(self.registry.root))
@@ -535,19 +593,27 @@ class EngineRuntime:
             else "ok"
         )
         duration = None if started is None else round((time.monotonic() - started) * 1000)
+        extra: dict[str, Any] = {"cached": True} if result.cached else {}
         self.record(
             "step.finished",
             job=job,
             status=status,
             reason=result.reason,
             duration_ms=duration,
+            **extra,
         )
 
-    def each_source(self, line: BoundLine, frame: FrameView, value: Any) -> EachSource:
-        # A snapshot lives in the Each line's own folder, so deleting the run removes it.
+    def outline(self, scenario: str) -> Per | None:
+        return self.outlines.get(scenario)
+
+    def outline_source(
+        self, line: BoundLine, frame: FrameView, value: Any, per: Per
+    ) -> OutlineSource:
+        # A snapshot lives in the RUN line's own folder, so deleting the run removes it.
         folder = self.layout.step_dir(self.line_execution, line.ref_name or "each")
+        sample = per.sample if per.sample is not None else self.plan.sample
         return build_source(
-            value, line.line.sublines, self.registry.root, self.store, f"{folder}/snapshot"
+            value, per, self.registry.root, self.store, f"{folder}/snapshot", sample
         )
 
     def cap_failure(self, frame: FrameView, line: BoundLine, result: Result) -> Failure | None:
@@ -558,7 +624,7 @@ class EngineRuntime:
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None:
         if result.code == 1 or result.pending:
             raise ValueError("a failed or pending line cannot commit")
-        self.commit_outputs(frame, line.ref_name, result.outputs, result.metrics)
+        self.commit_outputs(frame, line.key, result.outputs, result.metrics)
 
     def commit_outputs(
         self,
@@ -569,7 +635,7 @@ class EngineRuntime:
         count: bool = True,
     ) -> None:
         """Commit a new context version. `count` is false when the run totals already hold
-        the metrics, as for the summed metrics of the passes of an `Each` line."""
+        the metrics, as for the summed metrics of the passes of an outline."""
         if self.replay_commit:
             # Journaled and replayed before the engine stopped.
             self.replay_commit = False

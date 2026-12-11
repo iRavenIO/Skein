@@ -28,23 +28,23 @@ CONTRACT = DriverDef(
 
 def test_names_are_unique_and_never_reserved() -> None:
     graph, plan = build("""\
-Feature: Names
-  Scenario: Main
-    Then collect
-      As: shared
-    Then gather
-      As: shared
-    Then fetch
-      As: run
-    Then store
-      As: main
-    Run "Helper"
-    Run "Helper"
+FEATURE: Names
+  SCENARIO: Main
+    THEN collect
+      AS [shared]
+    THEN gather
+      AS [shared]
+    THEN fetch
+      AS [run]
+    THEN store
+      AS [main]
+    RUN [Helper]
+    RUN [Helper]
 
-  Scenario: Helper
-    Then help
+  SCENARIO: Helper
+    THEN help
 """)
-    problems = check_names(plan.feature, graph.lines)
+    problems = check_names(plan.feature, graph.lines, graph)
     assert [p.code for p in problems] == ["P010", "P011", "P010", "P010"]
     assert problems[0].message == "two lines are named shared"
     assert problems[2].message == "main is already the name of a scenario"
@@ -52,17 +52,17 @@ Feature: Names
 
 
 def test_a_scenario_may_not_use_a_reserved_name() -> None:
-    graph, plan = build("Feature: Names\n  Scenario: Run\n    Then work\n")
-    assert [p.code for p in check_names(plan.feature, graph.lines)] == ["P011"]
+    graph, plan = build("FEATURE: Names\n  SCENARIO: Run\n    THEN work\n")
+    assert [p.code for p in check_names(plan.feature, graph.lines, graph)] == ["P011"]
 
 
 def test_required_inputs_and_the_ones_that_are_missing() -> None:
     graph, plan = build(
         """\
-Feature: Inputs
-  Scenario: Main
-    When a merge request is opened in {input.repo}
-    Then collect {input.mr_iid} and {input.repo}
+FEATURE: Inputs
+  SCENARIO: Main
+    START a merge request is opened in {input.repo}
+    THEN collect {input.mr_iid} and {input.repo}
 """,
         fields={"a_merge_request_is_opened_in": {"extra_params": ("event", "project")}},
     )
@@ -77,16 +77,18 @@ Feature: Inputs
 
 def test_a_jump_back_needs_a_cap() -> None:
     graph, _ = build("""\
-Feature: Loops
-  Scenario: Main
-    Then fix
-      On rejected go to: Main
-    Then judge
-      On high go to: Done
-    Go to: Main
+FEATURE: Loops
+  SCENARIO: Main
+    THEN fix
+      ON [rejected]
+        GO to [Main]
+    THEN judge
+      ON [high]
+        GO to [Done]
+    GO to [Main]
 
-  Scenario: Done
-    Then finish
+  SCENARIO: Done
+    THEN finish
 """)
     problems = check_loops(graph)
     assert [p.code for p in problems] == ["P013", "P013"]
@@ -94,53 +96,59 @@ Feature: Loops
     location = problems[0].location
     assert location is not None
     assert location.line == 4
-    assert problems[1].message == "Go to: Main can come back to this line"
+    assert problems[1].message == "GO to [Main] can come back to this line"
     graph, _ = build("""\
-Feature: Loops
-  Scenario: Main
-    Then fix
-      On rejected go to: Main, at most 3 times
+FEATURE: Loops
+  SCENARIO: Main
+    THEN fix
+      ON [rejected]
+        GO to [Main] AT MOST 3 TIMES
 """)
     assert check_loops(graph) == []
 
 
 def test_a_jump_from_the_global_handler_back_into_the_feature_needs_a_cap() -> None:
     graph, _ = build("""\
-Feature: Loops
-  Background:
-    On fail go to: Recover
-  Scenario: Main
-    Then work
-  Scenario: Recover
-    Then repair
-    Go to: Main
+FEATURE: Loops
+  BACKGROUND:
+    ON [failed]
+      GO to [Recover]
+  SCENARIO: Main
+    THEN work
+  SCENARIO: Recover
+    THEN repair
+    GO to [Main]
 """)
     problems = check_loops(graph)
     assert [p.code for p in problems] == ["P013"]
-    assert problems[0].message == "Go to: Main can come back to this line"
+    assert problems[0].message == "GO to [Main] can come back to this line"
     graph, _ = build("""\
-Feature: Loops
-  Background:
-    On fail go to: Recover
-  Scenario: Main
-    Then work
-  Scenario: Recover
-    Then repair
-      On rejected go to: Main, at most 2 times
+FEATURE: Loops
+  BACKGROUND:
+    ON [failed]
+      GO to [Recover]
+  SCENARIO: Main
+    THEN work
+  SCENARIO: Recover
+    THEN repair
+      ON [rejected]
+        GO to [Main] AT MOST 2 TIMES
 """)
     assert check_loops(graph) == []
 
 
 def test_a_forward_route_is_not_a_loop_when_the_back_edge_is_capped() -> None:
     graph, _ = build("""\
-Feature: Loops
-  Scenario: Main
-    Then first
-      On high go to: Later
-    Then second
-  Scenario: Later
-    Then third
-      On rejected go to: Main, at most 2 times
+FEATURE: Loops
+  SCENARIO: Main
+    THEN first
+      ON [high]
+        GO to [Later]
+    THEN second
+  SCENARIO: Later
+    THEN third
+      ON [rejected]
+        GO to [Main] AT MOST 2 TIMES
 """)
     assert check_loops(graph) == []
 
@@ -148,37 +156,38 @@ Feature: Loops
 def test_a_scenario_may_not_reach_itself_through_a_call() -> None:
     graph, plan = build(
         """\
-Feature: Calls
-  Scenario: Main
-    Run "A"
+FEATURE: Calls
+  SCENARIO: Main
+    RUN [A]
 
-  Scenario: A
-    Then a
-    Go to: B
+  SCENARIO: A
+    THEN a
+    GO to [B]
 
-  Scenario: B
-    Each item in {a.items} run "A"
-      As: again
+  SCENARIO OUTLINE: B
+    RUN [A]
+      AS [again]
+
+    PER [x] IN {input.items}
 """,
-        {"a": {"items": "list[str]"}},
     )
     problems = check_calls(graph, plan.feature)
     assert [p.code for p in problems] == ["P014"]
     assert problems[0].message == "'A' can call itself: A calls A"
     graph, plan = build("""\
-Feature: Calls
-  Scenario: Main
-    Run "A"
-    Run "B"
+FEATURE: Calls
+  SCENARIO: Main
+    RUN [A]
+    RUN [B]
 
-  Scenario: A
-    Run "C"
+  SCENARIO: A
+    RUN [C]
 
-  Scenario: B
-    Run "C"
+  SCENARIO: B
+    RUN [C]
 
-  Scenario: C
-    Then c
+  SCENARIO: C
+    THEN c
 """)
     assert check_calls(graph, plan.feature) == []
 
@@ -186,12 +195,12 @@ Feature: Calls
 def test_drivers_must_be_bound_and_offer_what_the_step_declares() -> None:
     graph, plan = build(
         """\
-Feature: Drivers
-  Scenario: Main
-    Then read
-    Then post
-    Then other
-      With absent = backup
+FEATURE: Drivers
+  SCENARIO: Main
+    THEN read
+    THEN post
+    THEN other
+      WITH absent = backup
 """,
         fields={
             "read": {"drivers": {"service": ("read",)}},
@@ -216,7 +225,7 @@ Feature: Drivers
 
 def test_a_line_can_pick_another_binding_of_a_driver() -> None:
     graph, plan = build(
-        "Feature: Drivers\n  Scenario: Main\n    Then read\n      With service = backup\n",
+        "FEATURE: Drivers\n  SCENARIO: Main\n    THEN read\n      WITH service = backup\n",
         fields={"read": {"drivers": {"service": ("read",)}}},
     )
     bound, problems = resolve_drivers(
@@ -227,7 +236,7 @@ def test_a_line_can_pick_another_binding_of_a_driver() -> None:
 
 def test_declared_environment_variables_must_have_values() -> None:
     graph, plan = build(
-        "Feature: Env\n  Scenario: Main\n    Then call\n",
+        "FEATURE: Env\n  SCENARIO: Main\n    THEN call\n",
         fields={"call": {"env": ("STEP_TOKEN:secret",), "drivers": {"service": ("read",)}}},
     )
     step = step_of(plan, "call")
@@ -271,10 +280,10 @@ def test_a_line_goes_to_the_first_instance_that_offers_all_of_its_tags() -> None
     graph, plan = build(
         """\
 @needs:network:internal
-Feature: Placement
-  Scenario: Main
-    Then train
-    Then light
+FEATURE: Placement
+  SCENARIO: Main
+    THEN train
+    THEN light
 """,
         fields={"train": {"needs": ("size:large",)}, "light": {"default_needs": False}},
     )
@@ -301,7 +310,7 @@ Feature: Placement
 def test_tags_without_an_instance_and_tags_that_disagree() -> None:
     config = placement_config()
     graph, plan = build(
-        "@needs:network:internal\nFeature: Placement\n  Scenario: Main\n    Then train\n",
+        "@needs:network:internal\nFEATURE: Placement\n  SCENARIO: Main\n    THEN train\n",
         fields={"train": {"needs": ("gpu",)}},
     )
     executors = {name: BaseExecutor(instance) for name, instance in config.executors.items()}
@@ -314,7 +323,7 @@ def test_tags_without_an_instance_and_tags_that_disagree() -> None:
 
     config.executors["argo"].tag_settings["network:internal"]["cpu"] = "8"
     graph, plan = build(
-        "@needs:network:internal\nFeature: Placement\n  Scenario: Main\n    Then train\n",
+        "@needs:network:internal\nFEATURE: Placement\n  SCENARIO: Main\n    THEN train\n",
         fields={"train": {"needs": ("size:large",)}},
     )
     bound, problems = place_line(
@@ -328,7 +337,7 @@ def test_tags_without_an_instance_and_tags_that_disagree() -> None:
 def test_a_tag_that_is_not_a_need_is_reported() -> None:
     config = placement_config()
     graph, plan = build(
-        "Feature: Placement\n  Scenario: Main\n    @gpu\n    Then train\n",
+        "FEATURE: Placement\n  SCENARIO: Main\n    @gpu\n    THEN train\n",
         fields={"train": {"default_needs": False}},
     )
     executors = {name: BaseExecutor(instance) for name, instance in config.executors.items()}
@@ -340,13 +349,13 @@ def test_a_tag_that_is_not_a_need_is_reported() -> None:
 def test_retry_needs_a_step_that_is_safe_to_repeat() -> None:
     graph, plan = build(
         """\
-Feature: Retry
-  Scenario: Main
-    Then post
-      Retry 3 times every 2 s
-    Then read
-      Retry 3 times every 2 s
-    Then write
+FEATURE: Retry
+  SCENARIO: Main
+    THEN post
+      RETRY 3 TIMES EVERY 2 s
+    THEN read
+      RETRY 3 TIMES EVERY 2 s
+    THEN write
 """,
         fields={
             "post": {"drivers": {"service": ("post",)}},
@@ -369,7 +378,7 @@ Feature: Retry
 
 
 def test_every_step_has_a_description() -> None:
-    graph, plan = build("Feature: Docs\n  Scenario: Main\n    Then work\n")
+    graph, plan = build("FEATURE: Docs\n  SCENARIO: Main\n    THEN work\n")
     step = step_of(plan, "work")
     bound = line_of(graph, "work")
     assert check_description(bound, step) == []
@@ -380,13 +389,13 @@ def test_every_step_has_a_description() -> None:
 
 def test_each_kind_checks_its_own_lines() -> None:
     graph, plan = build("""\
-Feature: Kinds
-  Background:
-    Watch every step
+FEATURE: Kinds
+  BACKGROUND:
+    WATCH every step
 
-  Scenario: Main
-    Then work
-    When late
+  SCENARIO: Main
+    THEN work
+    START late
 """)
     view = SimpleNamespace(feature=plan.feature, contracts={})
     problems = check_kinds(graph.lines, plan.steps, KINDS, view)

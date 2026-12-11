@@ -6,7 +6,7 @@ from skein import Result, then
 @then(
     "read the note {key}",
     params={"key": "the name of the note"},
-    examples=["Then read the note a"],
+    examples=["THEN read the note a"],
     drivers={"notes": ["peek"]},
     outputs={"text": str},
 )

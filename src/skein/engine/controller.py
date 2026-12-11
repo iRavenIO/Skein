@@ -40,7 +40,7 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
             state.root = root.ctx
             if outcome.is_failed:
                 # The run never started, so no handler runs.
-                failure = outcome.failure or Failure("error", "the When step failed")
+                failure = outcome.failure or Failure("error", "the START step failed")
                 if failure.step is None:
                     failure = dataclasses.replace(
                         failure, step=plan.start.ref_name or plan.start.line.text
@@ -160,6 +160,7 @@ def write_run_json(
         "finished": datetime.now(UTC).isoformat(),
         "metrics": dict(rt.metrics),
         "dry_run": rt.dry_run,
+        "sample": rt.plan.sample,
         "failure": to_json(state.failure) if state.failure else None,
     }
     if rt.runlog is not None:

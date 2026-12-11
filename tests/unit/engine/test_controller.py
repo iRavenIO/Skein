@@ -42,11 +42,11 @@ def project(tmp_path: Path) -> Skein:
 
 def feature(project: Skein, body: str) -> Path:
     path = Path(project.root) / "test.feature"
-    path.write_text("Feature: Test\n  Scenario: Main\n" + body)
+    path.write_text("FEATURE: Test\n  SCENARIO: Main\n" + body)
     return path
 
 
-THREE = "    Then start counting\n    Then add {start.n}\n    Then finish with {add.n}\n"
+THREE = "    THEN start counting\n    THEN add {start.n}\n    THEN finish with {add.n}\n"
 
 
 def test_three_lines_run_and_leave_the_documented_folder(project: Skein) -> None:
@@ -93,7 +93,7 @@ def test_three_lines_run_and_leave_the_documented_folder(project: Skein) -> None
 
 def test_a_failed_line_ends_the_run(project: Skein) -> None:
     run = project.run(
-        feature(project, "    Then start counting\n    Then break\n    Then add 1\n"),
+        feature(project, "    THEN start counting\n    THEN break\n    THEN add 1\n"),
         executor="inline",
     )
     assert (run.status, run.exit_status) == ("failed", 1)
@@ -120,7 +120,7 @@ def test_an_exception_in_a_kind_fails_the_line(project: Skein, monkeypatch: Any)
 
 
 def test_an_invalid_plan_creates_no_run_folder(project: Skein) -> None:
-    run = project.run(feature(project, "    Then no such step\n"), executor="inline")
+    run = project.run(feature(project, "    THEN no such step\n"), executor="inline")
     assert (run.status, run.exit_status) == ("invalid", 2)
     assert run.problems and run.dir is None and run.id is None
     assert not (Path(project.root) / ".runs").exists()

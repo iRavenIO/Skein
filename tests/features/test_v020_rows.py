@@ -17,7 +17,7 @@ from tests.support.drivers import (  # noqa: F401
 )
 from tests.support.runlog import BASE_FIELDS, log_path, read_records
 
-DESCRIBE = "\n  Scenario: Main\n    Then describe the notes hello\n    Then count the notes 3\n"
+DESCRIBE = "\n  SCENARIO: Main\n    THEN describe the notes hello\n    THEN count the notes 3\n"
 
 
 def test_row_64_settings_resolve_from_file_environment_default(
@@ -64,5 +64,5 @@ def test_row_65_every_record_of_the_run_log_has_every_base_field(
     assert len({r["record_id"] for r in found}) == len(found)
     for record in (r for r in found if r["source"] != "core"):
         assert record["line"] and record["scenario"] == "Main" and record["frame"] == "root"
-        assert record["keyword"] == "Then" and record["step"] and record["step_id"]
+        assert record["keyword"] == "THEN" and record["step"] and record["step_id"]
     assert all(r["run_id"] == result.id and r["feature"] == "test" for r in found)

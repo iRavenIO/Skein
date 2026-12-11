@@ -1,30 +1,38 @@
-"""Apply the keyword table, including And and But."""
+"""The keywords of a feature (docs/20 · Lines), marks, conditions, durations and sizes."""
 
 from __future__ import annotations
 
 import re
 from datetime import timedelta
 
-from skein.language.references import parse_reference
-from skein.model.feature import (
-    CodeCondition,
-    Control,
-    Each,
-    Fail,
-    GoTo,
-    OutputCondition,
-    Return,
-    Run,
+from skein.language.references import find_references
+from skein.model.binding import Reference
+from skein.model.feature import Condition
+
+KeywordTable = dict[str, str]  # keyword -> kind name, e.g. {"THEN": "task", "GO": "scenario"}
+
+CONTINUATIONS = ("AND", "BUT")
+CONTROL_KEYWORDS = ("RUN", "GO", "RETURN", "FAIL")
+STRUCTURE_KEYWORDS = ("FEATURE:", "BACKGROUND:", "SCENARIO OUTLINE:", "SCENARIO:")
+# Keywords of sub-lines. In small letters these are ordinary words (`as`, `on`, `in`, `with`),
+# so only a mixed-case spelling (`As`, `On`) is reported as S069.
+SOFT_KEYWORDS = (
+    "AS",
+    "ON",
+    "RETRY",
+    "TIMEOUT",
+    "WITH",
+    "PER",
+    "IN BATCHES OF",
+    "IN CHUNKS OF",
+    "SAMPLE",
+    "STOP ON FAILURE",
 )
-
-KeywordTable = dict[str, str]  # keyword -> kind name, e.g. {"Then": "task", "Go to:": "scenario"}
-
-CONTINUATIONS = ("And", "But")
-CONTROL_KEYWORDS = ("Go to:", "Run", "Each", "Return", "Fail with")
 
 
 def match_keyword(text: str, table: KeywordTable) -> tuple[str, str] | None:
-    """The keyword a line starts with and the rest of the line. The longest keyword wins."""
+    """The step or control keyword a line starts with, and the rest of the line. Keywords
+    are case-sensitive. The longest keyword wins."""
     for keyword in sorted([*table, *CONTINUATIONS], key=len, reverse=True):
         if not text.startswith(keyword):
             continue
@@ -34,52 +42,92 @@ def match_keyword(text: str, table: KeywordTable) -> tuple[str, str] | None:
     return None
 
 
-CONTROL_SHAPES = {
-    "Go to:": "Write 'Go to: <scenario>'.",
-    "Run": "Write 'Run \"<scenario>\"'.",
-    "Each": "Write 'Each <x> in {<reference>} run \"<scenario>\"'.",
-    "Return": "Write 'Return {<reference>}'.",
-    "Fail with": "Write 'Fail with \"<reason>\"'.",
-}
-
-_DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|min|h|d)")
-_UNITS = {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "d": 86400}
-_OUTPUT_COND = re.compile(r"(\w+) (is not|is|<=|>=|<|>|contains) (.+)")
-_QUOTED = re.compile(r'"(.+)"')
-_EACH = re.compile(r'(\w+) in \{([^{}]*)\} run "(.+)"')
-_REF_ONLY = re.compile(r"\{([^{}]*)\}")
-
-
-def parse_control(keyword: str, rest: str) -> Control | None:
-    """The control of a `Go to:`, `Run`, `Each`, `Return` or `Fail with` line."""
-    if keyword == "Go to:":
-        return GoTo(rest) if rest else None
-    if keyword in ("Run", "Fail with"):
-        m = _QUOTED.fullmatch(rest)
-        if not m:
-            return None
-        return Run(m.group(1)) if keyword == "Run" else Fail(m.group(1))
-    if keyword == "Return":
-        m = _REF_ONLY.fullmatch(rest)
-        ref = parse_reference(m.group(1)) if m else None
-        return Return(ref) if ref else None
-    if keyword == "Each":
-        m = _EACH.fullmatch(rest)
-        source = parse_reference(m.group(2)) if m else None
-        return Each(m.group(1), source, m.group(3)) if m and source else None
+def match_words(text: str, keywords: tuple[str, ...]) -> tuple[str, str] | None:
+    """Like `match_keyword` for a fixed list of keywords (structure and sub-lines)."""
+    for keyword in sorted(keywords, key=len, reverse=True):
+        if not text.startswith(keyword):
+            continue
+        rest = text[len(keyword) :]
+        if keyword.endswith(":") or not rest or rest[0] == " ":
+            return keyword, rest.strip()
     return None
 
 
-def parse_condition(text: str) -> CodeCondition | OutputCondition | None:
-    """The condition of a route: a code by number or name, or a test of one output."""
-    if re.fullmatch(r"\d+", text):
-        return CodeCondition(int(text))
-    if re.fullmatch(r"\w+", text):
-        return CodeCondition(text)
-    m = _OUTPUT_COND.fullmatch(text)
-    if not m:
-        return None
-    return OutputCondition(m.group(1), m.group(2), parse_literal(m.group(3).strip()))
+def miscased(text: str, table: KeywordTable, lowercase_is_text: bool = False) -> str | None:
+    """The keyword in capitals when `text` starts with it written in other letters
+    (`Then`, `then`, `Scenario:`, `Go to:`), else None. A sub-line keyword in small letters,
+    or any keyword when `lowercase_is_text`, is an ordinary word."""
+    every = [*table, *CONTINUATIONS, *STRUCTURE_KEYWORDS, *SOFT_KEYWORDS]
+    for keyword in sorted(every, key=len, reverse=True):
+        head = text[: len(keyword)]
+        if head.upper() != keyword.upper() or head == keyword:
+            continue
+        rest = text[len(keyword) :]
+        if not (keyword.endswith(":") or not rest or rest[0] in " :"):
+            continue
+        if head == head.lower() and (lowercase_is_text or keyword in SOFT_KEYWORDS):
+            continue
+        return keyword
+    return None
+
+
+SHAPES = {
+    "RUN": "RUN [<scenario>]",
+    "GO": "GO to [<scenario>]",
+    "ON": "ON … [<condition>]",
+    "AS": "AS [<name>]",
+    "PER": "PER [<x>] IN {<reference>}",
+    "RETURN": "RETURN {<reference>}",
+    "FAIL": 'FAIL "<reason>"',
+}
+
+
+def parse_marks(text: str) -> tuple[list[str], list[Reference], list[str]]:
+    """The marks of a control line or sub-line: the names in `[…]`, the references in `{…}`
+    and the texts in `"…"`, each in order. Marks do not nest: what is inside quotes is not
+    read for other marks."""
+    names: list[str] = []
+    quoted: list[str] = []
+    spans = dict(find_references(text))
+    references: list[Reference] = []
+    starts = {span[0]: (span, ref) for span, ref in spans.items()}
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            end = text.find('"', i + 1)
+            if end > 0:
+                quoted.append(text[i + 1 : end])
+                i = end + 1
+                continue
+        elif char == "[":
+            end = text.find("]", i + 1)
+            if end > 0:
+                names.append(text[i + 1 : end].strip())
+                i = end + 1
+                continue
+        elif char == "{" and i in starts:
+            span, ref = starts[i]
+            references.append(ref)
+            i = span[1]
+            continue
+        i += 1
+    return names, references, quoted
+
+
+_CAP = re.compile(r"\s*\bAT MOST (\d+) TIMES?\b")
+
+
+def split_cap(text: str) -> tuple[str, int | None]:
+    """The text of a `GO` line without `AT MOST <n> TIMES`, and the cap."""
+    found = _CAP.search(text)
+    if found is None:
+        return text, None
+    return text[: found.start()] + text[found.end() :], int(found.group(1))
+
+
+_QUOTED = re.compile(r'"(.*)"')
+_COMPARE = re.compile(r"(\w+) (<=|>=|!=|contains|=|<|>) (.+)")
 
 
 def parse_literal(text: str) -> str | int | float | bool:
@@ -91,6 +139,28 @@ def parse_literal(text: str) -> str | int | float | bool:
         return float(text)
     m = _QUOTED.fullmatch(text)
     return m.group(1) if m else text
+
+
+def parse_condition(text: str) -> Condition | None:
+    """The condition inside `[…]` of an `ON` line (docs/20 · Conditions); None when it does
+    not parse."""
+    text = text.strip()
+    if text == "failed":
+        return Condition("failed")
+    if re.fullmatch(r"\d+", text):
+        return Condition("code", text)
+    if re.fullmatch(r"!\w+", text):
+        return Condition("false", text[1:])
+    if re.fullmatch(r"\w+", text):
+        return Condition("true", text)
+    m = _COMPARE.fullmatch(text)
+    if not m:
+        return None
+    return Condition("compare", m.group(1), m.group(2), parse_literal(m.group(3).strip()))
+
+
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|min|h|d)")
+_UNITS = {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "d": 86400}
 
 
 def parse_duration(text: str) -> timedelta | None:

@@ -1,21 +1,26 @@
-Feature: Readiness score
+FEATURE: Readiness score
 
-  Scenario: Main
-    Then list the checks in {config.checks_file}
-    Each check in {list_checks.checks} run "Score one check"
-      As: scores
-    Then sum {scores.results}
-      On total < 60 go to: Fix
+  SCENARIO: Main
+    THEN list the checks in {config.checks_file}
+    RUN [Score one check]
+      AS [scores]
+    THEN sum {scores.results}
+      ON [total < 60]
+        GO to [Fix]
 
-  Scenario: Score one check
-    Then score the check {each.check}
-    Return {score.value}
+  SCENARIO OUTLINE: Score one check
+    THEN score the check {check}
+    RETURN {score.value}
 
-  Scenario: Fix
-    Then fix the failing checks
-      As: fix_patch
-    And judge the fix with the rubric
+    PER [check] IN {list_checks.checks}
+      STOP ON FAILURE
+
+  SCENARIO: Fix
+    THEN fix the failing checks
+      AS [fix_patch]
+    AND judge the fix with the rubric
       """
       Pass if every failing check passes and none was removed.
       """
-      On rejected go to: Fix, at most 3 times
+      ON [rejected]
+        GO to [Fix] AT MOST 3 TIMES

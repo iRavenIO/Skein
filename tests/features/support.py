@@ -17,7 +17,7 @@ def copy_sample(tmp_path: Path) -> Path:
 
 def feature(root: Path, body: str) -> Path:
     path = root / "features/test.feature"
-    path.write_text("Feature: Test\n" + body)
+    path.write_text("FEATURE: Test\n" + body)
     return path
 
 

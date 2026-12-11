@@ -1,6 +1,6 @@
 # Step `assign`
 
-`Then assign {n:int} reviewers from {group}`
+`THEN assign {n:int} reviewers from {group}`
 
 Assign generated sample reviewers to merge request 42.
 
@@ -40,7 +40,7 @@ Timeout: 300 s
 ## Examples
 
 ```gherkin
-Then assign 2 reviewers from platform
+THEN assign 2 reviewers from platform
 ```
 
 Package `skein-sample` · interface 0

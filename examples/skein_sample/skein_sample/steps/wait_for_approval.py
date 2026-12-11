@@ -8,7 +8,7 @@ class WaitForApproval(Wait):
 
     pattern = "for approval from {user}"
     params = {"user": "the person who must approve"}
-    examples = ["Wait for approval from lead"]
+    examples = ["WAIT for approval from lead"]
     drivers = {"chat": ["ask_approval", "approval_state"]}
     outputs = {"approved_by": str}
     dry_outputs = {"approved_by": "sample-reviewer"}

@@ -59,6 +59,7 @@ class ProjectConfig:
     config: dict[str, Any] = field(default_factory=dict)
     env_defaults: dict[str, str] = field(default_factory=dict)
     max_output_bytes: int = 1048576
+    cache: bool = True  # the result cache of steps that ask for it (docs/20)
     problems: tuple[Problem, ...] = ()
 
 
@@ -164,7 +165,7 @@ class _Loader:
             self.problem(unknown, "unknown top-level table")
         tables = {name: self.table(data.get(name, {}), name) for name in known}
         skein = tables["skein"]
-        allowed = {"features", "config", "log_level", "wait", "max_output_bytes"}
+        allowed = {"features", "config", "log_level", "wait", "max_output_bytes", "cache"}
         for unknown in skein.keys() - allowed:
             self.problem(f"skein.{unknown}", "unknown setting")
         wait = self.string(skein.get("wait", "block"), "skein.wait")
@@ -177,6 +178,10 @@ class _Loader:
         if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
             self.problem("skein.max_output_bytes", "must be a positive integer")
             max_bytes = 1048576
+        cache = skein.get("cache", True)
+        if not isinstance(cache, bool):
+            self.problem("skein.cache", "must be true or false")
+            cache = True
         drivers = {}
         for name, value in tables["drivers"].items():
             binding = self.table(value, f"drivers.{name}")
@@ -256,6 +261,7 @@ class _Loader:
             config=self.expand(tables["config"]),
             env_defaults=self.mapping(tables["env"], "env"),
             max_output_bytes=max_bytes,
+            cache=cache,
             problems=tuple(self.problems),
         )
 

@@ -3,15 +3,16 @@ import pytest
 from skein.language.keywords import KeywordTable
 
 KEYWORDS: KeywordTable = {
-    "When": "start",
-    "Then": "task",
-    "Wait": "wait",
-    "Watch": "watch",
-    "Go to:": "scenario",
-    "Run": "scenario",
-    "Each": "scenario",
-    "Return": "scenario",
-    "Fail with": "scenario",
+    "START": "start",
+    "GIVEN": "task",
+    "WHEN": "task",
+    "THEN": "task",
+    "WAIT": "wait",
+    "WATCH": "watch",
+    "RUN": "scenario",
+    "GO": "scenario",
+    "RETURN": "scenario",
+    "FAIL": "scenario",
 }
 
 

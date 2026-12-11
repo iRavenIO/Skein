@@ -1,4 +1,4 @@
-"""The start kind: When lines."""
+"""The start kind: START lines."""
 
 from skein.kinds.attempts import reason_of
 from skein.kinds.base import BaseKind, capabilities
@@ -11,18 +11,20 @@ from skein.model.result import Failure, Outcome
 
 class StartKind(BaseKind):
     name = "start"
-    keywords = ("When",)
+    keywords = ("START",)
 
     def check(self, line: Line, definition: StepDef | None, plan: PlanView) -> list[Problem]:
         problems = super().check(line, definition, plan)
-        scenarios = plan.feature.scenarios
-        if not scenarios or not scenarios[0].lines or line != scenarios[0].lines[0]:
+        feature = plan.feature
+        entry = feature.root or (feature.scenarios[0] if feature.scenarios else None)
+        if entry is None or not entry.lines or line != entry.lines[0]:
+            where = "root line" if feature.root else "line of the first scenario"
             problems.append(
                 Problem(
                     "K002",
-                    "When must be the first line of the first scenario",
+                    f"START must be the first {where}",
                     line.location,
-                    "Move this When line to the feature entry.",
+                    "Move this START line to the feature entry.",
                 )
             )
         for cap in capabilities(line, definition, plan):
@@ -30,9 +32,9 @@ class StartKind(BaseKind):
                 problems.append(
                     Problem(
                         "K003",
-                        f"When capability {cap.name} is not read-only",
+                        f"START capability {cap.name} is not read-only",
                         line.location,
-                        "Use only read-only capabilities in When.",
+                        "Use only read-only capabilities in START.",
                     )
                 )
         return problems

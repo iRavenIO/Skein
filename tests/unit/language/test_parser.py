@@ -1,18 +1,19 @@
+# skein: no-migrate  (the S069 cases below write keywords in the syntax of 0.2.0 on purpose)
 from datetime import timedelta
 
 import pytest
 
-from skein.language.keywords import KeywordTable, match_keyword
+from skein.language.keywords import KeywordTable, match_keyword, parse_condition, parse_marks
 from skein.language.parser import parse, parse_duration
-from skein.model.binding import Reference
+from skein.model.binding import Literal, Reference, Template
 from skein.model.feature import (
-    CodeCondition,
-    Each,
+    ROOT,
+    Condition,
     Fail,
     Feature,
     GoTo,
     Line,
-    OutputCondition,
+    Per,
     RetrySpec,
     Return,
     Run,
@@ -33,7 +34,7 @@ def codes(text: str, keywords: KeywordTable) -> list[tuple[str, int]]:
 
 
 def first_line(body: str, keywords: KeywordTable) -> Line:
-    feature = ok("Feature: F\n  Scenario: S\n" + body, keywords)
+    feature = ok("FEATURE: F\n  SCENARIO: S\n" + body, keywords)
     return feature.scenarios[0].lines[0]
 
 
@@ -41,7 +42,14 @@ def first_line(body: str, keywords: KeywordTable) -> Line:
 
 
 @pytest.mark.parametrize(
-    ("keyword", "kind"), [("When", "start"), ("Then", "task"), ("Wait", "wait")]
+    ("keyword", "kind"),
+    [
+        ("START", "start"),
+        ("GIVEN", "task"),
+        ("WHEN", "task"),
+        ("THEN", "task"),
+        ("WAIT", "wait"),
+    ],
 )
 def test_step_keywords(keywords: KeywordTable, keyword: str, kind: str) -> None:
     line = first_line(f"    {keyword} do the thing with {{input.x}}\n", keywords)
@@ -51,37 +59,69 @@ def test_step_keywords(keywords: KeywordTable, keyword: str, kind: str) -> None:
 
 def test_watch_keyword_in_background(keywords: KeywordTable) -> None:
     feature = ok(
-        "Feature: F\n  Background:\n    Watch every step\n    On fail go to: R\n"
-        "  Scenario: R\n    Then x\n",
+        "FEATURE: F\n  BACKGROUND:\n    WATCH every step\n    ON [failed]\n      GO to [R]\n"
+        "  SCENARIO: R\n    THEN x\n",
         keywords,
     )
     bg = feature.background
     assert [w.text for w in bg.watch_lines] == ["every step"]
-    assert bg.watch_lines[0].kind == "watch" and bg.on_fail == "R"
+    assert bg.watch_lines[0].kind == "watch" and bg.handler == "R"
 
 
 def test_and_but_take_the_keyword_above(keywords: KeywordTable) -> None:
-    feature = ok("Feature: F\n  Scenario: S\n    Wait a\n    And b\n    But c\n", keywords)
+    feature = ok("FEATURE: F\n  SCENARIO: S\n    WAIT a\n    AND b\n    BUT c\n", keywords)
     lines = feature.scenarios[0].lines
     assert [(x.keyword, x.written_keyword, x.kind) for x in lines] == [
-        ("Wait", "Wait", "wait"),
-        ("Wait", "And", "wait"),
-        ("Wait", "But", "wait"),
+        ("WAIT", "WAIT", "wait"),
+        ("WAIT", "AND", "wait"),
+        ("WAIT", "BUT", "wait"),
     ]
 
 
 def test_keyword_needs_a_word_boundary(keywords: KeywordTable) -> None:
-    assert match_keyword("Thenx", keywords) is None
-    assert match_keyword("Runner", keywords) is None
-    assert match_keyword("Go to: X", keywords) == ("Go to:", "X")
-    assert match_keyword('Fail with "r"', keywords) == ("Fail with", '"r"')
+    assert match_keyword("THENx", keywords) is None
+    assert match_keyword("RUNNER", keywords) is None
+    assert match_keyword("GO to [X]", keywords) == ("GO", "to [X]")
+    assert match_keyword('FAIL with "r"', keywords) == ("FAIL", 'with "r"')
 
 
 def test_longest_keyword_wins() -> None:
-    table = {"Fail": "task", "Fail with": "scenario", "Go": "task", "Go to:": "scenario"}
-    assert match_keyword('Fail with "x"', table) == ("Fail with", '"x"')
-    assert match_keyword("Go to: S", table) == ("Go to:", "S")
-    assert match_keyword("Fail hard", table) == ("Fail", "hard")
+    table = {"FAIL": "task", "FAIL WITH": "scenario", "GO": "task", "GO TO": "scenario"}
+    assert match_keyword('FAIL WITH "x"', table) == ("FAIL WITH", '"x"')
+    assert match_keyword("GO TO S", table) == ("GO TO", "S")
+    assert match_keyword("FAIL hard", table) == ("FAIL", "hard")
+
+
+@pytest.mark.parametrize(
+    ("written", "capitals"),
+    [
+        ("Then x", "THEN"),
+        ("then x", "THEN"),
+        ("Scenario: S", "SCENARIO:"),
+        ("Go to: S", "GO"),
+        ("When x", "WHEN"),
+        ("As [x]", "AS"),
+    ],
+)
+def test_a_keyword_that_is_not_in_capitals_is_s069(
+    keywords: KeywordTable, written: str, capitals: str
+) -> None:
+    if written.startswith(("Scenario", "As ")):
+        text = f"FEATURE: F\n  SCENARIO: S\n    THEN a\n      {written}\n"
+        line = 4
+        if written.startswith("Scenario"):
+            text, line = f"FEATURE: F\n  {written}\n    THEN a\n", 2
+    else:  # a step or control keyword at the start of a block
+        text, line = f"FEATURE: F\n  SCENARIO: S\n    {written}\n", 3
+    _, problems = parse(text, keywords)
+    wrong = [p for p in problems if p.code == "S069"]
+    assert len(wrong) == 1 and wrong[0].hint is not None and capitals in wrong[0].hint
+    assert wrong[0].location is not None and wrong[0].location.line == line
+
+
+def test_small_letters_of_a_sub_line_keyword_are_ordinary_text(keywords: KeywordTable) -> None:
+    line = first_line("    THEN list the files\n      in the folder {input.x}\n", keywords)
+    assert line.text == "list the files in the folder {input.x}"
 
 
 # -- control lines ----------------------------------------------------------
@@ -90,14 +130,12 @@ def test_longest_keyword_wins() -> None:
 @pytest.mark.parametrize(
     ("text", "control"),
     [
-        ("Go to: Assign reviewers", GoTo("Assign reviewers")),
-        ('Run "Score"', Run("Score")),
-        (
-            'Each check in {list_checks.checks} run "Score one check"',
-            Each("check", Reference("ref", ("list_checks", "checks")), "Score one check"),
-        ),
-        ("Return {score.value}", Return(Reference("ref", ("score", "value")))),
-        ('Fail with "no reviewers"', Fail("no reviewers")),
+        ("GO to [Assign reviewers]", GoTo("Assign reviewers")),
+        ("GO back to [Fix] AT MOST 3 TIMES", GoTo("Fix", 3)),
+        ("GO to [Fix] again, AT MOST 1 TIMES, please", GoTo("Fix", 1)),
+        ("RUN [Score]", Run("Score")),
+        ("RETURN {score.value}", Return(Reference("ref", ("score", "value")))),
+        ('FAIL with "no reviewers"', Fail("no reviewers")),
     ],
 )
 def test_control_lines(keywords: KeywordTable, text: str, control: object) -> None:
@@ -107,10 +145,92 @@ def test_control_lines(keywords: KeywordTable, text: str, control: object) -> No
 
 @pytest.mark.parametrize(
     "text",
-    ["Go to:", "Run Score", 'Each check run "S"', "Return score.value", "Fail with reason"],
+    [
+        "GO to",
+        "GO to [A] [B]",
+        "RUN Score",
+        "RUN [A] [B]",
+        "RETURN score.value",
+        "RETURN {a.b} {c.d}",
+        "FAIL with reason",
+        'FAIL "a" "b"',
+    ],
 )
 def test_malformed_control_lines(keywords: KeywordTable, text: str) -> None:
-    assert codes(f"Feature: F\n  Scenario: S\n    {text}\n", keywords) == [("S020", 3)]
+    assert codes(f"FEATURE: F\n  SCENARIO: S\n    {text}\n", keywords) == [("S070", 3)]
+
+
+def test_the_free_text_of_control_lines_is_not_checked(keywords: KeywordTable) -> None:
+    line = first_line("    RUN the second part [Score] now, {not a ref\n", keywords)
+    assert line.control == Run("Score")
+
+
+def test_marks_do_not_nest() -> None:
+    names, refs, quoted = parse_marks('see [A] and {x.y} and "q [B] {z.w}" then [C]')
+    assert (names, quoted) == (["A", "C"], ["q [B] {z.w}"])
+    assert refs == [Reference("ref", ("x", "y"))]
+
+
+# -- continuation -------------------------------------------------------------
+
+
+def test_a_step_sentence_goes_on_over_lines(keywords: KeywordTable) -> None:
+    line = first_line(
+        "    THEN the answer to {ticket.issue}\n      is written from {evidence.value}\n"
+        "      AS [answer]\n",
+        keywords,
+    )
+    assert line.text == "the answer to {ticket.issue} is written from {evidence.value}"
+    assert line.sublines.as_name == "answer"
+    three = first_line("    THEN a\n      b\n      c\n", keywords)
+    assert three.text == "a b c"
+
+
+def test_a_continuation_after_a_sub_line_or_under_another_line_is_s071(
+    keywords: KeywordTable,
+) -> None:
+    after = "FEATURE: F\n  SCENARIO: S\n    THEN a\n      AS [x]\n      more text\n"
+    assert codes(after, keywords) == [("S071", 5)]
+    under_run = (
+        "FEATURE: F\n  SCENARIO: S\n    RUN [T]\n      more text\n  SCENARIO: T\n    THEN a\n"
+    )
+    assert codes(under_run, keywords) == [("S071", 4)]
+    after_run_sub = (
+        "FEATURE: F\n  SCENARIO: S\n    RUN [T]\n      AS [x]\n      more\n"
+        "  SCENARIO: T\n    THEN a\n"
+    )
+    assert codes(after_run_sub, keywords) == [("S071", 5)]
+
+
+# -- conditions ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "condition"),
+    [
+        ("failed", Condition("failed")),
+        ("valid", Condition("true", "valid")),
+        ("!valid", Condition("false", "valid")),
+        ("2", Condition("code", "2")),
+        ("level = poor", Condition("compare", "level", "=", "poor")),
+        ('level = "two words"', Condition("compare", "level", "=", "two words")),
+        ("level != poor", Condition("compare", "level", "!=", "poor")),
+        ("total < 60", Condition("compare", "total", "<", 60)),
+        ("total <= 60", Condition("compare", "total", "<=", 60)),
+        ("total > 2.5", Condition("compare", "total", ">", 2.5)),
+        ("total >= 60", Condition("compare", "total", ">=", 60)),
+        ("ok = true", Condition("compare", "ok", "=", True)),
+        ("ok = false", Condition("compare", "ok", "=", False)),
+        ("names contains alice", Condition("compare", "names", "contains", "alice")),
+    ],
+)
+def test_conditions(text: str, condition: Condition) -> None:
+    assert parse_condition(text) == condition
+
+
+@pytest.mark.parametrize("text", ["", "a b", "total<60", "total ~ 60", "= 3", "level ="])
+def test_a_text_that_is_not_a_condition(text: str) -> None:
+    assert parse_condition(text) is None
 
 
 # -- sub-lines ----------------------------------------------------------------
@@ -118,11 +238,11 @@ def test_malformed_control_lines(keywords: KeywordTable, text: str) -> None:
 
 def test_as_retry_timeout_with(keywords: KeywordTable) -> None:
     line = first_line(
-        "    Then collect {input.mr}\n"
-        "      As: collect\n"
-        "      Retry 5 times every 10 s\n"
-        "      Timeout 2 h\n"
-        "      With gitlab = gitlab_public\n",
+        "    THEN collect {input.mr}\n"
+        "      AS [collect]\n"
+        "      RETRY 5 TIMES EVERY 10 s\n"
+        "      TIMEOUT 2 h\n"
+        "      WITH gitlab = gitlab_public\n",
         keywords,
     )
     sub = line.sublines
@@ -134,42 +254,86 @@ def test_as_retry_timeout_with(keywords: KeywordTable) -> None:
 
 def test_routes(keywords: KeywordTable) -> None:
     line = first_line(
-        "    Then judge\n"
-        "      On high_risk go to: Ask\n"
-        "      On 2 go to: Ask\n"
-        "      On total < 60 go to: Fix\n"
-        '      On risk is not "low" go to: Fix\n'
-        "      On ok is true go to: Done, at most 3 times\n"
-        "      On names contains alice go to: Fix, at most 1 time\n"
-        "      On fail go to: Recover\n",
+        "    THEN judge\n"
+        "      ON the risk is [high_risk]\n"
+        "        GO to [Ask]\n"
+        "      ON [2]\n"
+        "        GO to [Ask]\n"
+        "      ON [total < 60]\n"
+        "        GO to [Fix]\n"
+        '      ON [risk != "low"]\n'
+        "        GO to [Fix]\n"
+        "      ON [ok = true]\n"
+        "        GO to [Done] AT MOST 3 TIMES\n"
+        "      ON [names contains alice]\n"
+        "        GO to [Fix] AT MOST 1 TIMES\n"
+        "      ON [!valid]\n"
+        "        GO to [Fix]\n"
+        "      ON [failed]\n"
+        "        GO to [Recover]\n",
         keywords,
     )
     routes = line.sublines.routes
     assert [r.condition for r in routes] == [
-        CodeCondition("high_risk"),
-        CodeCondition(2),
-        OutputCondition("total", "<", 60),
-        OutputCondition("risk", "is not", "low"),
-        OutputCondition("ok", "is", True),
-        OutputCondition("names", "contains", "alice"),
+        Condition("true", "high_risk"),
+        Condition("code", "2"),
+        Condition("compare", "total", "<", 60),
+        Condition("compare", "risk", "!=", "low"),
+        Condition("compare", "ok", "=", True),
+        Condition("compare", "names", "contains", "alice"),
+        Condition("false", "valid"),
+        Condition("failed"),
     ]
-    assert [r.cap for r in routes] == [None, None, None, None, 3, 1]
-    assert [r.target for r in routes] == ["Ask", "Ask", "Fix", "Fix", "Done", "Fix"]
-    assert line.sublines.on_fail == "Recover"
-    assert routes[2].location.line == 6
+    assert [r.cap for r in routes] == [None, None, None, None, 3, 1, None, None]
+    assert [r.target for r in routes] == [
+        "Ask",
+        "Ask",
+        "Fix",
+        "Fix",
+        "Done",
+        "Fix",
+        "Fix",
+        "Recover",
+    ]
+    assert routes[2].location.line == 8
 
 
-def test_keep_going_and_doc_string(keywords: KeywordTable) -> None:
+def test_on_needs_exactly_one_go(keywords: KeywordTable) -> None:
+    base = "FEATURE: F\n  SCENARIO: S\n    THEN a\n"
+    assert codes(base + "      ON [2]\n", keywords) == [("S074", 4)]
+    two = base + "      ON [2]\n        GO to [S]\n        GO to [S]\n"
+    assert codes(two, keywords) == [("S074", 4)]
+    other = base + "      ON [2]\n        THEN b\n"
+    assert codes(other, keywords) == [("S074", 4)]
+    assert codes(base + "      GO to [S]\n", keywords) == [("S074", 4)]
+    assert codes(base + "      ON the thing\n        GO to [S]\n", keywords) == [("S070", 4)]
+    assert codes(base + "      ON [a b]\n        GO to [S]\n", keywords) == [("S075", 4)]
+
+
+def test_doc_string_and_table(keywords: KeywordTable) -> None:
     feature = ok(
-        "Feature: F\n  Scenario: S\n"
-        '    Each x in {input.xs} run "T"\n      Keep going\n'
-        '    Then judge\n      """\n      Pass if fine.\n      """\n'
-        "  Scenario: T\n    Then y\n",
+        "FEATURE: F\n  SCENARIO: S\n"
+        '    THEN judge\n      """\n      Pass if fine.\n      """\n'
+        "    THEN fill\n      | name | value |\n      | a    | {input.x} |\n"
+        "      | b    | x {input.y} z |\n  SCENARIO: T\n    THEN y\n",
         keywords,
     )
-    each, judge = feature.scenarios[0].lines
-    assert each.sublines.keep_going is True
+    judge, fill = feature.scenarios[0].lines
     assert judge.sublines.doc_string == "Pass if fine."
+    table = fill.sublines.table
+    assert table is not None and table.header == ("name", "value")
+    assert table.rows == (
+        (Literal("a"), Reference("input", ("x",))),
+        (Literal("b"), Template(("x ", Reference("input", ("y",)), " z"))),
+    )
+
+
+def test_table_problems(keywords: KeywordTable) -> None:
+    base = "FEATURE: F\n  SCENARIO: S\n    THEN a\n"
+    assert codes(base + "      | a | b |\n      | c |\n", keywords) == [("S077", 5)]
+    assert codes(base + "      | a | b\n", keywords) == [("S077", 4)]
+    both = base + '      """\n      x\n      """\n      | a |\n'
+    assert codes(both, keywords) == [("S078", 7)]
 
 
 @pytest.mark.parametrize(
@@ -182,22 +346,23 @@ def test_durations(value: str, seconds: float) -> None:
 
 def test_subline_problems(keywords: KeywordTable) -> None:
     text = (
-        "Feature: F\n  Scenario: S\n    Then x\n"
-        "      As: a\n"
-        "      As: b\n"  # 5 twice
-        "      Timeout soon\n"  # 6 bad duration
-        "      Keep going\n"  # 7 not under Each
-        "      Please hurry\n"  # 8 unknown
-        "      On fail go to: R, at most 2 times\n"  # 9 cap on fail
-        "      On the moon go to: R\n"  # 10 bad condition
+        "FEATURE: F\n  SCENARIO: S\n    THEN x\n"
+        "      AS [a]\n"
+        "      AS [b]\n"  # 5 twice
+        "      TIMEOUT soon\n"  # 6 bad duration
+        "      STOP ON FAILURE\n"  # 7 not under PER
+        "      RETRY often\n"  # 8 not a retry
+        "      ON [failed]\n"  # 9 no GO
+        "      ON [the moon]\n"  # 10 bad condition
+        "        GO to [R]\n"
     )
     assert codes(text, keywords) == [
         ("S031", 5),
         ("S032", 6),
-        ("S033", 7),
+        ("S034", 7),
         ("S030", 8),
-        ("S030", 9),
-        ("S030", 10),
+        ("S074", 9),
+        ("S075", 10),
     ]
 
 
@@ -206,8 +371,8 @@ def test_subline_problems(keywords: KeywordTable) -> None:
 
 def test_feature_description_and_tags(keywords: KeywordTable) -> None:
     feature = ok(
-        "@needs:network:internal\nFeature: Route\n  Sends each MR.\n  Second line.\n\n"
-        "  @needs:gpu\n  Scenario: Main\n    @needs:container\n    Then x\n",
+        "@needs:network:internal\nFEATURE: Route\n  Sends each MR.\n  Second line.\n\n"
+        "  @needs:gpu\n  SCENARIO: Main\n    @needs:container\n    THEN x\n",
         keywords,
     )
     assert feature.name == "Route" and feature.tags == ("needs:network:internal",)
@@ -217,7 +382,7 @@ def test_feature_description_and_tags(keywords: KeywordTable) -> None:
 
 
 def test_feature_must_come_first(keywords: KeywordTable) -> None:
-    feature, problems = parse("Scenario: S\n  Then x\n", keywords)
+    feature, problems = parse("SCENARIO: S\n  THEN x\n", keywords)
     assert feature is None and [p.code for p in problems] == ["S063"]
 
 
@@ -228,39 +393,75 @@ def test_empty_file(keywords: KeywordTable) -> None:
 
 def test_background_rules(keywords: KeywordTable) -> None:
     text = (
-        "Feature: F\n  Background:\n    Watch a\n  Background:\n    Watch b\n"
-        "  Scenario: S\n    Then x\n  Background:\n    Watch c\n"
+        "FEATURE: F\n  BACKGROUND:\n    WATCH a\n  BACKGROUND:\n    WATCH b\n"
+        "  SCENARIO: S\n    THEN x\n  BACKGROUND:\n    WATCH c\n"
     )
     assert codes(text, keywords) == [("S064", 4), ("S064", 8)]
-    late = "Feature: F\n  Scenario: S\n    Then x\n  Background:\n    Watch c\n"
+    late = "FEATURE: F\n  SCENARIO: S\n    THEN x\n  BACKGROUND:\n    WATCH c\n"
     assert codes(late, keywords) == [("S065", 4)]
+    after_root = "FEATURE: F\n  THEN x\n  BACKGROUND:\n    WATCH c\n"
+    assert codes(after_root, keywords) == [("S065", 3)]
 
 
 def test_unique_scenario_names(keywords: KeywordTable) -> None:
-    text = "Feature: F\n  Scenario: S\n    Then x\n  Scenario: S\n    Then y\n"
+    text = "FEATURE: F\n  SCENARIO: S\n    THEN x\n  SCENARIO: S\n    THEN y\n"
     assert codes(text, keywords) == [("S062", 4)]
 
 
+def test_scenario_names_have_letters_digits_spaces_underscores_and_hyphens(
+    keywords: KeywordTable,
+) -> None:
+    ok("FEATURE: F\n  SCENARIO: Fix it_2-b\n    THEN x\n", keywords)
+    assert codes("FEATURE: F\n  SCENARIO: Fix (it)\n    THEN x\n", keywords) == [("S073", 2)]
+    assert codes("FEATURE: F\n  SCENARIO: (root)\n    THEN x\n", keywords) == [("S073", 2)]
+
+
 def test_return_only_last(keywords: KeywordTable) -> None:
-    text = "Feature: F\n  Scenario: S\n    Return {a.b}\n    Then x\n"
+    text = "FEATURE: F\n  SCENARIO: S\n    RETURN {a.b}\n    THEN x\n"
     assert codes(text, keywords) == [("S061", 3)]
 
 
 def test_and_as_first_line(keywords: KeywordTable) -> None:
-    assert codes("Feature: F\n  Scenario: S\n    And x\n", keywords) == [("S060", 3)]
-    assert codes("Feature: F\n  Background:\n    But x\n", keywords) == [("S060", 3)]
+    assert codes("FEATURE: F\n  SCENARIO: S\n    AND x\n", keywords) == [("S060", 3)]
+    assert codes("FEATURE: F\n  BACKGROUND:\n    BUT x\n", keywords) == [("S060", 3)]
+    after_run = "FEATURE: F\n  SCENARIO: S\n    RUN [T]\n    AND x\n  SCENARIO: T\n    THEN y\n"
+    assert codes(after_run, keywords) == [("S060", 4)]
+    root = "FEATURE: F\n  AND x\n"
+    assert codes(root, keywords) == [("S060", 2)]
 
 
 def test_line_without_keyword(keywords: KeywordTable) -> None:
-    assert codes("Feature: F\n  Scenario: S\n    collect the files\n", keywords) == [("S066", 3)]
+    text = "FEATURE: F\n  SCENARIO: S\n    THEN a\n    collect the files\n"
+    assert codes(text, keywords) == [("S066", 4)]
+    assert codes("FEATURE: F\n  SCENARIO: S\n    collect the files\n", keywords) == [("S066", 3)]
+    assert codes("FEATURE: F\n  THEN a\n  collect the files\n", keywords) == [("S066", 3)]
+
+
+def test_root_lines(keywords: KeywordTable) -> None:
+    feature = ok(
+        "FEATURE: F\n  Description.\n  BACKGROUND:\n    WATCH w\n"
+        "  START go\n  RUN [S]\n  SCENARIO: S\n    THEN x\n",
+        keywords,
+    )
+    assert feature.root is not None and feature.root.name == ROOT
+    assert [line.text for line in feature.root.lines] == ["go", "[S]"]
+    assert feature.root.location.line == 5
+    assert [s.name for s in feature.scenarios] == ["S"]
+    plain = ok("FEATURE: F\n  SCENARIO: S\n    THEN x\n", keywords)
+    assert plain.root is None
+
+
+def test_a_root_line_after_a_scenario_is_s072(keywords: KeywordTable) -> None:
+    text = "FEATURE: F\n  SCENARIO: S\n    THEN x\n  THEN y\n"
+    assert codes(text, keywords) == [("S072", 4)]
 
 
 def test_placement_by_kind_is_not_checked_here(keywords: KeywordTable) -> None:
-    ok("Feature: F\n  Scenario: S\n    Then x\n    When y\n    Watch z\n", keywords)
+    ok("FEATURE: F\n  SCENARIO: S\n    THEN x\n    START y\n    WATCH z\n", keywords)
 
 
 def test_reference_errors_in_step_lines(keywords: KeywordTable) -> None:
-    _, problems = parse("Feature: F\n  Scenario: S\n    Then notify {}\n", keywords)
+    _, problems = parse("FEATURE: F\n  SCENARIO: S\n    THEN notify {}\n", keywords)
     assert [(p.code, p.location) for p in problems if p.location] == [
         ("S011", problems[0].location)
     ]
@@ -268,24 +469,101 @@ def test_reference_errors_in_step_lines(keywords: KeywordTable) -> None:
 
 
 def test_too_deep_and_dangling_tags(keywords: KeywordTable) -> None:
-    text = "Feature: F\n  Scenario: S\n        Then x\n    Then y\n    @needs:gpu\n"
+    text = "FEATURE: F\n  SCENARIO: S\n        THEN x\n    THEN y\n    @needs:gpu\n"
     assert codes(text, keywords) == [("S050", 3), ("S040", 5)]
 
 
 def test_many_errors_are_all_reported_in_line_order(keywords: KeywordTable) -> None:
     text = (
-        "Feature: F\n"  # 1
-        "  Scenario: S\n"  # 2
-        "    And first\n"  # 3 S060
-        "\tThen tab\n"  # 4 S001
+        "FEATURE: F\n"  # 1
+        "  SCENARIO: S\n"  # 2
+        "    AND first\n"  # 3 S060
+        "\tTHEN tab\n"  # 4 S001
         "    collect without keyword\n"  # 5 S066
-        "    Then fine\n"  # 6
-        "      Timeout never\n"  # 7 S032
-        "  Scenario: S\n"  # 8 S062
-        "    Run Score\n"  # 9 S020
+        "    THEN fine\n"  # 6
+        "      TIMEOUT never\n"  # 7 S032
+        "  SCENARIO: S\n"  # 8 S062
+        "    RUN Score\n"  # 9 S070
     )
     found = codes(text, keywords)
-    assert found == [("S060", 3), ("S001", 4), ("S066", 5), ("S032", 7), ("S062", 8), ("S020", 9)]
+    assert found == [("S060", 3), ("S001", 4), ("S066", 5), ("S032", 7), ("S062", 8), ("S070", 9)]
     feature, problems = parse(text, keywords)
     assert feature is not None and len(feature.scenarios) == 2
     assert all(isinstance(p, Problem) for p in problems)
+
+
+# -- outlines -----------------------------------------------------------------
+
+
+def test_an_outline_with_every_per_sub_line(keywords: KeywordTable) -> None:
+    feature = ok(
+        "FEATURE: F\n  RUN [T]\n"
+        "  SCENARIO OUTLINE: T\n    THEN a {t.x}\n    RETURN {a.b}\n\n"
+        "    PER [t] IN {input.items}\n      IN BATCHES OF 10\n      SAMPLE 20\n"
+        "      STOP ON FAILURE\n",
+        keywords,
+    )
+    outline = feature.scenarios[0]
+    assert outline.outline is True
+    assert outline.per == Per(
+        "t",
+        Reference("input", ("items",)),
+        batch=10,
+        sample=20,
+        stop_on_failure=True,
+        location=outline.per.location if outline.per else None,
+    )
+    assert outline.per is not None and outline.per.location is not None
+    assert outline.per.location.line == 7
+    chunks = ok(
+        "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    THEN a {t}\n"
+        "    PER [t] IN {input.f}\n      IN CHUNKS OF 64 MB\n",
+        keywords,
+    )
+    assert chunks.scenarios[0].per is not None
+    assert chunks.scenarios[0].per.chunk == 64 * 1024**2
+    assert chunks.scenarios[0].per.stop_on_failure is False
+
+
+def test_per_placement_is_s076(keywords: KeywordTable) -> None:
+    in_scenario = "FEATURE: F\n  SCENARIO: S\n    THEN a\n    PER [t] IN {input.x}\n"
+    assert codes(in_scenario, keywords) == [("S076", 4)]
+    none = "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    THEN a\n"
+    assert codes(none, keywords) == [("S076", 3)]
+    two = (
+        "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    THEN a\n"
+        "    PER [t] IN {input.x}\n    PER [u] IN {input.y}\n"
+    )
+    assert codes(two, keywords) == [("S076", 6)]
+    middle = "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    PER [t] IN {input.x}\n    THEN a\n"
+    assert codes(middle, keywords) == [("S076", 4)]
+    root = "FEATURE: F\n  THEN a\n  PER [t] IN {input.x}\n"
+    assert codes(root, keywords) == [("S076", 3)]
+    background = "FEATURE: F\n  BACKGROUND:\n    PER [t] IN {input.x}\n  THEN a\n"
+    assert codes(background, keywords) == [("S076", 3)]
+
+
+def test_per_marks_are_s070(keywords: KeywordTable) -> None:
+    head = "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    THEN a\n"
+    assert codes(head + "    PER [t] {input.x}\n", keywords) == [("S070", 5)]
+    assert codes(head + "    PER IN {input.x}\n", keywords) == [("S070", 5)]
+    assert codes(head + "    PER [t] IN\n", keywords) == [("S070", 5)]
+
+
+def test_per_sub_line_problems(keywords: KeywordTable) -> None:
+    head = "FEATURE: F\n  RUN [T]\n  SCENARIO OUTLINE: T\n    THEN a\n    PER [t] IN {input.x}\n"
+    assert codes(head + "      IN BATCHES OF 0\n", keywords) == [("S038", 6)]
+    assert codes(head + "      SAMPLE 0\n", keywords) == [("S038", 6)]
+    assert codes(head + "      IN CHUNKS OF 64 MiB\n", keywords) == [("S038", 6)]
+    both = head + "      IN BATCHES OF 5\n      IN CHUNKS OF 1 KB\n"
+    assert codes(both, keywords) == [("S038", 5)]
+    assert codes(head + "      SAMPLE 2\n      SAMPLE 3\n", keywords) == [("S031", 7)]
+    assert codes(head + "      THEN b\n", keywords) == [("S030", 6)]
+
+
+def test_an_as_name_has_letters_digits_and_underscores(keywords: KeywordTable) -> None:
+    # A name is the first part of a reference ({name.output}) and of a key (scenario.name).
+    for bad in ("my answer", "a.b", "x-y", ""):
+        text = f"FEATURE: F\n  SCENARIO: S\n    THEN a\n      AS [{bad}]\n"
+        assert codes(text, keywords) == [("S070", 4)], bad
+    assert first_line("    THEN a\n      AS [answer_2]\n", keywords).sublines.as_name == "answer_2"

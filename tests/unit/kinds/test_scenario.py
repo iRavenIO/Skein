@@ -25,7 +25,7 @@ def project(tmp_path: Path) -> Skein:
 
 def run(project: Skein, body: str, inputs: dict[str, Any] | None = None) -> Any:
     path = Path(project.root) / "test.feature"
-    path.write_text("Feature: Test\n" + body)
+    path.write_text("FEATURE: Test\n" + body)
     result = project.run(path, inputs, executor="inline")
     assert result.status == "passed", result.explain()
     return result
@@ -34,13 +34,14 @@ def run(project: Skein, body: str, inputs: dict[str, Any] | None = None) -> Any:
 def test_outputs_of_a_called_scenario_are_readable_by_the_caller(project: Skein) -> None:
     result = run(
         project,
-        "  Scenario: Main\n"
-        '    Run "Produce"\n'
-        "    Then make {inner.n}\n"
-        "      As: after\n"
-        "  Scenario: Produce\n"
-        "    Then make 7\n"
-        "      As: inner\n",
+        "  SCENARIO: Main\n"
+        "    RUN [Produce]\n"
+        "      AS [called]\n"
+        "    THEN make {produce.inner.n}\n"
+        "      AS [after]\n"
+        "  SCENARIO: Produce\n"
+        "    THEN make 7\n"
+        "      AS [inner]\n",
     )
     assert result.outputs("after") == {"n": 7}
     assert result.path == ("Main", "Produce")
@@ -51,15 +52,15 @@ def test_outputs_of_a_called_scenario_are_readable_by_the_caller(project: Skein)
 def test_return_value_under_as(project: Skein) -> None:
     result = run(
         project,
-        "  Scenario: Main\n"
-        '    Run "Produce"\n'
-        "      As: produced\n"
-        "    Then make {produced.value}\n"
-        "      As: after\n"
-        "  Scenario: Produce\n"
-        "    Then make 7\n"
-        "      As: inner\n"
-        "    Return {inner.n}\n",
+        "  SCENARIO: Main\n"
+        "    RUN [Produce]\n"
+        "      AS [produced]\n"
+        "    THEN make {produced.value}\n"
+        "      AS [after]\n"
+        "  SCENARIO: Produce\n"
+        "    THEN make 7\n"
+        "      AS [inner]\n"
+        "    RETURN {inner.n}\n",
     )
     assert result.outputs("produced") == {"value": 7}
     assert result.outputs("after") == {"n": 7}
@@ -68,17 +69,17 @@ def test_return_value_under_as(project: Skein) -> None:
 def test_a_scenario_without_return_commits_nothing_for_the_run_line(project: Skein) -> None:
     result = run(
         project,
-        '  Scenario: Main\n    Run "Produce"\n      As: produced\n'
-        "  Scenario: Produce\n    Then make 1\n      As: inner\n",
+        "  SCENARIO: Main\n    RUN [Produce]\n      AS [produced]\n"
+        "  SCENARIO: Produce\n    THEN make 1\n      AS [inner]\n",
     )
     with pytest.raises(KeyError):
         result.outputs("produced")
-    assert result.outputs("inner") == {"n": 1}
+    assert result.outputs("produce.inner") == {"n": 1}
 
 
 def test_return_in_the_entry_scenario_ends_the_run(project: Skein) -> None:
     result = run(
-        project, "  Scenario: Main\n    Then make 1\n      As: first\n    Return {first.n}\n"
+        project, "  SCENARIO: Main\n    THEN make 1\n      AS [first]\n    RETURN {first.n}\n"
     )
     assert result.outputs("first") == {"n": 1}
     assert [record["result"] for e in result.executions for record in e["attempts"]][0]["code"] == 0
@@ -87,17 +88,17 @@ def test_return_in_the_entry_scenario_ends_the_run(project: Skein) -> None:
 def test_a_run_line_produces_value_only_when_its_scenario_returns(project: Skein) -> None:
     path = Path(project.root) / "plan.feature"
     path.write_text(
-        "Feature: Test\n  Scenario: Main\n"
-        '    Run "Produce"\n      As: produced\n'
-        "    Then make {produced.value}\n      As: after\n"
-        "  Scenario: Produce\n    Then make 1\n      As: inner\n"
+        "FEATURE: Test\n  SCENARIO: Main\n"
+        "    RUN [Produce]\n      AS [produced]\n"
+        "    THEN make {produced.value}\n      AS [after]\n"
+        "  SCENARIO: Produce\n    THEN make 1\n      AS [inner]\n"
     )
     assert project.plan(path).problems
 
 
 NONE_RETURN = (
-    '  Scenario: Main\n    Run "Produce"\n      As: produced\n    Then make 2\n      As: after\n'
-    "  Scenario: Produce\n    Return {input.nothing?}\n"
+    "  SCENARIO: Main\n    RUN [Produce]\n      AS [produced]\n    THEN make 2\n      AS [after]\n"
+    "  SCENARIO: Produce\n    RETURN {input.nothing?}\n"
 )
 
 

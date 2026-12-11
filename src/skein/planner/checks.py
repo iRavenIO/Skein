@@ -8,13 +8,16 @@ from dataclasses import replace
 from typing import Any
 
 from skein.env.config import DriverBinding, ProjectConfig
+from skein.model.binding import Literal
 from skein.model.definitions import DriverDef, StepDef
-from skein.model.feature import Each, Feature, GoTo, Location, Run
+from skein.model.feature import Feature, GoTo, Location, Run, scenarios_of
 from skein.model.plan import BoundLine, Problem
 from skein.model.protocols import Executor, Kind, PlanView
 from skein.planner.bind import scenario_ref
 from skein.planner.dataflow import line_references
 from skein.planner.graph import FRAME_KINDS, HANDLER, Graph
+from skein.planner.scopes import root_scope
+from skein.sdk import rules as rules_module
 from skein.sdk.routes import problem as route_problem
 from skein.worker.values import matches_type
 
@@ -35,46 +38,120 @@ BAD_ROUTE = "P026"
 SECRET_IN_DEFAULTS = "P027"
 NO_DRY_OUTPUTS = "P028"
 UNKNOWN_SCENARIO = "K004"
+ENTRY_IS_OUTLINE = "K009"
+TARGET_IS_OUTLINE = "K010"
+UNSAFE_CACHE = "P032"
+TABLE_UNTAKEN = "P030"
+RULE_BROKEN = "P031"
 
-RESERVED = ("input", "config", "each", "run")
+NAMESPACES = ("input", "config", "each", "run")
+RESERVED = NAMESPACES
+KEYWORD_WORDS = frozenset(
+    [
+        "FEATURE",
+        "BACKGROUND",
+        "SCENARIO",
+        "OUTLINE",
+        "START",
+        "GIVEN",
+        "WHEN",
+        "THEN",
+        "AND",
+        "BUT",
+        "WAIT",
+        "WATCH",
+        "RUN",
+        "GO",
+        "RETURN",
+        "FAIL",
+        "AS",
+        "ON",
+        "RETRY",
+        "TIMEOUT",
+        "WITH",
+        "PER",
+        "IN",
+        "SAMPLE",
+        "STOP",
+    ]
+)
 NEEDS = "needs:"
 
 
-def check_names(feature: Feature, lines: Sequence[BoundLine]) -> list[Problem]:
-    """Reference names are unique in a feature and never a reserved word."""
+def is_reserved(name: str) -> bool:
+    """A keyword in any letter case, or a namespace (docs/20 · Reserved words)."""
+    return name.lower() in NAMESPACES or name.upper() in KEYWORD_WORDS
+
+
+def check_names(feature: Feature, lines: Sequence[BoundLine], graph: Graph) -> list[Problem]:
+    """Names are unique in their scope and never reserved (docs/20 · Scopes)."""
     problems: list[Problem] = []
-    scenarios = {scenario_ref(s.name): s.location for s in feature.scenarios}
-    for name, location in scenarios.items():
-        if name in RESERVED:
-            problems.append(_reserved(name, location))
-    seen: set[str] = set()
-    for bound in lines:
+    root = root_scope(feature)
+    snakes: dict[str, Location] = {}
+    for scenario in feature.scenarios:
+        snake = scenario_ref(scenario.name)
+        if is_reserved(scenario.name) or is_reserved(snake):
+            problems.append(_reserved(scenario.name, scenario.location))
+        elif snake in snakes:
+            problems.append(
+                Problem(
+                    DUPLICATE_NAME,
+                    f"two scenarios are named {snake} in snake_case",
+                    scenario.location,
+                    f"Rename one; the other is on line {snakes[snake].line}.",
+                )
+            )
+        else:
+            snakes[snake] = scenario.location
+        if scenario.per is not None and is_reserved(scenario.per.var):
+            problems.append(_reserved(scenario.per.var, scenario.per.location or scenario.location))
+    scope_of = [graph.scenario_of[node] or root for node in range(len(lines))]
+    in_root: dict[str, Location] = {}
+    for node, bound in enumerate(lines):
+        if bound.ref_name and scope_of[node] == root:
+            in_root.setdefault(bound.ref_name, bound.line.location)
+    seen: dict[str, set[str]] = {}
+    for node, bound in enumerate(lines):
         ref, at = bound.ref_name, bound.line.location
         target = getattr(bound.line.control, "target", "")
         if not ref:
             continue
-        if ref in RESERVED:
+        scope = scope_of[node]
+        # docs/20 · Reserved words: an AS name, a scenario name or a PER variable. The name
+        # a step gets from its own name is only checked against the namespaces.
+        written = bound.line.sublines.as_name is not None
+        if is_reserved(ref) if written else ref in NAMESPACES:
             problems.append(_reserved(ref, at))
-        elif ref in seen:
+        elif ref in seen.setdefault(scope, set()):
             problems.append(
                 Problem(
                     DUPLICATE_NAME,
                     f"two lines are named {ref}",
                     at,
-                    "Give one of them another name with As:.",
+                    "Give one of them another name with AS.",
                 )
             )
-        elif ref in scenarios and scenario_ref(target) != ref:
+        elif scope != root and ref in in_root:
+            problems.append(
+                Problem(
+                    DUPLICATE_NAME,
+                    f"{ref} is already the name of the line at {in_root[ref].line} "
+                    "in the root scope",
+                    at,
+                    "Give one of the two lines another name with AS.",
+                )
+            )
+        elif ref in snakes and scenario_ref(target) != ref:
             problems.append(
                 Problem(
                     DUPLICATE_NAME,
                     f"{ref} is already the name of a scenario",
                     at,
-                    "Name this line with As:.",
+                    "Name this line with AS.",
                 )
             )
         else:
-            seen.add(ref)
+            seen[scope].add(ref)
     return problems
 
 
@@ -83,12 +160,12 @@ def _reserved(name: str, location: Location) -> Problem:
         RESERVED_NAME,
         f"{name} is a reserved word",
         location,
-        f"Reserved: {', '.join(RESERVED)}. Choose another name.",
+        "Reserved: the keywords in any letter case, and " + ", ".join(NAMESPACES) + ".",
     )
 
 
 def required_inputs(lines: Sequence[BoundLine], start: StepDef | None) -> tuple[str, ...]:
-    """Every `{input.x}` of the feature, then the extra parameters of the `When` step."""
+    """Every `{input.x}` of the feature, then the extra parameters of the `START` step."""
     names: list[str] = []
     for name in _input_names(lines):
         if name not in names:
@@ -134,26 +211,30 @@ def check_loops(graph: Graph) -> list[Problem]:
         line = bound.line
         for route in line.sublines.routes:
             target = graph.first_line.get(route.target)
-            if route.cap is None and target is not None and _reaches(graph, target, node):
+            if (
+                route.condition.kind != "failed"
+                and route.cap is None
+                and target is not None
+                and _reaches(graph, target, node)
+            ):
                 problems.append(
                     Problem(
                         UNCAPPED_LOOP,
                         f"the route to {route.target!r} can come back to this line",
                         route.location,
-                        "End the route with , at most N times.",
+                        "End the GO line under the route with AT MOST N TIMES.",
                     )
                 )
         control = line.control
-        if isinstance(control, GoTo):
+        if isinstance(control, GoTo) and control.cap is None:
             target = graph.first_line.get(control.target)
             if target is not None and _reaches(graph, target, node):
                 problems.append(
                     Problem(
                         UNCAPPED_LOOP,
-                        f"Go to: {control.target} can come back to this line",
+                        f"GO to [{control.target}] can come back to this line",
                         line.location,
-                        "A jump back needs a cap, so use a route: On <code> go to: "
-                        f"{control.target}, at most N times.",
+                        f"A jump back needs a cap: GO back to [{control.target}] AT MOST N TIMES.",
                     )
                 )
     return problems
@@ -180,12 +261,12 @@ def _reaches(graph: Graph, start: int, goal: int) -> bool:
 
 
 def check_calls(graph: Graph, feature: Feature) -> list[Problem]:
-    """A scenario may not reach itself through `Run` or `Each`, jumps included."""
+    """A scenario may not reach itself through `RUN`, jumps included."""
     calls: dict[str, list[tuple[str, Location]]] = {}
-    for scenario in feature.scenarios:
+    for scenario in scenarios_of(feature):
         for node in sorted(graph.frame_nodes(scenario.name)):
             control = graph.lines[node].line.control
-            if isinstance(control, Run | Each):
+            if isinstance(control, Run):
                 calls.setdefault(scenario.name, []).append(
                     (control.target, graph.lines[node].line.location)
                 )
@@ -209,7 +290,7 @@ def check_calls(graph: Graph, feature: Feature) -> list[Problem]:
                 visit(target, [*path, target])
         state[name] = 2
 
-    for scenario in feature.scenarios:
+    for scenario in scenarios_of(feature):
         if not state.get(scenario.name):
             visit(scenario.name, [scenario.name])
     return problems
@@ -450,6 +531,56 @@ def check_dry_run(
     ]
 
 
+def check_literal_rules(bound: BoundLine, step: StepDef | None) -> list[Problem]:
+    """A literal parameter that breaks the step's rules (`P031`)."""
+    if step is None:
+        return []
+    problems = []
+    for name, text in step.rules.items():
+        binding = bound.params.get(name)
+        if not isinstance(binding, Literal):
+            continue
+        _, broken = rules_module.check(binding.value, rules_module.parse(text))
+        if broken:
+            problems.append(
+                Problem(
+                    RULE_BROKEN,
+                    f"parameter {name} breaks its rules ({text}): {', '.join(broken)}",
+                    bound.line.location,
+                    "Change the value, or give a reference: its rules are checked at run time.",
+                )
+            )
+    return problems
+
+
+def check_cache(bound: BoundLine, step: StepDef | None) -> list[Problem]:
+    """`cache=True` on a line that is not safe (`P032`)."""
+    if step is None or not step.cache or bound.safe:
+        return []
+    return [
+        Problem(
+            UNSAFE_CACHE,
+            f"step {step.name} asks for the result cache, but this line is not safe to repeat",
+            bound.line.location,
+            "Cache only steps whose drivers are read-only or idempotent.",
+        )
+    ]
+
+
+def check_tables(bound: BoundLine, step: StepDef | None) -> list[Problem]:
+    """A data table under a step that takes none (`P030`)."""
+    if step is None or "table" not in bound.params or step.table:
+        return []
+    return [
+        Problem(
+            TABLE_UNTAKEN,
+            f"step {step.name} takes no table",
+            bound.line.location,
+            "Give the step a parameter named table, or remove the table.",
+        )
+    ]
+
+
 def check_description(bound: BoundLine, step: StepDef | None) -> list[Problem]:
     """Every step says what it does, for people and for the catalog."""
     if step is None or step.description.strip():
@@ -485,8 +616,10 @@ def check_routes(lines: Sequence[BoundLine], steps: Mapping[str, StepDef]) -> li
     for bound in lines:
         step = steps.get(bound.step_id or "")
         for route in bound.line.sublines.routes:
-            if bound.line.control is not None:
+            if bound.line.control is not None and route.condition.kind != "failed":
                 message: str | None = "a route belongs under a step line"
+            elif bound.line.control is not None:
+                continue  # ON [failed] under a RUN line: the local handler
             elif step is None:
                 continue
             else:
@@ -504,30 +637,53 @@ def check_routes(lines: Sequence[BoundLine], steps: Mapping[str, StepDef]) -> li
 
 
 def check_targets(feature: Feature) -> list[Problem]:
-    """A route, a line's `On fail` and the Background `On fail` name an existing scenario.
-    (`Go to`, `Run` and `Each` are checked by the scenario kind with the same code.)"""
+    """`RUN`, `GO`, a route and the handler name an existing scenario (K004); `GO`, a route
+    and a handler never name an outline (K010); the entry is not an outline (K009)."""
     names = [scenario.name for scenario in feature.scenarios]
+    outlines = {scenario.name for scenario in feature.scenarios if scenario.outline}
     problems: list[Problem] = []
 
-    def unknown(target: str, location: Location | None, where: str) -> None:
-        if target in names:
-            return
-        close = difflib.get_close_matches(target, names, n=1)
-        hint = f"Did you mean {close[0]!r}?" if close else "Use the name of an existing scenario."
-        problems.append(
-            Problem(UNKNOWN_SCENARIO, f"unknown scenario {target!r} in {where}", location, hint)
-        )
+    def check(target: str, location: Location | None, where: str, may_run: bool = False) -> None:
+        if target not in names:
+            close = difflib.get_close_matches(target, names, n=1)
+            hint = (
+                f"Did you mean {close[0]!r}?" if close else "Use the name of an existing scenario."
+            )
+            problems.append(
+                Problem(UNKNOWN_SCENARIO, f"unknown scenario {target!r} in {where}", location, hint)
+            )
+        elif target in outlines and not may_run:
+            problems.append(
+                Problem(
+                    TARGET_IS_OUTLINE,
+                    f"{target!r} is an outline, so {where} cannot go to it",
+                    location,
+                    "An outline runs only through RUN, once per item.",
+                )
+            )
 
     background = feature.background
-    if background.on_fail is not None:
-        unknown(background.on_fail, background.location, "the Background 'On fail go to:'")
-    for scenario in feature.scenarios:
+    if background.handler is not None:
+        check(background.handler, background.location, "the BACKGROUND handler")
+    for scenario in scenarios_of(feature):
         for line in scenario.lines:
+            control = line.control
+            # An unknown target of RUN and GO is K004 of the scenario kind.
+            if isinstance(control, GoTo) and control.target in names:
+                check(control.target, line.location, "a GO line")
             for route in line.sublines.routes:
-                unknown(route.target, route.location, "a route")
-            if line.sublines.on_fail is not None:
-                unknown(line.sublines.on_fail, line.location, "'On fail go to:'")
+                check(route.target, route.location, "a route")
     for line in background.watch_lines:
         for route in line.sublines.routes:
-            unknown(route.target, route.location, "a route")
+            check(route.target, route.location, "a route")
+    if feature.root is None and feature.scenarios and feature.scenarios[0].outline:
+        first = feature.scenarios[0]
+        problems.append(
+            Problem(
+                ENTRY_IS_OUTLINE,
+                f"the run would start at the outline {first.name!r}",
+                first.location,
+                "Add root lines that RUN it, or put a SCENARIO before it.",
+            )
+        )
     return problems

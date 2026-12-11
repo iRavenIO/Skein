@@ -1,6 +1,6 @@
 # Step `wait_duration`
 
-`Wait {d:duration}`
+`WAIT {d:duration}`
 
 Wait for the supplied duration.
 
@@ -35,7 +35,7 @@ None.
 ## Examples
 
 ```gherkin
-Wait 2s
+WAIT 2s
 ```
 
 Package `skein-sample` · interface 0

@@ -563,7 +563,7 @@ wheels = [
 
 [[package]]
 name = "skein"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
@@ -601,7 +601,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "skein", specifier = ">=0.2,<1" }]
+requires-dist = [{ name = "skein", editable = "." }]
 
 [[package]]
 name = "types-pyyaml"

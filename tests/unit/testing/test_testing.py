@@ -11,10 +11,10 @@ from skein.testing import contract_suite, fake, plan_feature, run_feature
 ROOT = Path(__file__).parents[3]
 FIXTURES = ROOT / "examples/skein_sample/fixtures"
 STRAIGHT = (
-    "Feature: Straight\n"
-    "  Scenario: Main\n"
-    "    Then collect the changed files of {input.mr_iid}\n"
-    "    And comment done on {input.mr_iid}\n"
+    "FEATURE: Straight\n"
+    "  SCENARIO: Main\n"
+    "    THEN collect the changed files of {input.mr_iid}\n"
+    "    AND comment done on {input.mr_iid}\n"
 )
 
 
@@ -57,7 +57,7 @@ def test_driver_objects_are_checked_against_their_contract(straight: Path) -> No
 def test_plan_feature_returns_problems(tmp_path: Path, straight: Path) -> None:
     assert plan_feature(straight, {"mr_iid": 42}, root=ROOT) == []
     bad = tmp_path / "bad.feature"
-    bad.write_text("Feature: Bad\n  Scenario: Main\n    Then no such step\n")
+    bad.write_text("FEATURE: Bad\n  SCENARIO: Main\n    THEN no such step\n")
     assert plan_feature(bad, root=ROOT)
 
 

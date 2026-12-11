@@ -89,13 +89,13 @@ def test_a_run_prints_engine_messages_step_logs_and_a_summary(
     (tmp_path / "steps/count.py").write_text(STEPS)
     (tmp_path / "skein.toml").write_text("")
     feature = tmp_path / "test.feature"
-    feature.write_text("Feature: T\n  Scenario: Main\n    Then count 2\n")
+    feature.write_text("FEATURE: T\n  SCENARIO: Main\n    THEN count 2\n")
     stream = io.StringIO()
     run = Skein(tmp_path).run(feature, executor="inline", console=Console(stream))
     assert run.status == "passed"
     out = stream.getvalue()
     assert PLACEHOLDER not in out
-    assert "line 3: Then count 2" in out
+    assert "line 3: THEN count 2" in out
     assert "count | " in out and "using ***" in out
     assert "Run passed (exit status 0)" in out
     assert "executions: 1, retries: 0" in out and "metrics: tokens 3" in out

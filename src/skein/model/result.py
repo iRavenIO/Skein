@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from skein.model.protocols import EachSource
+    from skein.model.protocols import OutlineSource
 
 REASONS = frozenset(
     {"failed", "error", "timeout", "crashed", "vetoed", "loop_cap", "interrupted", "fail_line"}
@@ -31,6 +31,7 @@ class Result:
     retryable: bool = True
     skipped: bool = False
     pending: bool = False
+    cached: bool = False  # the result came from the result cache; the step did not run
 
     @classmethod
     def fail(cls, message: str) -> Result:
@@ -119,6 +120,6 @@ class FrameRequest:
 
     kind: Literal["jump", "call", "each", "return"]
     scenario: str = ""
-    source: EachSource | None = None  # for "each"
+    source: OutlineSource | None = None  # for "each"
     var: str = ""
     value: Any = None

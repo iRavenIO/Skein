@@ -1,6 +1,6 @@
 # Step `wait_for_approval`
 
-`Wait for approval from {user}`
+`WAIT for approval from {user}`
 
 Ask a person to approve and wait for the answer.
 
@@ -41,7 +41,7 @@ Timeout: 3600 s
 ## Examples
 
 ```gherkin
-Wait for approval from lead
+WAIT for approval from lead
 ```
 
 Package `skein-sample` · interface 0

@@ -6,7 +6,23 @@ from typing import Any
 import pytest
 
 from skein.model.definitions import ParamDef, RetryPolicy
-from skein.sdk.step import File, Retry, Step, Then, Wait, Watch, When, then, wait, watch, when
+from skein.sdk.step import (
+    File,
+    Given,
+    Retry,
+    Start,
+    Step,
+    Then,
+    Wait,
+    Watch,
+    When,
+    given,
+    start,
+    then,
+    wait,
+    watch,
+    when,
+)
 
 
 def test_decorator_and_class_definitions_agree() -> None:
@@ -17,7 +33,7 @@ def test_decorator_and_class_definitions_agree() -> None:
         drivers={"gitlab": ["changed_files"]},
         codes={2: "empty"},
         retry=Retry(3, "2s"),
-        examples=["Then collect 42"],
+        examples=["THEN collect 42"],
         needs=["network:internal"],
     )
     def collect(ctx: Any, mr: int) -> int:
@@ -33,7 +49,7 @@ def test_decorator_and_class_definitions_agree() -> None:
         drivers = {"gitlab": ["changed_files"]}
         codes = {2: "empty"}
         retry = Retry(3, "2s")
-        examples = ["Then collect 42"]
+        examples = ["THEN collect 42"]
         needs = ["network:internal"]
 
         def run(self, ctx: Any, mr: int) -> int:
@@ -52,7 +68,9 @@ def test_decorator_and_class_definitions_agree() -> None:
 @pytest.mark.parametrize(
     "base,decorator,keyword,kind,timeout",
     [
-        (When, when, "When", "start", 60),
+        (Start, start, "Start", "start", 60),
+        (Given, given, "Given", "task", 300),
+        (When, when, "When", "task", 300),
         (Then, then, "Then", "task", 300),
         (Wait, wait, "Wait", "wait", 3600),
         (Watch, watch, "Watch", "watch", 60),
@@ -100,14 +118,14 @@ def test_wait_class_has_begin_and_hooks() -> None:
 
 
 @pytest.mark.parametrize(
-    "base,method", [(Then, "check"), (When, "cleanup"), (Wait, "run"), (Watch, "begin")]
+    "base,method", [(Then, "check"), (Start, "cleanup"), (Wait, "run"), (Watch, "begin")]
 )
 def test_forbidden_methods_fail_at_class_definition(base: type[Step], method: str) -> None:
     with pytest.raises(TypeError, match="does not allow"):
         type("Invalid", (base,), {method: lambda *args: None})
 
 
-@pytest.mark.parametrize("base", [When, Then, Wait, Watch])
+@pytest.mark.parametrize("base", [Start, Given, When, Then, Wait, Watch])
 def test_missing_required_method_fails_at_class_definition(base: type[Step]) -> None:
     with pytest.raises(TypeError, match="must define"):
         type("Invalid", (base,), {"pattern": "do something"})
@@ -126,12 +144,12 @@ def test_unknown_parameters_and_missing_pattern_parameters() -> None:
 
     with pytest.raises(TypeError, match="not in the pattern"):
 
-        @when("filter work")
+        @start("filter work")
         def missing_default(ctx: Any, event: str) -> None: ...
 
 
-def test_when_extra_inputs_have_defaults() -> None:
-    @when("filter {repo}")
+def test_start_extra_inputs_have_defaults() -> None:
+    @start("filter {repo}")
     def opened(ctx: Any, repo: str, event: str = "", project: str = "") -> None: ...
 
     assert opened.to_def().extra_params == ("event", "project")
@@ -256,3 +274,19 @@ def test_explicit_fields_and_definition_round_trip() -> None:
     assert definition.default_needs is False
     assert definition.timeout_s == 2
     assert from_json(StepDef, to_json(definition)) == definition
+
+
+def test_when_and_given_make_task_steps_that_the_task_keywords_all_match() -> None:
+    @when("do it")
+    def made_with_when(ctx: Any) -> None: ...
+
+    @given("have it")
+    def made_with_given(ctx: Any) -> None: ...
+
+    for step, keyword in ((made_with_when, "When"), (made_with_given, "Given")):
+        definition = step.to_def()
+        assert (definition.keyword, definition.kind, definition.timeout_s) == (keyword, "task", 300)
+    assert issubclass(When, Then) and issubclass(Given, Then)
+    import skein
+
+    assert (skein.Start, skein.Given, skein.start, skein.given) == (Start, Given, start, given)

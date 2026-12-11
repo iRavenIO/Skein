@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from skein.model.binding import Binding, Literal, Reference, Template
+from skein.model.binding import Binding, Literal, Reference, Table, Template
 from skein.model.feature import Feature, Line, Location
 from skein.model.serialize import to_json
 
@@ -19,6 +19,7 @@ __all__ = [
     "Plan",
     "Problem",
     "Reference",
+    "Table",
     "Template",
     "plan_hash",
     "seal",
@@ -49,6 +50,7 @@ class BoundLine:
     tags: tuple[str, ...] = ()
     settings: dict[str, Any] = field(default_factory=dict)
     not_enforced: tuple[str, ...] = ()
+    key: str | None = None  # where the line's outputs are stored in the context
 
 
 @dataclass(frozen=True)
@@ -61,29 +63,12 @@ class Plan:
     start: BoundLine | None
     required_inputs: tuple[str, ...]
     hash: str = ""
-
-
-# Sub-line fields added after version 0.1.1. Left out of the hash while unset, so a plan
-# that does not use them keeps its hash and a run started on 0.1.1 still resumes.
-_LATER_SUBLINES = ("batch", "chunk")
-
-
-def _without_unset(data: Any) -> Any:
-    if isinstance(data, list):
-        return [_without_unset(item) for item in data]
-    if not isinstance(data, dict):
-        return data
-    sublines = "keep_going" in data and "doc_string" in data
-    return {
-        key: _without_unset(value)
-        for key, value in data.items()
-        if not (sublines and key in _LATER_SUBLINES and value is None)
-    }
+    sample: int | None = None  # `skein run --sample`
 
 
 def plan_hash(plan: Plan) -> str:
     """SHA-256 of the canonical JSON of the plan, without the hash itself."""
-    data = _without_unset(to_json(dataclasses.replace(plan, hash="")))
+    data = to_json(dataclasses.replace(plan, hash=""))
     data.pop("hash", None)
     text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()

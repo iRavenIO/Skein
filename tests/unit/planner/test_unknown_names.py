@@ -23,7 +23,8 @@ def problems(sample: Path, body: str) -> list[tuple[str, str, int | None]]:
 def test_a_route_to_a_missing_scenario(sample: Path) -> None:
     found = problems(
         sample,
-        "  Scenario: Main\n    Then score the check x\n      On value > 1 go to: Nowhere\n",
+        "  SCENARIO: Main\n    THEN score the check x\n"
+        "      ON [value > 1]\n        GO to [Nowhere]\n",
     )
     assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 4)]
 
@@ -31,15 +32,18 @@ def test_a_route_to_a_missing_scenario(sample: Path) -> None:
 def test_a_line_on_fail_to_a_missing_scenario(sample: Path) -> None:
     found = problems(
         sample,
-        "  Scenario: Main\n    Then score the check x\n      On fail go to: Nowhere\n",
+        "  SCENARIO: Main\n    THEN score the check x\n"
+        "      ON [failed]\n        GO to [Nowhere]\n",
     )
-    assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 3)]
+    # Reported at the ON line of the route: the local handler is a route now (docs/20 · Sub-lines).
+    assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 4)]
 
 
 def test_a_background_on_fail_to_a_missing_scenario(sample: Path) -> None:
     found = problems(
         sample,
-        "  Background:\n    On fail go to: Nowhere\n  Scenario: Main\n    Then score the check x\n",
+        "  BACKGROUND:\n    ON [failed]\n      GO to [Nowhere]\n"
+        "  SCENARIO: Main\n    THEN score the check x\n",
     )
     assert [(c, line) for c, m, line in found if "Nowhere" in m] == [("K004", 2)]
 
@@ -48,8 +52,9 @@ def test_the_hint_names_the_closest_scenario(sample: Path) -> None:
     found = Skein(sample).plan(
         feature(
             sample,
-            "  Scenario: Main\n    Then score the check x\n      On fail go to: Recovr\n"
-            "  Scenario: Recover\n    Then score the check y\n",
+            "  SCENARIO: Main\n    THEN score the check x\n"
+            "      ON [failed]\n        GO to [Recovr]\n"
+            "  SCENARIO: Recover\n    THEN score the check y\n",
         ),
         INPUTS,
     )
@@ -60,7 +65,7 @@ def test_the_hint_names_the_closest_scenario(sample: Path) -> None:
 def test_go_to_run_and_each_are_still_checked(sample: Path) -> None:
     found = problems(
         sample,
-        '  Scenario: Main\n    Run "Nowhere"\n    Go to: Elsewhere\n',
+        "  SCENARIO: Main\n    RUN [Nowhere]\n    GO to [Elsewhere]\n",
     )
     assert sorted(m for c, m, _ in found if c == "K004") == [
         "unknown scenario 'Elsewhere'",
@@ -71,7 +76,7 @@ def test_go_to_run_and_each_are_still_checked(sample: Path) -> None:
 def test_with_a_missing_binding(sample: Path) -> None:
     found = problems(
         sample,
-        "  Scenario: Main\n    Then score the check x\n      With model = absent\n",
+        "  SCENARIO: Main\n    THEN score the check x\n      WITH model = absent\n",
     )
     assert [c for c, _, _ in found] == ["P015"]
 
@@ -79,7 +84,7 @@ def test_with_a_missing_binding(sample: Path) -> None:
 def test_with_a_binding_whose_contract_lacks_the_capability(sample: Path) -> None:
     found = problems(
         sample,
-        "  Scenario: Main\n    Then score the check x\n      With model = chat\n",
+        "  SCENARIO: Main\n    THEN score the check x\n      WITH model = chat\n",
     )
     assert [c for c, _, _ in found] == ["P016"]
     assert "score" in found[0][1]

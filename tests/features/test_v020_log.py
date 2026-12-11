@@ -20,11 +20,11 @@ from tests.support.resume import records as journal
 from tests.support.runlog import BASE_FIELDS, core_events, log_path, read_records
 
 THREE = """
-  Scenario: Main
-    Then count the notes 5
-    Then describe the notes hello
-    Then count the notes 7
-      As: second
+  SCENARIO: Main
+    THEN count the notes 5
+    THEN describe the notes hello
+    THEN count the notes 7
+      AS [second]
 """
 
 
@@ -67,13 +67,18 @@ def test_run_and_each_frames_name_their_scenario_and_frame(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     body = """
-  Scenario: Main
-    Then list some numbers
-    Each n in {list_some_numbers.numbers} run "Pass"
-    Run "Pass"
-      As: plain
-  Scenario: Pass
-    Then count the notes 1
+  SCENARIO: Main
+    THEN list some numbers
+    RUN [Each pass]
+    RUN [Pass]
+      AS [plain]
+  SCENARIO: Pass
+    THEN count the notes 1
+  SCENARIO OUTLINE: Each pass
+    RUN [Pass]
+      AS [inner]
+
+    PER [n] IN {list_some_numbers.numbers}
 """
     root, result = started(tmp_path, body, monkeypatch)
     assert result.status == "passed", result.explain()
@@ -89,7 +94,7 @@ def test_run_and_each_frames_name_their_scenario_and_frame(
 def test_a_retried_step_has_one_record_set_per_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root, result = started(tmp_path, "\n  Scenario: Main\n    Then flake once\n", monkeypatch)
+    root, result = started(tmp_path, "\n  SCENARIO: Main\n    THEN flake once\n", monkeypatch)
     assert result.status == "passed", result.explain()
     found = read_records(log_path(root, result))
     assert [r["attempt"] for r in found if r["event"] == "step.started"] == [1, 2]
@@ -202,7 +207,7 @@ def test_features_in_folders_log_to_folders(
     set_environment(monkeypatch)
     nested = root / "features/ops/deploy.feature"
     nested.parent.mkdir(parents=True, exist_ok=True)
-    nested.write_text("Feature: Deploy\n" + THREE)
+    nested.write_text("FEATURE: Deploy\n" + THREE)
     result = run(root, nested)
     assert result.status == "passed", result.explain()
     path = log_path(root, result, feature="ops/deploy")
@@ -217,7 +222,7 @@ def test_a_dry_run_skip_writes_only_step_finished(
     set_environment(monkeypatch)
     from skein import Skein
 
-    body = "\n  Scenario: Main\n    Then remember a note hi\n    Then count the notes 5\n"
+    body = "\n  SCENARIO: Main\n    THEN remember a note hi\n    THEN count the notes 5\n"
     result = Skein(root, runs=root.parent / "runs").run(
         feature(root, body), executor="inline", dry_run=True
     )

@@ -6,7 +6,7 @@ Shipped with the library, generic, and free of any real system:
 
 | Tool | What it does |
 |---|---|
-| `run_feature(path, inputs, drivers=…)` | Plans and runs a feature on the `inline` executor in a temporary runs folder. Returns the run. |
+| `run_feature(path, inputs, drivers=…, sample=None, cache=False)` | Plans and runs a feature on the `inline` executor in a temporary runs folder. Returns the run. `Run.outputs(key)` takes the key of a line: its name in the root scope, `<scenario>.<name>` elsewhere ([04](04-feature-language.md#names-and-references)). |
 | `fake(Contract, answers=… \| from_yaml=…)` | Builds an implementation of any driver contract that answers from a script and records calls. |
 | `contract_suite(Contract, make)` | One test class that every implementation of a contract must pass, the real one and the fake. |
 | `plan_feature(path, inputs)` | Plans only; returns the problems. |
@@ -61,8 +61,8 @@ The core, the five kinds, both executors, the journal, and a sample package `ske
 
 | Keyword | Sample step patterns |
 |---|---|
-| `When` | a merge request is opened in {repo} |
-| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} about {text} |
+| `Start` | a merge request is opened in {repo} |
+| `Then` | collect the changed files of {mr:int}; classify the risk of {diff:file} as {levels:list}; list the checks in {f:file}; score the check {check}; sum {values:json}; fix the failing checks; judge the fix with the rubric; assign {n:int} reviewers from {group}; comment {text} on {mr:int}; notify the channel {channel} about {text}; post the checklist on {mr:int} (with a data table) |
 | `Wait` | {d:duration}; until {f} exists; for approval from {user} |
 | `Watch` | every step; the budget before each step |
 
@@ -84,12 +84,12 @@ Every row is one feature test unless marked (smoke).
 | 4 | first route wins | two routes match | the upper one is taken |
 | 5 | capped loop passes | judge accepts on pass 2 | passed after 2 passes |
 | 6 | capped loop runs out | judge never accepts | line fails with `loop_cap` after 3 jumps; failed |
-| 7 | call returns | `Run "S"`, S jumps to T, T ends | control continues after the `Run` line |
+| 7 | call returns | `RUN [S]`, S jumps to T, T ends | control continues after the `RUN` line |
 | 8 | once per item | readiness with 3 checks | 3 passes in order; `results` is `[8, 5, 9]` |
-| 9 | a pass fails | pass 2 fails, no `Keep going` | pass 3 does not run; the line fails |
-| 10 | keep going | pass 2 fails, `Keep going` | 3 passes; `results` has a `None` entry; `failed` is 1 |
-| 11 | same step twice | two lines, one with `As:` | both outputs readable |
-| 12 | not matched | the `When` step returns skip | skipped; exit 0; nothing else ran |
+| 9 | a pass fails | pass 2 fails, `STOP ON FAILURE` | pass 3 does not run; the line fails |
+| 10 | a failed pass is recorded | pass 2 fails | 3 passes; `results` has a `None` entry; `failed` is 1; `rejected.jsonl` has its record |
+| 11 | same step twice | two lines, one with `AS` | both outputs readable |
+| 12 | not matched | the `START` step returns skip | skipped; exit 0; nothing else ran |
 
 ### Failure
 
@@ -100,7 +100,7 @@ Every row is one feature test unless marked (smoke).
 | 15 | no retry on `Result.fail` | a safe step returns fail | 1 attempt |
 | 16 | timeout (smoke) | a step sleeps past its timeout | killed; `cleanup` still runs; reason `timeout` |
 | 17 | worker crash (smoke) | a step calls `os._exit(9)` | reason `crashed`; retried if safe |
-| 18 | local handler | `On fail go to:` under the line | recovery scenario runs; passed |
+| 18 | local handler | `ON [failed]` and its `GO` under the line | recovery scenario runs; passed |
 | 19 | global handler | no local handler | handler runs once; failed; exit 1 |
 | 20 | handler fails | the handler's own step fails | the run ends failed; no loop |
 | 21 | gate says no | budget used up | the step does not run; reason `vetoed`; no hooks |
@@ -108,7 +108,7 @@ Every row is one feature test unless marked (smoke).
 | 23 | bad output | a step returns a wrong type | failure with reason `error` |
 | 51 | error that is not retryable | a safe step's driver raises `DriverError(retryable=False)` | 1 attempt; failure path |
 | 52 | oversized output | a step returns 2 MiB of text | reason `error`; the hint names `File`; not retried |
-| 53 | async watcher fails | `Watch every step` raises | logged; the run passes |
+| 53 | async watcher fails | `WATCH every step` raises | logged; the run passes |
 | 54 | gate fails | the budget gate raises every time | retried, then the line is vetoed; failure path |
 | 57 | a kind raises | a kind's `execute` is patched to raise | the line fails with reason `error`; the handler runs; exit 1, not 4 |
 
@@ -164,10 +164,10 @@ See [19](19-large-sources.md).
 
 | # | Case | Expected |
 |---|---|---|
-| 60 | Each over Rows passes slices and holds no rows | 2 500 rows in batches of 1 000: three `Slice` passes, the last of 500 rows; ten million rows use no more engine memory than ten |
-| 61 | Each over a File passes chunks | 150 MB in chunks of 64 MB: three `Chunk` passes, the last of 22 MB; the first `call` record carries the size and `mtime_ns` |
+| 60 | an outline over Rows passes slices and holds no rows | 2 500 rows in batches of 1 000: three `Slice` passes, the last of 500 rows; ten million rows use no more engine memory than ten |
+| 61 | an outline over a File passes chunks | 150 MB in chunks of 64 MB: three `Chunk` passes, the last of 22 MB; the first `call` record carries the size and `mtime_ns` |
 | 62 | a byte source is cloned where free and checked otherwise | with a clone, a change of the original is not read; without one, the chunks name the original with its size and `mtime_ns`, for the check on every read (the `files` driver makes it) |
-| 63 | results of Each are capped | passes of 300 KiB with `max_output_bytes` of 1 MiB fail the line at pass 4 with `error` |
+| 63 | results of an outline are capped | passes of 300 KiB with `max_output_bytes` of 1 MiB fail the line at pass 4 with `error` |
 
 ### Settings and the run log
 
@@ -177,3 +177,20 @@ See [17](17-settings-and-services.md).
 |---|---|---|
 | 64 | settings resolve from file, environment, default | a driver with a required setting, an optional one and a secret: the file wins over the environment, the environment over the default; the secret comes only from the environment; `skein config` shows each source |
 | 65 | every record of the run log has every base field | a feature of several lines: each record, core, step and driver, has all the base fields of [17](17-settings-and-services.md#records); the ids are unique; the step and driver records carry the line, scenario and frame |
+
+### The language of 0.2.1
+
+See [20](20-language-0.2.1.md) and [04](04-feature-language.md). Each row is a test in `tests/features/test_v021_matrix.py`.
+
+| # | Case | Expected |
+|---|---|---|
+| 66 | root lines | the run starts at the first root line; `path` starts with `(root)` |
+| 67 | continuation | a step sentence over three lines matches its pattern |
+| 68 | `ON` with `[!name]` and `[name = value]` | the first route that holds is taken |
+| 69 | outline over a CSV input | one pass per row; `{x.column}` reaches the step |
+| 70 | a failed pass | the next pass runs; `failed` is 1; `rejected`, written by a job, has its record |
+| 71 | scopes | the same `AS` name in two scenarios; `{scenario.name.output}` reads the other one |
+| 72 | data table | the step receives one dict per row |
+| 73 | rules | a broken output rule fails the line and commits nothing |
+| 74 | cache | the second run does not call the step and has the same outputs |
+| 75 | `SAMPLE` | the same items on every run |

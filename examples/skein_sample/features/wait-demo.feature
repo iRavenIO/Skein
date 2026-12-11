@@ -1,4 +1,4 @@
-Feature: Wait demo
-  Scenario: Main
-    Wait 2 s
-      Timeout 3 s
+FEATURE: Wait demo
+  SCENARIO: Main
+    WAIT 2 s
+      TIMEOUT 3 s

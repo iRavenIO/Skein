@@ -65,7 +65,7 @@ def project(tmp_path: Path) -> Skein:
 
 def runtime(project: Skein, text: str, result: Result) -> tuple[EngineRuntime, Frame, StubExecutor]:
     feature = Path(project.root) / "test.feature"
-    feature.write_text("Feature: Test\n  Scenario: Main\n" + text)
+    feature.write_text("FEATURE: Test\n  SCENARIO: Main\n" + text)
     planned = project.plan(feature, {"value": 42})
     assert not planned.problems
     assert planned.plan is not None
@@ -79,7 +79,7 @@ def runtime(project: Skein, text: str, result: Result) -> tuple[EngineRuntime, F
 def test_task_resolves_job_commits_and_journals(project: Skein) -> None:
     rt, frame, stub = runtime(
         project,
-        "    Then work {input.value}\n",
+        "    THEN work {input.value}\n",
         Result(0, outputs={"value": 42}, metrics={"tokens": 5}),
     )
     outcome = rt.kind(rt.plan.lines[0]).execute(rt.plan.lines[0], frame, rt)
@@ -99,7 +99,7 @@ def test_task_resolves_job_commits_and_journals(project: Skein) -> None:
 
 
 def test_failed_task_commits_nothing(project: Skein) -> None:
-    rt, frame, _ = runtime(project, "    Then work 42\n", Result.fail("no"))
+    rt, frame, _ = runtime(project, "    THEN work 42\n", Result.fail("no"))
     outcome = rt.kind(rt.plan.lines[0]).execute(rt.plan.lines[0], frame, rt)
     assert outcome.failure is not None
     assert outcome.is_failed and outcome.failure.reason == "failed"
@@ -112,15 +112,15 @@ def test_failed_task_commits_nothing(project: Skein) -> None:
 
 
 def test_resolution_and_optional_templates(project: Skein) -> None:
-    rt, frame, _ = runtime(project, "    Then work 42\n", Result(0, outputs={"value": 42}))
+    rt, frame, _ = runtime(project, "    THEN work 42\n", Result(0, outputs={"value": 42}))
     frame.ctx = dataclasses.replace(
         frame.ctx,
         config={"nested": {"x": 0}},
-        outputs={"producer": {"text": "Then {input.value}"}},
+        outputs={"producer": {"text": "THEN {input.value}"}},
         each={"item": "test"},
     )
     assert rt.resolve(Literal(5), frame) == 5
-    assert rt.resolve(Reference("ref", ("producer", "text")), frame) == "Then {input.value}"
+    assert rt.resolve(Reference("ref", ("producer", "text")), frame) == "THEN {input.value}"
     assert rt.resolve(Reference("each", ("item",)), frame) == "test"
     assert rt.resolve(Reference("run", ("id",)), frame) == "run-1"
     assert rt.resolve(Reference("ref", ("missing", "value"), True), frame) is None
@@ -141,7 +141,7 @@ def test_file_dependencies_and_fractional_timeout(project: Skein) -> None:
     (Path(project.root) / "a.txt").write_text("a")
     rt, frame, _ = runtime(
         project,
-        "    Then make file\n    Then read {make_file.file} and *.txt\n      Timeout 10 ms\n",
+        "    THEN make file\n    THEN read {make_file.file} and *.txt\n      TIMEOUT 10 ms\n",
         Result(0),
     )
     frame.ctx = frame.ctx.commit(
@@ -157,7 +157,7 @@ def test_file_dependencies_and_fractional_timeout(project: Skein) -> None:
 
 
 def test_declared_outcome_commits(project: Skein) -> None:
-    rt, frame, stub = runtime(project, "    Then work 42\n", Result(2, outputs={"value": 42}))
+    rt, frame, stub = runtime(project, "    THEN work 42\n", Result(2, outputs={"value": 42}))
     definition = rt.definition(rt.plan.lines[0])
     rt.steps[definition.id] = dataclasses.replace(definition, codes={2: "special"})
     assert rt.kind(rt.plan.lines[0]).execute(rt.plan.lines[0], frame, rt).is_ok
@@ -165,7 +165,7 @@ def test_declared_outcome_commits(project: Skein) -> None:
 
 
 def test_journal_failure_prevents_submission(project: Skein, monkeypatch: Any) -> None:
-    rt, frame, stub = runtime(project, "    Then work 42\n", Result(0, outputs={"value": 42}))
+    rt, frame, stub = runtime(project, "    THEN work 42\n", Result(0, outputs={"value": 42}))
 
     def fail(*args: Any, **kwargs: Any) -> None:
         raise JournalError("disk full")
@@ -177,7 +177,7 @@ def test_journal_failure_prevents_submission(project: Skein, monkeypatch: Any) -
 
 
 def test_a_file_path_from_config_is_under_the_project_root(project: Skein) -> None:
-    rt, frame, _ = runtime(project, "    Then read {config.path} and {config.path}\n", Result(0))
+    rt, frame, _ = runtime(project, "    THEN read {config.path} and {config.path}\n", Result(0))
     frame.ctx = dataclasses.replace(frame.ctx, config={"path": "a.txt"})
     line = rt.plan.lines[0]
     rt.begin_line(line, frame)

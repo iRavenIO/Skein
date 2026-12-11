@@ -11,8 +11,9 @@ from typing import Any
 from skein.model.definitions import StepDef
 from skein.model.job import StepJob
 from skein.model.result import Result
+from skein.rows import read
 from skein.sdk.step import File
-from skein.sdk.values import TYPE_KEY, VALUE_TYPES, Rows, is_uri, is_value
+from skein.sdk.values import TYPE_KEY, VALUE_TYPES, Rows, Slice, is_uri, is_value
 from skein.storage.store import DirectoryStore, RunStore
 
 
@@ -58,8 +59,23 @@ def _value(value: dict[str, Any], project: Path, store: RunStore) -> Any:
     return VALUE_TYPES[value[TYPE_KEY]].from_json(plain)
 
 
+def _row(part: Any, field: str | None) -> Any:
+    """The one row of a `Slice`, or one field of it: read here, by the worker of the step,
+    never by the engine (docs/20 · Loop variables)."""
+    if not isinstance(part, Slice) or part.stop - part.start != 1:
+        raise ValueError("a row is read from a pass of one row")
+    row = read(part.rows, part.start, part.stop)[0]
+    if field is None:
+        return row
+    if not isinstance(row, dict) or field not in row:
+        raise ValueError(f"row {part.start} has no field {field!r}")
+    return row[field]
+
+
 def parameters(job: StepJob, step: StepDef, project: Path, store: RunStore) -> dict[str, Any]:
     def convert(value: Any) -> Any:
+        if isinstance(value, dict) and "$row" in value:
+            return _row(convert(value["$row"]), value.get("field"))
         if is_value(value):
             return _value(value, project, store)
         if isinstance(value, dict) and "$file" in value:

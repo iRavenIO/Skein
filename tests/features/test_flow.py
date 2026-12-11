@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -13,10 +14,10 @@ def test_row_11_same_step_twice(sample: Path) -> None:
     model = fake(Model, from_yaml=FIXTURES / "model.yaml")
     path = feature(
         sample,
-        "  Scenario: Main\n"
-        "    Then score the check tests pass\n"
-        "    Then score the check docs exist\n"
-        "      As: second_score\n",
+        "  SCENARIO: Main\n"
+        "    THEN score the check tests pass\n"
+        "    THEN score the check docs exist\n"
+        "      AS [second_score]\n",
     )
     run = run_feature(path, drivers={"model": model}, root=sample)
     assert run.status == "passed", run.explain()
@@ -63,7 +64,7 @@ def test_row_02_route_on_a_code(sample: Path) -> None:
     assert run.status == "passed", run.explain()
     assert run.path == ("Main", "Ask for approval", "Assign reviewers")
     assert run.outputs("classify")["risk"] == "high"
-    assert run.outputs("wait_for_approval") == {"approved_by": "lead-reviewer"}
+    assert run.outputs("ask_for_approval.wait_for_approval") == {"approved_by": "lead-reviewer"}
     assert [name for name, _ in used["chat"].calls] == ["ask_approval", "approval_state"]
     assert ("post_note", {"mr": 42, "text": "touches payments"}) in used["gitlab"].calls
 
@@ -106,7 +107,7 @@ def test_row_07_call_returns(sample: Path) -> None:
     used = drivers()
     run = run_feature(PROJECTS / "call-returns.feature", drivers=used, root=sample)
     assert run.status == "passed", run.explain()
-    assert run.path == ("Main", "Start", "Finish")
+    assert run.path == ("Main", "Begin", "Finish")
     assert [call[1]["channel"] for call in used["chat"].calls] == ["finish", "main"]
 
 
@@ -114,7 +115,8 @@ def test_row_08_once_per_item(sample: Path) -> None:
     used = drivers(score={"$sequence": SCORES}, judge=ACCEPTED)
     run = run_feature(sample_feature(sample, "readiness.feature"), drivers=used, root=sample)
     assert run.status == "passed", run.explain()
-    assert run.outputs("scores") == {"results": [8, 5, 9], "failed": 0}
+    scores = run.outputs("scores")
+    assert scores == {"results": [8, 5, 9], "failed": 0, "rejected": None}
     checks = [params["check"] for name, params in used["model"].calls if name == "score"]
     assert checks == ["tests", "documentation", "types"]
 
@@ -135,7 +137,16 @@ def test_row_10_keep_going(sample: Path) -> None:
     used = drivers(score={"$sequence": failing})
     run = run_feature(PROJECTS / "readiness-keep-going.feature", drivers=used, root=sample)
     assert run.status == "passed", run.explain()
-    assert run.outputs("scores") == {"results": [8, None, 9], "failed": 1}
+    scores = run.outputs("scores")
+    assert scores == {"results": [8, None, 9], "failed": 1, "rejected": scores["rejected"]}
+    assert scores["rejected"]["root"] == "run"
+    assert scores["rejected"]["$file"].endswith("/files/rejected.jsonl")
+    # The record of the failed pass is written by a job (docs/20 · The engine writes no data).
+    rejected = scores["rejected"]
+    assert run.dir is not None and rejected["root"] == "run"
+    [record] = [json.loads(x) for x in (run.dir / rejected["$file"]).read_text().splitlines()]
+    assert (record["pass"], record["item"], record["reason"]) == (2, 1, "error")
+    assert "model unavailable" in record["message"]
 
 
 MR = {"repo": "group/app", "mr_iid": 42, "event": "merge_request_event", "project": "group/app"}
@@ -157,7 +168,7 @@ def test_row_12_not_matched(sample: Path) -> None:
     run = run_feature(sample_feature(sample, "route-new-mr.feature"), inputs, used, root=sample)
     assert (run.status, run.exit_status) == ("skipped", 0)
     assert run.reason == "event 'push' in 'group/app'"
-    assert [e["line"] for e in run.executions] == [11]
+    assert [e["line"] for e in run.executions] == [12]
     assert used["gitlab"].calls == [] and used["model"].calls == []
 
 
@@ -165,11 +176,12 @@ def test_a_second_run_of_a_scenario_has_its_own_loop_count(sample: Path) -> None
     used = drivers(judge={"$sequence": [REJECTED, ACCEPTED, REJECTED, ACCEPTED]})
     path = feature(
         sample,
-        '  Scenario: Main\n    Run "Repair"\n      As: first\n    Run "Repair"\n      As: second\n'
-        "  Scenario: Repair\n    Then fix the failing checks\n"
-        "    And judge the fix with the rubric\n"
+        "  SCENARIO: Main\n    RUN [Repair]\n"
+        "      AS [first]\n    RUN [Repair]\n      AS [second]\n"
+        "  SCENARIO: Repair\n    THEN fix the failing checks\n"
+        "    AND judge the fix with the rubric\n"
         '      """\n      Pass.\n      """\n'
-        "      On rejected go to: Repair, at most 1 times\n",
+        "      ON [rejected]\n        GO to [Repair] AT MOST 1 TIMES\n",
     )
     run = run_feature(path, drivers=used, root=sample)
     assert run.status == "passed", run.explain()

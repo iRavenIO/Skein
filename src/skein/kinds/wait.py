@@ -27,7 +27,7 @@ MAX_CHECK_FAILURES = 3
 
 class WaitKind(BaseKind):
     name = "wait"
-    keywords = ("Wait",)
+    keywords = ("WAIT",)
 
     def check(self, line: Line, definition: StepDef | None, plan: PlanView) -> list[Problem]:
         problems = super().check(line, definition, plan)

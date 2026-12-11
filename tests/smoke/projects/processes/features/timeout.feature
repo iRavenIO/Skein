@@ -1,3 +1,3 @@
-Feature: Timeout
-  Scenario: Main
-    Then sleep past the timeout
+FEATURE: Timeout
+  SCENARIO: Main
+    THEN sleep past the timeout

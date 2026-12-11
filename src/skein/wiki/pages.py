@@ -140,19 +140,35 @@ def _retry(step: StepDef) -> str:
 
 def step_page(package: Package, step: StepDef, contracts: Mapping[str, DriverDef]) -> str:
     lines = [f"# Step `{step.name}`", ""]
-    lines += [f"`{step.keyword} {step.pattern}`", ""]
+    lines += [f"`{step.keyword.upper()} {step.pattern}`", ""]
     lines += [step.description.strip() or "No description.", ""]
     lines += ["## Parameters", ""]
     if step.params:
+        ruled = bool(step.rules)
         lines += _table(
-            ["Name", "Type", "Description"],
-            [[f"`{p.name}`", p.type, p.description] for p in step.params],
+            ["Name", "Type", "Description", *(["Rules"] if ruled else [])],
+            [
+                [
+                    f"`{p.name}`",
+                    p.type,
+                    p.description,
+                    *([step.rules.get(p.name, "")] if ruled else []),
+                ]
+                for p in step.params
+            ],
         )
     else:
         lines.append("None.")
     lines += ["", "## Outputs", ""]
     if step.outputs:
-        lines += _table(["Name", "Type"], [[f"`{n}`", t] for n, t in step.outputs.items()])
+        ruled = bool(step.output_rules)
+        lines += _table(
+            ["Name", "Type", *(["Rules"] if ruled else [])],
+            [
+                [f"`{n}`", t, *([step.output_rules.get(n, "")] if ruled else [])]
+                for n, t in step.outputs.items()
+            ],
+        )
     else:
         lines.append("None.")
     lines += ["", "## Codes", ""]
@@ -168,6 +184,8 @@ def step_page(package: Package, step: StepDef, contracts: Mapping[str, DriverDef
     else:
         lines.append("None.")
     lines += ["", f"Safe: {'yes' if _safe(step, contracts) else 'no'}", ""]
+    if step.table:
+        lines += ["Takes a data table: yes", ""]
     lines += [f"Retry: {_retry(step)}", ""]
     timeout = "none" if step.timeout_s is None else f"{step.timeout_s:g} s"
     lines += [f"Timeout: {timeout}", "", "## Dry outputs", ""]
@@ -179,7 +197,7 @@ def step_page(package: Package, step: StepDef, contracts: Mapping[str, DriverDef
     if step.examples:
         lines += ["```gherkin", *step.examples, "```"]
     else:
-        lines += ["```gherkin", f"{step.keyword} {step.pattern}", "```"]
+        lines += ["```gherkin", f"{step.keyword.upper()} {step.pattern}", "```"]
     lines += ["", f"Package `{package.pyproject['project']['name']}` · interface {INTERFACE}", ""]
     return "\n".join(lines)
 
@@ -200,6 +218,13 @@ def build(package: Package, contracts: Mapping[str, DriverDef]) -> dict[str, Any
         pages[page] = step_page(package, step, contracts)
         line = _first_line(step.description)
         index.append(
-            {"kind": "step", "name": step.name, "keyword": step.keyword, "page": page, "line": line}
+            {
+                "kind": "step",
+                "name": step.name,
+                "keyword": step.keyword,
+                "step_kind": step.kind,
+                "page": page,
+                "line": line,
+            }
         )
     return {"package": name, "pages": pages, "index": index}

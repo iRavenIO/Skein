@@ -1,0 +1,111 @@
+"""Indexing and reading list files (T13.1)."""
+
+import json
+import struct
+import sys
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import pytest
+
+from skein.rows import FORMATS, format_of, index, read
+
+
+def make(tmp_path: Path, name: str, text: str | bytes) -> dict[str, Any]:
+    path = tmp_path / "in" / name
+    path.parent.mkdir(exist_ok=True)
+    if isinstance(text, str):
+        path.write_text(text, encoding="utf-8")
+    else:
+        path.write_bytes(text)
+    return index(path, tmp_path / "out")
+
+
+def test_csv_with_header(tmp_path: Path) -> None:
+    rows = make(tmp_path, "t.csv", "id,text\n1,a\n2,b\n")
+    assert (rows["count"], rows["format"], rows["header"]) == (2, "csv", ["id", "text"])
+    assert rows["snapshot"] is True
+    assert read(rows, 0, 2) == [{"id": "1", "text": "a"}, {"id": "2", "text": "b"}]
+    offsets = Path(rows["index"]).read_bytes()
+    assert len(offsets) == 8 * 3 and struct.unpack("<3Q", offsets)[0] == 0
+
+
+def test_tsv_and_quoted_commas(tmp_path: Path) -> None:
+    rows = make(tmp_path, "t.tsv", "a\tb\nx, y\tz\n")
+    assert read(rows, 0, 1) == [{"a": "x, y", "b": "z"}]
+    rows = make(tmp_path, "q.csv", 'a,b\n"x, y",z\n')
+    assert read(rows, 0, 1) == [{"a": "x, y", "b": "z"}]
+
+
+def test_bom_is_dropped(tmp_path: Path) -> None:
+    rows = make(tmp_path, "b.csv", b"\xef\xbb\xbfid,text\n1,a\n")
+    assert rows["header"] == ["id", "text"]
+
+
+def test_multiline_record_names_the_line(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"line 3"):
+        make(tmp_path, "m.csv", 'id,text\n1,a\n2,"two\nlines"\n')
+
+
+def test_jsonl_without_header(tmp_path: Path) -> None:
+    rows = make(tmp_path, "j.jsonl", '{"a": 1}\n{"a": 2}\n')
+    assert rows["header"] == [] and rows["format"] == "jsonl"
+    assert read(rows, 1, 2) == [{"a": 2}]
+
+
+def test_json_and_yaml_become_jsonl(tmp_path: Path) -> None:
+    rows = make(tmp_path, "j.json", '[{"a": 1}, {"a": 2}, 3]')
+    assert rows["source"].endswith("j.jsonl") and rows["format"] == "jsonl"
+    assert read(rows, 0, 3) == [{"a": 1}, {"a": 2}, 3]
+    rows = make(tmp_path, "y.yaml", "- a: 1\n- a: 2\n")
+    assert rows["source"].endswith("y.jsonl")
+    assert read(rows, 0, 2) == [{"a": 1}, {"a": 2}]
+
+
+def test_json_object_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="array.*dict"):
+        make(tmp_path, "o.json", '{"a": 1}')
+    with pytest.raises(ValueError, match="list.*dict"):
+        make(tmp_path, "o.yaml", "a: 1\n")
+
+
+def test_text_rows(tmp_path: Path) -> None:
+    rows = make(tmp_path, "t.txt", "one\n\nthree\n")
+    assert rows["count"] == 3
+    assert read(rows, 0, 3) == ["one", "", "three"]
+    assert make(tmp_path, "n.txt", "a\r\nb")["count"] == 2
+
+
+def test_empty_file(tmp_path: Path) -> None:
+    for name in ("e.csv", "e.txt", "e.jsonl"):
+        rows = make(tmp_path, name, "")
+        assert rows["count"] == 0 and read(rows, 0, 0) == []
+
+
+def test_read_ranges(tmp_path: Path) -> None:
+    rows = make(tmp_path, "r.csv", "n\n" + "".join(f"{k}\n" for k in range(5)))
+    assert read(rows, 0, 1) == [{"n": "0"}]
+    assert read(rows, 2, 4) == [{"n": "2"}, {"n": "3"}]
+    assert read(rows, 4, 5) == [{"n": "4"}]
+    assert read(rows, 3, 3) == []
+    for bad in ((-1, 1), (3, 2), (0, 6)):
+        with pytest.raises(ValueError):
+            read(rows, *bad)
+
+
+def test_read_parses_only_the_range(tmp_path: Path) -> None:
+    items = "".join(json.dumps({"k": k}) + "\n" for k in range(10_000))
+    rows = make(tmp_path, "big.jsonl", items)
+    with mock.patch.object(sys.modules["skein.rows.read"].json, "loads", wraps=json.loads) as loads:
+        assert read(rows, 9_999, 10_000) == [{"k": 9_999}]
+    assert loads.call_count == 1
+
+
+def test_format_of() -> None:
+    assert FORMATS == ("csv", "tsv", "jsonl", "json", "yaml", "text")
+    expected = {"a.csv": "csv", "a.tsv": "tsv", "a.jsonl": "jsonl", "a.json": "json"}
+    expected |= {"a.yaml": "yaml", "a.yml": "yaml", "a.txt": "text"}
+    for name, kind in expected.items():
+        assert format_of(name) == kind
+    assert format_of("a.bin") is None and format_of("noext") is None

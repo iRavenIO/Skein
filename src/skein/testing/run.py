@@ -30,6 +30,8 @@ def run_feature(
     root: str | Path | None = None,
     dry_run: bool = False,
     settings: Mapping[str, Any] | None = None,
+    sample: int | None = None,
+    cache: bool = False,
 ) -> Run:
     """Plan and run a feature on the inline executor in a temporary runs folder."""
     feature = Path(path)
@@ -38,7 +40,15 @@ def run_feature(
     runs = tempfile.mkdtemp(prefix="skein-runs-")
     merged = {"services.log.dir": str(Path(runs) / "logs"), **(settings or {})}
     project = Skein(_root(feature, root), runs=runs, settings=merged)
-    return project.run(feature, inputs, executor="inline", driver_objects=drivers, dry_run=dry_run)
+    return project.run(
+        feature,
+        inputs,
+        executor="inline",
+        driver_objects=drivers,
+        dry_run=dry_run,
+        sample=sample,
+        cache=cache,
+    )
 
 
 def plan_feature(

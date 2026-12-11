@@ -1,6 +1,6 @@
 # Step `score`
 
-`Then score the check {check}`
+`THEN score the check {check}`
 
 Score one readiness check.
 
@@ -37,7 +37,7 @@ None.
 ## Examples
 
 ```gherkin
-Then score the check tests
+THEN score the check tests
 ```
 
 Package `skein-sample` · interface 0

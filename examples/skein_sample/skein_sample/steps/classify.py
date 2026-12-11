@@ -6,7 +6,7 @@ from skein import File, Result, then
 @then(
     "classify the risk of {diff:file} as {levels:list}",
     params={"diff": "the patch to read", "levels": "the allowed labels, lowest first"},
-    examples=["Then classify the risk of {collect.diff} as low, medium, high"],
+    examples=["THEN classify the risk of {collect.diff} as low, medium, high"],
     drivers={"model": ["classify"]},
     outputs={"risk": str, "reason": str},
     codes={2: "high_risk"},

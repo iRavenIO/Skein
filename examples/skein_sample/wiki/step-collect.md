@@ -1,6 +1,6 @@
 # Step `collect`
 
-`Then collect the changed files of {mr:int}`
+`THEN collect the changed files of {mr:int}`
 
 Collect changed paths and the merge request patch.
 
@@ -38,7 +38,7 @@ None.
 ## Examples
 
 ```gherkin
-Then collect the changed files of 42
+THEN collect the changed files of 42
 ```
 
 Package `skein-sample` · interface 0

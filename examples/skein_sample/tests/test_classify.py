@@ -11,5 +11,5 @@ def test_the_examples_match_the_pattern() -> None:
     assert step.examples
     for example in step.examples:
         keyword, _, text = example.partition(" ")
-        assert keyword == step.keyword
+        assert keyword == step.keyword.upper()
         assert compile_pattern(step.pattern).match(text) is not None

@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import traceback
 from collections.abc import Callable, Mapping, Sequence
@@ -24,7 +25,7 @@ from skein.env.masking import Masker
 from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
-from skein.model.binding import Binding, Literal, Reference
+from skein.model.binding import Binding, Literal, Reference, Table
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
 from skein.model.feature import Location
@@ -128,7 +129,7 @@ class Run:
     problems: tuple[Problem, ...] = ()
     failure: Failure | None = None
     context: RunContext | None = field(default=None, repr=False)
-    reason: str | None = None  # why the When step skipped the run
+    reason: str | None = None  # why the START step skipped the run
     log_file: Path | None = field(default=None, repr=False)  # the run log (docs/17)
 
     @property
@@ -143,7 +144,8 @@ class Run:
         return records
 
     def outputs(self, ref: str) -> dict[str, Any]:
-        """The committed outputs of one reference name."""
+        """The committed outputs of one key: the name of a line of the root scope, or
+        `<scenario>.<name>` for a line of any other scenario (docs/20 · Context keys)."""
         if self.context is None or ref not in self.context.outputs:
             raise KeyError(f"no outputs for {ref!r}")
         return dict(self.context.outputs[ref])
@@ -262,6 +264,7 @@ class Skein:
         inputs: Mapping[str, Any] | None,
         registry: Registry,
         dry_run: bool = False,
+        sample: int | None = None,
     ) -> PlanResult:
         feature = Path(path)
         if not feature.is_absolute():
@@ -275,6 +278,7 @@ class Skein:
             self.root,
             dry_run,
             self.settings,
+            sample,
         )
         return PlanResult(feature, built, tuple(self.problems + problems))
 
@@ -286,11 +290,16 @@ class Skein:
         driver_objects: Mapping[str, Driver] | None = None,
         console: Console | None = None,
         dry_run: bool = False,
+        sample: int | None = None,
+        cache: bool | None = None,
     ) -> Run:
         """Run a feature. With a console, step logs, engine messages and a summary are printed.
-        A dry run executes only the steps whose capabilities are all read-only (docs/03 §8)."""
+        A dry run executes only the steps whose capabilities are all read-only (docs/03 §8).
+        `sample` runs only that many items of every `PER` line that has no `SAMPLE` of its own
+        (docs/20 · Sub-lines of `PER`). `cache` turns the result cache on or off for this run;
+        None takes the `[skein] cache` setting of the project."""
         registry = self._registry_with(driver_objects)
-        planned = self._plan(path, inputs, registry, dry_run)
+        planned = self._plan(path, inputs, registry, dry_run, sample)
         if planned.plan is None or planned.problems:
             return Run(None, None, "invalid", 2, problems=planned.problems)
         built = planned.plan
@@ -320,6 +329,7 @@ class Skein:
             self.wait or self.config.wait,
             start,
             dry_run,
+            cache=self.config.cache if cache is None else cache,
         )
 
     def resume(
@@ -379,7 +389,9 @@ class Skein:
                 return self._broken(run_id, folder, f"{folder / 'journal.jsonl'} {what}")
             registry = self._registry_with(driver_objects)
             dry_run = bool(data.get("dry_run"))
-            planned = self._plan(data["feature"], records[0].get("inputs", {}), registry, dry_run)
+            planned = self._plan(
+                data["feature"], records[0].get("inputs", {}), registry, dry_run, data.get("sample")
+            )
             if planned.plan is None or planned.problems:
                 return Run(run_id, folder, "invalid", 2, problems=planned.problems)
             built = planned.plan
@@ -437,6 +449,15 @@ class Skein:
         )
         return Run(run_id, folder, "invalid", 2, problems=(problem,))
 
+    def clear_cache(self) -> Path | None:
+        """Remove `<runs>/.cache/` (`skein cache clear`). Returns the folder removed, or None
+        when there was none."""
+        folder = self.runs_dir() / ".cache"
+        if not folder.is_dir():
+            return None
+        shutil.rmtree(folder)
+        return folder
+
     def runs_dir(self) -> Path:
         runs = Path(self.runs or self.config.store_url.removeprefix("file://"))
         return runs if runs.is_absolute() else Path(self.root) / runs
@@ -477,6 +498,7 @@ class Skein:
         setup: Callable[[EngineRuntime], RunState],
         dry_run: bool = False,
         held: RunLock | None = None,
+        cache: bool | None = None,
     ) -> Run:
         """Run the controller on a new or rebuilt state, under the run's lock (`held` when
         the caller has taken it already; the caller releases it)."""
@@ -518,6 +540,7 @@ class Skein:
                 dry_run=dry_run,
                 settings=resolved,
                 log_settings=log_settings,
+                cache=self.config.cache if cache is None else cache,
             )
             state = setup(rt)
             status = controller.run(built, state, rt)
@@ -811,8 +834,14 @@ def binding_text(binding: Binding) -> str:
     if isinstance(binding, Reference):
         mark = "?" if binding.optional else ""
         # A reference to a line's outputs is written without its namespace.
-        parts = binding.path if binding.namespace == "ref" else (binding.namespace, *binding.path)
+        parts = (
+            binding.path
+            if binding.namespace in ("ref", "unresolved")
+            else (binding.namespace, *binding.path)
+        )
         return "{" + ".".join(parts) + mark + "}"
+    if isinstance(binding, Table):
+        return f"a table of {len(binding.rows)} rows with the columns {', '.join(binding.header)}"
     text = "".join(part if isinstance(part, str) else binding_text(part) for part in binding.parts)
     return f"the text {json.dumps(text, ensure_ascii=False)}"
 
@@ -822,7 +851,7 @@ def _line_feature(text: str, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     name = hashlib.sha256(text.encode()).hexdigest()[:12]
     path = folder / f"step-{name}.feature"
-    path.write_text(f"Feature: skein step\n  Scenario: Step\n    {text.strip()}\n")
+    path.write_text(f"FEATURE: skein step\n  {text.strip()}\n")
     return path
 
 

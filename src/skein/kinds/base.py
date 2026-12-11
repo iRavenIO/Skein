@@ -16,7 +16,7 @@ class BaseKind:
             return [
                 Problem(
                     "K001",
-                    "only Watch lines may appear in Background",
+                    "only WATCH lines may appear in Background",
                     line.location,
                     "Move this line into a scenario.",
                 )

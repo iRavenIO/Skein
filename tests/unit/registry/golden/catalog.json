@@ -2,7 +2,7 @@
   {
     "id": "skein_sample.steps.merge_request_opened:merge_request_opened",
     "name": "merge_request_opened",
-    "keyword": "When",
+    "keyword": "Start",
     "kind": "start",
     "pattern": "a merge request is opened in {repo}",
     "description": "Match a pipeline for a newly opened merge request.",
@@ -10,16 +10,19 @@
       {
         "name": "repo",
         "type": "str",
-        "description": "the repository path, for example group/app"
+        "description": "the repository path, for example group/app",
+        "rules": ""
       }
     ],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "When a merge request is opened in group/app"
-    ]
+      "START a merge request is opened in group/app"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.assign:assign",
@@ -32,17 +35,20 @@
       {
         "name": "n",
         "type": "int",
-        "description": "how many reviewers to assign"
+        "description": "how many reviewers to assign",
+        "rules": ""
       },
       {
         "name": "group",
         "type": "str",
-        "description": "the group the reviewers come from"
+        "description": "the group the reviewers come from",
+        "rules": ""
       }
     ],
     "outputs": {
       "reviewers": "list[str]"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "gitlab": [
@@ -51,8 +57,40 @@
     },
     "safe": true,
     "examples": [
-      "Then assign 2 reviewers from platform"
-    ]
+      "THEN assign 2 reviewers from platform"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.checklist:checklist",
+    "name": "checklist",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "post the checklist on {mr:int}",
+    "description": "Post a checklist from a data table (columns item and state) on a merge request.",
+    "params": [
+      {
+        "name": "mr",
+        "type": "int",
+        "description": "the merge request number",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "items": "int"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "post_note"
+      ]
+    },
+    "safe": false,
+    "examples": [
+      "THEN post the checklist on 42"
+    ],
+    "table": true
   },
   {
     "id": "skein_sample.steps.classify:classify",
@@ -65,18 +103,21 @@
       {
         "name": "diff",
         "type": "file",
-        "description": "the patch to read"
+        "description": "the patch to read",
+        "rules": ""
       },
       {
         "name": "levels",
         "type": "list",
-        "description": "the allowed labels, lowest first"
+        "description": "the allowed labels, lowest first",
+        "rules": ""
       }
     ],
     "outputs": {
       "risk": "str",
       "reason": "str"
     },
+    "output_rules": {},
     "codes": {
       "2": "high_risk"
     },
@@ -87,8 +128,9 @@
     },
     "safe": true,
     "examples": [
-      "Then classify the risk of {collect.diff} as low, medium, high"
-    ]
+      "THEN classify the risk of {collect.diff} as low, medium, high"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.collect:collect",
@@ -101,13 +143,15 @@
       {
         "name": "mr",
         "type": "int",
-        "description": "the merge request number"
+        "description": "the merge request number",
+        "rules": ""
       }
     ],
     "outputs": {
       "files": "list[str]",
       "diff": "File"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "gitlab": [
@@ -117,8 +161,9 @@
     },
     "safe": true,
     "examples": [
-      "Then collect the changed files of 42"
-    ]
+      "THEN collect the changed files of 42"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.comment:Comment",
@@ -131,15 +176,18 @@
       {
         "name": "text",
         "type": "str",
-        "description": "what the note says"
+        "description": "what the note says",
+        "rules": ""
       },
       {
         "name": "mr",
         "type": "int",
-        "description": "the merge request number"
+        "description": "the merge request number",
+        "rules": ""
       }
     ],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "gitlab": [
@@ -148,8 +196,9 @@
     },
     "safe": false,
     "examples": [
-      "Then comment looks good on 42"
-    ]
+      "THEN comment looks good on 42"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.fix:fix",
@@ -162,6 +211,7 @@
     "outputs": {
       "patch": "File"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "model": [
@@ -170,8 +220,9 @@
     },
     "safe": true,
     "examples": [
-      "Then fix the failing checks"
-    ]
+      "THEN fix the failing checks"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.judge:judge",
@@ -184,6 +235,7 @@
     "outputs": {
       "reason": "str"
     },
+    "output_rules": {},
     "codes": {
       "2": "rejected"
     },
@@ -194,8 +246,9 @@
     },
     "safe": true,
     "examples": [
-      "Then judge the fix with the rubric"
-    ]
+      "THEN judge the fix with the rubric"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.list_checks:list_checks",
@@ -208,18 +261,21 @@
       {
         "name": "f",
         "type": "file",
-        "description": "the YAML file that lists the checks"
+        "description": "the YAML file that lists the checks",
+        "rules": ""
       }
     ],
     "outputs": {
       "checks": "list[str]"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Then list the checks in checks.yaml"
-    ]
+      "THEN list the checks in checks.yaml"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.notify:notify",
@@ -232,15 +288,18 @@
       {
         "name": "channel",
         "type": "str",
-        "description": "the channel to post in"
+        "description": "the channel to post in",
+        "rules": ""
       },
       {
         "name": "text",
         "type": "str",
-        "description": "what to tell it"
+        "description": "what to tell it",
+        "rules": ""
       }
     ],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "chat": [
@@ -249,8 +308,9 @@
     },
     "safe": false,
     "examples": [
-      "Then notify the channel ops about the failed run"
-    ]
+      "THEN notify the channel ops about the failed run"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.score:score",
@@ -263,12 +323,14 @@
       {
         "name": "check",
         "type": "str",
-        "description": "the check to score"
+        "description": "the check to score",
+        "rules": ""
       }
     ],
     "outputs": {
       "value": "int"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {
       "model": [
@@ -277,8 +339,9 @@
     },
     "safe": true,
     "examples": [
-      "Then score the check tests"
-    ]
+      "THEN score the check tests"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.sum:sum",
@@ -291,18 +354,21 @@
       {
         "name": "values",
         "type": "json",
-        "description": "a JSON list of whole numbers"
+        "description": "a JSON list of whole numbers",
+        "rules": ""
       }
     ],
     "outputs": {
       "total": "int"
     },
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Then sum [1, 2, 3]"
-    ]
+      "THEN sum [1, 2, 3]"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.wait_duration:WaitDuration",
@@ -315,16 +381,19 @@
       {
         "name": "d",
         "type": "duration",
-        "description": "how long to wait"
+        "description": "how long to wait",
+        "rules": ""
       }
     ],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Wait 2s"
-    ]
+      "WAIT 2s"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.wait_file:wait_file",
@@ -337,16 +406,19 @@
       {
         "name": "f",
         "type": "str",
-        "description": "the path of the file"
+        "description": "the path of the file",
+        "rules": ""
       }
     ],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Wait until ready.txt exists"
-    ]
+      "WAIT until ready.txt exists"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.wait_for_approval:WaitForApproval",
@@ -359,12 +431,14 @@
       {
         "name": "user",
         "type": "str",
-        "description": "the person who must approve"
+        "description": "the person who must approve",
+        "rules": ""
       }
     ],
     "outputs": {
       "approved_by": "str"
     },
+    "output_rules": {},
     "codes": {
       "2": "rejected"
     },
@@ -376,8 +450,9 @@
     },
     "safe": true,
     "examples": [
-      "Wait for approval from lead"
-    ]
+      "WAIT for approval from lead"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.watch_budget:watch_budget",
@@ -388,12 +463,14 @@
     "description": "Stop the run when its token budget is used up.",
     "params": [],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Watch the budget before each step"
-    ]
+      "WATCH the budget before each step"
+    ],
+    "table": false
   },
   {
     "id": "skein_sample.steps.watch_steps:watch_steps",
@@ -404,11 +481,13 @@
     "description": "Log each completed step event.",
     "params": [],
     "outputs": {},
+    "output_rules": {},
     "codes": {},
     "drivers": {},
     "safe": true,
     "examples": [
-      "Watch every step"
-    ]
+      "WATCH every step"
+    ],
+    "table": false
   }
 ]

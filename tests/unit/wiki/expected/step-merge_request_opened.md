@@ -1,6 +1,6 @@
 # Step `merge_request_opened`
 
-`When a merge request is opened in {repo}`
+`START a merge request is opened in {repo}`
 
 Match a pipeline for a newly opened merge request.
 
@@ -35,7 +35,7 @@ None.
 ## Examples
 
 ```gherkin
-When a merge request is opened in group/app
+START a merge request is opened in group/app
 ```
 
 Package `skein-sample` · interface 0

@@ -1,6 +1,6 @@
 # Step `watch_budget`
 
-`Watch the budget before each step`
+`WATCH the budget before each step`
 
 Stop the run when its token budget is used up.
 
@@ -33,7 +33,7 @@ None.
 ## Examples
 
 ```gherkin
-Watch the budget before each step
+WATCH the budget before each step
 ```
 
 Package `skein-sample` · interface 0

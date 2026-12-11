@@ -6,7 +6,7 @@ from skein import Result, then
 @then(
     "sum {values:json}",
     params={"values": "a JSON list of whole numbers"},
-    examples=["Then sum [1, 2, 3]"],
+    examples=["THEN sum [1, 2, 3]"],
     outputs={"total": int},
 )
 def sum(ctx: Any, values: list[int]) -> Result:

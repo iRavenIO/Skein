@@ -9,13 +9,14 @@ in `<page>.extra.md` next to the page.
 - [`gitlab`](driver-gitlab.md): Merge requests of a GitLab project.
 - [`model`](driver-model.md): A chat model that classifies, scores, judges and proposes fixes.
 
-## When steps
+## Start steps
 
 - [`merge_request_opened`](step-merge_request_opened.md): Match a pipeline for a newly opened merge request.
 
-## Then steps
+## Task steps
 
 - [`assign`](step-assign.md): Assign generated sample reviewers to merge request 42.
+- [`checklist`](step-checklist.md): Post a checklist from a data table (columns item and state) on a merge request.
 - [`classify`](step-classify.md): Classify a patch into one of the supplied risk levels.
 - [`collect`](step-collect.md): Collect changed paths and the merge request patch.
 - [`comment`](step-comment.md): Post a note on a merge request.

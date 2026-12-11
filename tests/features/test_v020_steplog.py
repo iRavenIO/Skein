@@ -16,9 +16,9 @@ from tests.support.drivers import (  # noqa: F401
 )
 
 TWO_LINES = """
-  Scenario: Main
-    Then count the notes 5
-    Then describe the notes hello
+  SCENARIO: Main
+    THEN count the notes 5
+    THEN describe the notes hello
 """
 
 
@@ -40,7 +40,7 @@ def test_a_step_and_its_driver_write_records_with_the_base_fields(
     assert driver_record["message"] == "counting 5 notes"
     assert driver_record["fields"] == {"notes": 5}
     assert driver_record["feature"] == "test" and driver_record["scenario"] == "Main"
-    assert driver_record["line"] == 4 and driver_record["keyword"] == "Then"
+    assert driver_record["line"] == 4 and driver_record["keyword"] == "THEN"
     assert driver_record["step"] == "count_the_notes"
     assert driver_record["step_id"].endswith("count_the_notes")
     assert driver_record["run_id"] == result.id and driver_record["frame"]

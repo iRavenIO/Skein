@@ -20,19 +20,20 @@ from skein.storage.lock import RunLock
 from skein.storage.store import open_store
 from tests.features.support import FIXTURES, copy_sample, feature
 
-BODY = """  Background:
-    On fail go to: Report the failure
-  Scenario: Main
-    Then score the check tests
-    Then comment hello on 42
-    Run "Lint"
+BODY = """  BACKGROUND:
+    ON [failed]
+      GO to [Report the failure]
+  SCENARIO: Main
+    THEN score the check tests
+    THEN comment hello on 42
+    RUN [Lint]
 
-  Scenario: Lint
-    Then score the check lint
-      As: lint_score
+  SCENARIO: Lint
+    THEN score the check lint
+      AS [lint_score]
 
-  Scenario: Report the failure
-    Then notify the channel {config.team.channel} about {run.failure.step}
+  SCENARIO: Report the failure
+    THEN notify the channel {config.team.channel} about {run.failure.step}
 """
 
 

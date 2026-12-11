@@ -51,7 +51,7 @@ def attempts(run: Run) -> list[dict[str, Any]]:
 
 def test_row_23_bad_output(sample: Path) -> None:
     local_steps(sample, STEPS)
-    run = run_feature(feature(sample, "  Scenario: Main\n    Then count wrongly\n"), root=sample)
+    run = run_feature(feature(sample, "  SCENARIO: Main\n    THEN count wrongly\n"), root=sample)
     assert (run.status, run.exit_status) == ("failed", 1)
     assert run.failure is not None and run.failure.reason == "error"
     assert "n" in (run.failure.message or "")
@@ -62,7 +62,7 @@ def test_row_23_bad_output(sample: Path) -> None:
 def test_row_52_oversized_output(sample: Path) -> None:
     local_steps(sample, STEPS)
     run = run_feature(
-        feature(sample, "  Scenario: Main\n    Then return a large text\n"), root=sample
+        feature(sample, "  SCENARIO: Main\n    THEN return a large text\n"), root=sample
     )
     assert (run.status, run.exit_status) == ("failed", 1)
     assert run.failure is not None and run.failure.reason == "error"
@@ -72,10 +72,10 @@ def test_row_52_oversized_output(sample: Path) -> None:
     assert not run.context or "large_text" not in run.context.outputs
 
 
-HANDLER = "  Background:\n    On fail go to: Report the failure\n"
+HANDLER = "  BACKGROUND:\n    ON [failed]\n      GO to [Report the failure]\n"
 REPORT = (
-    "  Scenario: Report the failure\n"
-    "    Then notify the channel {config.team.channel} about {run.failure.step}\n"
+    "  SCENARIO: Report the failure\n"
+    "    THEN notify the channel {config.team.channel} about {run.failure.step}\n"
 )
 
 
@@ -99,7 +99,7 @@ def calls(driver: Any, name: str) -> list[dict[str, Any]]:
 def test_row_13_retry_on_error(sample: Path) -> None:
     used = drivers(model={"score": {"$sequence": [{"$raise": "busy"}, {"value": 8, "tokens": 1}]}})
     run = run_feature(
-        feature(sample, "  Scenario: Main\n    Then score the check tests\n"),
+        feature(sample, "  SCENARIO: Main\n    THEN score the check tests\n"),
         drivers=used,
         root=sample,
     )
@@ -112,7 +112,7 @@ def test_row_13_retry_on_error(sample: Path) -> None:
 def test_row_14_no_retry_when_not_safe(sample: Path) -> None:
     used = drivers(gitlab={"post_note": {"$sequence": [{"$raise": "gitlab down"}, "note-42"]}})
     run = run_feature(
-        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        feature(sample, HANDLER + "  SCENARIO: Main\n    THEN comment hello on 42\n" + REPORT),
         drivers=used,
         root=sample,
     )
@@ -147,7 +147,7 @@ def test_row_14_no_retry_when_not_safe(sample: Path) -> None:
 def test_row_15_no_retry_on_result_fail(sample: Path) -> None:
     local_steps(sample, STEPS)
     run = run_feature(
-        feature(sample, "  Scenario: Main\n    Then refuse on purpose\n"), root=sample
+        feature(sample, "  SCENARIO: Main\n    THEN refuse on purpose\n"), root=sample
     )
     assert run.status == "failed"
     assert run.failure is not None and run.failure.reason == "failed"
@@ -159,8 +159,9 @@ def test_row_18_local_handler(sample: Path) -> None:
     run = run_feature(
         feature(
             sample,
-            "  Scenario: Main\n    Then comment hello on 42\n      On fail go to: Recover\n"
-            "  Scenario: Recover\n    Then notify the channel ops about {run.failure.message}\n",
+            "  SCENARIO: Main\n    THEN comment hello on 42\n"
+            "      ON [failed]\n        GO to [Recover]\n"
+            "  SCENARIO: Recover\n    THEN notify the channel ops about {run.failure.message}\n",
         ),
         drivers=used,
         root=sample,
@@ -176,9 +177,9 @@ def test_row_19_global_handler(sample: Path) -> None:
         feature(
             sample,
             HANDLER
-            + "  Scenario: Main\n    Then comment hello on 42\n"
-            + "    Then notify the channel never about this\n"
-            + "      As: never\n"
+            + "  SCENARIO: Main\n    THEN comment hello on 42\n"
+            + "    THEN notify the channel never about this\n"
+            + "      AS [never]\n"
             + REPORT,
         ),
         drivers=used,
@@ -195,7 +196,7 @@ def test_row_20_handler_fails(sample: Path) -> None:
         gitlab={"post_note": {"$raise": "gitlab down"}}, chat={"post": {"$raise": "chat down"}}
     )
     run = run_feature(
-        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        feature(sample, HANDLER + "  SCENARIO: Main\n    THEN comment hello on 42\n" + REPORT),
         drivers=used,
         root=sample,
     )
@@ -207,7 +208,7 @@ def test_row_20_handler_fails(sample: Path) -> None:
 
 def test_row_22_hook_fails(sample: Path) -> None:
     local_steps(sample, STEPS)
-    run = run_feature(feature(sample, "  Scenario: Main\n    Then work and tidy up\n"), root=sample)
+    run = run_feature(feature(sample, "  SCENARIO: Main\n    THEN work and tidy up\n"), root=sample)
     assert run.status == "passed", run.explain()
     hooks = run.executions[0]["hooks"]
     assert [(h["phase"], h["result"]["code"]) for h in hooks] == [("cleanup", 1)]
@@ -231,7 +232,7 @@ def test_row_51_error_that_is_not_retryable(sample: Path) -> None:
     run = run_feature(
         feature(
             sample,
-            HANDLER + "  Scenario: Main\n    Then collect the changed files of 42\n" + REPORT,
+            HANDLER + "  SCENARIO: Main\n    THEN collect the changed files of 42\n" + REPORT,
         ),
         drivers=used,
         root=sample,
@@ -253,7 +254,7 @@ def test_row_57_a_kind_raises(sample: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(TaskKind, "execute", execute)
     used = drivers()
     run = run_feature(
-        feature(sample, HANDLER + "  Scenario: Main\n    Then comment hello on 42\n" + REPORT),
+        feature(sample, HANDLER + "  SCENARIO: Main\n    THEN comment hello on 42\n" + REPORT),
         drivers=used,
         root=sample,
     )

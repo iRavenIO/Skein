@@ -13,27 +13,20 @@ from tests.features.support import feature
 from tests.support.resume import cut, records, resume
 from tests.support.rows import large_project
 
-READ = """
-  Scenario: Pass
-    Then read the chunk {each.x}
-    Return {read_the_chunk.sha256}
-"""
-SCRIBBLE_THEN_READ = """
-  Scenario: Pass
-    Then scribble on data/talk.mp4
-    Then read the chunk {each.x}
-    Return {read_the_chunk.sha256}
-"""
+READ = "    THEN read the chunk {x}\n    RETURN {read_the_chunk.sha256}\n"
+SCRIBBLE_THEN_READ = (
+    "    THEN scribble on data/talk.mp4\n    THEN read the chunk {x}\n"
+    "    RETURN {read_the_chunk.sha256}\n"
+)
 
 
 def each_over_talk(root: Path, passes: str) -> Path:
-    body = """
-  Scenario: Main
-    Each x in {input.file} run "Pass"
-      As: passes
-      In chunks of 256 B
-"""
-    return feature(root, body + passes)
+    body = (
+        "\n  SCENARIO: Main\n    RUN [Pass]\n      AS [passes]\n"
+        f"\n  SCENARIO OUTLINE: Pass\n{passes}\n    PER [x] IN {{input.file}}\n"
+        "      IN CHUNKS OF 256 B\n      STOP ON FAILURE\n"
+    )
+    return feature(root, body)
 
 
 def hashes(data: bytes) -> list[str]:

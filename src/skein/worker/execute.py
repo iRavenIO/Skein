@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from skein.env.masking import OUTPUT_MASKED
+from skein.model.definitions import StepDef
 from skein.model.job import StepJob
 from skein.model.result import Result
+from skein.sdk import rules as rules_module
 from skein.sdk.contract import step_hash
 from skein.sdk.driver import Driver, DriverError, DriverStore, map_strings
 from skein.sdk.fakes import fake
@@ -23,6 +25,7 @@ from skein.sdk.loading import load_folder, load_symbol
 from skein.sdk.settings import Settings, build_settings
 from skein.sdk.step import Step
 from skein.storage.store import RunStore
+from skein.worker import cache
 from skein.worker.context import StepContext
 from skein.worker.log import JobLog, append_bytes
 from skein.worker.values import outputs, parameters
@@ -36,6 +39,37 @@ class _StoreLog(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         # Append, so lines from the worker and its captured stdout interleave safely.
         append_bytes(self.store, self.path, (self.mask(self.format(record)) + "\n").encode())
+
+
+def apply_rules(
+    values: dict[str, Any], rules: Mapping[str, str], only_present: bool = True
+) -> dict[str, list[str]]:
+    """Check and convert the values that have rules, in place. Returns the broken rules by
+    name. A parameter that is not given (an extra parameter) is skipped; an output that is
+    missing is checked as an empty value (so `required` finds it)."""
+    broken: dict[str, list[str]] = {}
+    for name, text in rules.items():
+        if only_present and name not in values:
+            continue
+        converted, found = rules_module.check(values.get(name), rules_module.parse(text))
+        if found:
+            broken[name] = found
+        elif name in values or converted is not None:
+            values[name] = converted
+    return broken
+
+
+def cache_key_of(job: StepJob, definition: StepDef, project: Path, store: RunStore) -> str | None:
+    """The cache key of a job the engine allows to be cached, or None (the files of the job
+    cannot be read: it is not cached, and not failed)."""
+    if not (job.options.get("cache") and definition.cache and job.phase == "run"):
+        return None
+    if job.dry_run:
+        return None
+    try:
+        return cache.cache_key(job, definition, project, store)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def _step(identifier: str, project: Path, job: StepJob) -> type[Step]:
@@ -135,9 +169,16 @@ def execute(
         definition = cls.to_def()
         if step_hash(definition) != job.step_hash:
             raise ValueError("step contract differs from the planned contract")
+        key = cache_key_of(job, definition, project_root, store)
+        if key is not None and (hit := cache.lookup(store, key, job)) is not None:
+            return hit  # the step does not run, no driver is built, no metrics
         source = os.environ if environment is None else environment
         drivers = _drivers(job, project_root, store, driver_objects or {}, masking, source)
         args = parameters(job, definition, project_root, store)
+        broken = apply_rules(args, definition.rules)
+        if broken:
+            # The step does not run, and running it again cannot help: reason `failed`.
+            return Result.fail(rules_module.failed(broken))
         workdir = store.local_path(job.workdir)
         if workdir is None:
             raise ValueError("V1 workers require a local work directory")
@@ -179,9 +220,24 @@ def execute(
             raise TypeError("a step must return Result or None; a check may also return bool")
         if result.code not in (0, 1, *definition.codes):
             raise ValueError(f"step returned undeclared code {result.code}")
-        if result.skipped and definition.keyword != "When":
-            raise ValueError("only When steps may return Result.skip")
+        if result.skipped and definition.keyword != "Start":
+            raise ValueError("only START steps may return Result.skip")
         data = result.outputs
+        checked = (
+            result.code != 1
+            and not result.pending
+            and not result.skipped
+            and job.phase not in ("begin", "on_failure", "cleanup")
+        )
+        if checked and definition.output_rules:
+            converted = dict(result.outputs)
+            broken = apply_rules(converted, definition.output_rules, only_present=False)
+            if broken:
+                # A model may answer correctly the second time: the line is retried when safe.
+                return Result(
+                    1, reason="error", message=rules_module.failed(broken), retryable=True
+                )
+            result = dataclasses.replace(result, outputs=converted)
         if (
             result.code != 1
             and not result.pending
@@ -204,12 +260,15 @@ def execute(
         masked_metrics = map_strings(metrics, masking)
         if masked_outputs != data or masked_metrics != metrics:
             logger.warning(OUTPUT_MASKED)
-        return dataclasses.replace(
+        final = dataclasses.replace(
             result,
             outputs=masked_outputs,
             metrics=masked_metrics,
             message=masking(result.message) if result.message else None,
         )
+        if key is not None and checked:
+            cache.save(store, key, job, final)
+        return final
     except Exception as error:
         if isinstance(error, DriverError):
             retryable = error.retryable

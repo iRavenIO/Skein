@@ -58,8 +58,6 @@ def parse_reference(inner: str) -> Reference | None:
         if len(parts) < 2:
             return None
         return Reference(parts[0], parts[1:], optional)
-    if len(parts) < 2:
-        return None
     return Reference("ref", parts, optional)
 
 
@@ -98,8 +96,9 @@ def _scan(text: str) -> list[tuple[Span, Reference | None, _Error | None]]:
                 error = (
                     REF_BAD_NAME,
                     f"{{{inner}}} is not a reference",
-                    "Use input.<name>, config.<path>, each.<name>, run.<fact> or "
-                    "<reference name>.<output>, with letters, digits, _ and dots only.",
+                    "Use input.<name>, config.<path>, run.<fact>, <line name>.<output>, "
+                    "<loop variable> or <loop variable>.<field>, with letters, digits, _ "
+                    "and dots only.",
                 )
             found.append((span, ref, error))
         i = end + 1

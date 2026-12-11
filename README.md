@@ -2,33 +2,35 @@
 
 Skein runs AI and data pipelines written as plain-language feature files.
 
-A **feature** is one workflow made of named **scenarios**. A step line starts with a keyword (`When`, `Then`, `Wait`, `Watch`) that says how it runs. The rest matches a **step definition**: a decorated Python function or a class that declares what it needs (drivers, environment, inputs) and what it returns (typed outputs and outcome codes). Control lines jump to or call scenarios. The engine checks the whole workflow before anything runs, then drives it line by line and records the run.
+A **feature** is one workflow made of named **scenarios**. A step line starts with a keyword in capitals (`START`, `GIVEN`, `WHEN`, `THEN`, `WAIT`, `WATCH`) that says how it runs; the places the engine reads are marked (`{…}` for a value, `[…]` for a name). The rest matches a **step definition**: a decorated Python function or a class that declares what it needs (drivers, environment, inputs) and what it returns (typed outputs and outcome codes). Control lines (`RUN`, `GO`, `RETURN`, `FAIL`) jump to or call scenarios; an outline (`SCENARIO OUTLINE` … `PER [x] IN {source}`) runs once per item of a list, a list file or a byte file. Steps may take data tables, declare validation rules and cache their results. The engine checks the whole workflow before anything runs, then drives it line by line and records the run.
 
 ```gherkin
-Feature: Route new merge requests
+FEATURE: Route new merge requests
 
-  Background:
-    Watch the budget before each step
-    On fail go to: Report the failure
+  BACKGROUND:
+    WATCH the budget before each step
+    ON [failed]
+      GO to [Report the failure]
 
-  Scenario: Main
-    When a merge request is opened in {input.repo}
-    Then collect the changed files of {input.mr_iid}
-    And classify the risk of {collect.diff} as low, medium, high
-      On high_risk go to: Ask for approval
-    Go to: Assign reviewers
+  SCENARIO: Main
+    START a merge request is opened in {input.repo}
+    THEN collect the changed files of {input.mr_iid}
+    AND classify the risk of {collect.diff} as low, medium, high
+      ON [high_risk]
+        GO to [Ask for approval]
+    GO to [Assign reviewers]
 
-  Scenario: Ask for approval
-    Wait for approval from {config.owners.lead}
-      Timeout 2 h
-    Go to: Assign reviewers
+  SCENARIO: Ask for approval
+    WAIT for approval from {config.owners.lead}
+      TIMEOUT 2 h
+    GO to [Assign reviewers]
 
-  Scenario: Assign reviewers
-    Then assign 2 reviewers from {config.gitlab.group}
-    And comment {classify.reason} on {input.mr_iid}
+  SCENARIO: Assign reviewers
+    THEN assign 2 reviewers from {config.gitlab.group}
+    AND comment {classify.reason} on {input.mr_iid}
 
-  Scenario: Report the failure
-    Then notify the channel {config.team.channel} about {run.failure.step}
+  SCENARIO: Report the failure
+    THEN notify the channel {config.team.channel} about {run.failure.step}
 ```
 
 ```console
@@ -48,7 +50,7 @@ Agentic pipelines need a fixed, inspectable skeleton around steps whose results 
 
 | Idea | Question it answers | V1 |
 |---|---|---|
-| **Kind** | When and how does a line run? Chosen by the line's keyword. | start (`When`), task (`Then`), wait (`Wait`), watch (`Watch`), scenario (`Go to:`, `Run`, `Each`, `Return`, `Fail with`) |
+| **Kind** | When and how does a line run? Chosen by the line's keyword. | start (`START`), task (`GIVEN`, `WHEN`, `THEN`), wait (`WAIT`), watch (`WATCH`), scenario (`RUN`, `GO`, `RETURN`, `FAIL`) |
 | **Executor** | Where does its code run? Chosen by tags: a line says what it needs, an executor instance says what it offers. | a local subprocess; in-process for tests |
 | **Driver** | How does it reach the outside world? | declared capabilities, bound in `skein.toml` |
 
@@ -93,9 +95,9 @@ def greet(ctx, name):
 `features/hello.feature` uses it:
 
 ```gherkin
-Feature: Hello
-  Scenario: Main
-    Then greet {input.name}
+FEATURE: Hello
+  SCENARIO: Main
+    THEN greet {input.name}
 ```
 
 Check the project, run the feature, and look at the step's result in the run folder:
@@ -128,7 +130,8 @@ cat .runs/*/steps/0001-greet/attempt-1/result.json
 | [16 Placement](docs/16-placement.md) | tags, executor instances, the run store; how Docker, Temporal, Argo and Airflow fit |
 | [17 Settings and services](docs/17-settings-and-services.md) | typed driver settings, the log service, `skein config` |
 | [18 Interface and packages](docs/18-interface-and-packages.md) | the interface number, `skein lint`, `skein docs` |
-| [19 Large sources](docs/19-large-sources.md) | `Each` over large files, `Rows`, `Slice`, `Chunk` |
+| [19 Large sources](docs/19-large-sources.md) | outlines over large files, `Rows`, `Slice`, `Chunk` |
+| [20 The language of 0.2.1](docs/20-language-0.2.1.md) | the record of the change to the language of 0.2.1, and how to migrate |
 | [Decisions](docs/DECISIONS.md) | every problem of the first design and how this one removes it |
 | [Tasks](tasks/README.md) | the step-by-step plan to build V1; coding agents start at [AGENTS.md](AGENTS.md) |
 

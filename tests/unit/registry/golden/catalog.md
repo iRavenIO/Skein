@@ -1,10 +1,10 @@
 # Steps
 
-## When
+## Start
 
 ### merge_request_opened
 
-    When a merge request is opened in group/app
+    START a merge request is opened in group/app
 
 Match a pipeline for a newly opened merge request.
 
@@ -19,11 +19,11 @@ Outputs: none
 - Safe: yes
 - Id: `skein_sample.steps.merge_request_opened:merge_request_opened`
 
-## Then
+## Task
 
 ### assign
 
-    Then assign 2 reviewers from platform
+    THEN assign 2 reviewers from platform
 
 Assign generated sample reviewers to merge request 42.
 
@@ -41,9 +41,29 @@ Assign generated sample reviewers to merge request 42.
 - Safe: yes
 - Id: `skein_sample.steps.assign:assign`
 
+### checklist
+
+    THEN post the checklist on 42
+
+Post a checklist from a data table (columns item and state) on a merge request.
+
+| Parameter | Type | Description |
+|---|---|---|
+| mr | int | the merge request number |
+
+| Output | Type |
+|---|---|
+| items | int |
+
+- Codes: 0 ok, 1 failed
+- Drivers: gitlab (post_note)
+- Safe: no
+- Takes a data table: yes
+- Id: `skein_sample.steps.checklist:checklist`
+
 ### classify
 
-    Then classify the risk of {collect.diff} as low, medium, high
+    THEN classify the risk of {collect.diff} as low, medium, high
 
 Classify a patch into one of the supplied risk levels.
 
@@ -64,7 +84,7 @@ Classify a patch into one of the supplied risk levels.
 
 ### collect
 
-    Then collect the changed files of 42
+    THEN collect the changed files of 42
 
 Collect changed paths and the merge request patch.
 
@@ -84,7 +104,7 @@ Collect changed paths and the merge request patch.
 
 ### comment
 
-    Then comment looks good on 42
+    THEN comment looks good on 42
 
 Post a note on a merge request.
 
@@ -102,7 +122,7 @@ Outputs: none
 
 ### fix
 
-    Then fix the failing checks
+    THEN fix the failing checks
 
 Write the model's scripted sample fix.
 
@@ -119,7 +139,7 @@ Parameters: none
 
 ### judge
 
-    Then judge the fix with the rubric
+    THEN judge the fix with the rubric
 
 Judge the scripted sample fix against the doc-string rubric.
 
@@ -136,7 +156,7 @@ Parameters: none
 
 ### list_checks
 
-    Then list the checks in checks.yaml
+    THEN list the checks in checks.yaml
 
 Read a YAML list of checks.
 
@@ -155,7 +175,7 @@ Read a YAML list of checks.
 
 ### notify
 
-    Then notify the channel ops about the failed run
+    THEN notify the channel ops about the failed run
 
 Post a notification about the named workflow failure.
 
@@ -173,7 +193,7 @@ Outputs: none
 
 ### score
 
-    Then score the check tests
+    THEN score the check tests
 
 Score one readiness check.
 
@@ -192,7 +212,7 @@ Score one readiness check.
 
 ### sum
 
-    Then sum [1, 2, 3]
+    THEN sum [1, 2, 3]
 
 Sum the scores returned by the check passes.
 
@@ -213,7 +233,7 @@ Sum the scores returned by the check passes.
 
 ### wait_duration
 
-    Wait 2s
+    WAIT 2s
 
 Wait for the supplied duration.
 
@@ -230,7 +250,7 @@ Outputs: none
 
 ### wait_file
 
-    Wait until ready.txt exists
+    WAIT until ready.txt exists
 
 Wait until the named file appears.
 
@@ -247,7 +267,7 @@ Outputs: none
 
 ### wait_for_approval
 
-    Wait for approval from lead
+    WAIT for approval from lead
 
 Ask a person to approve and wait for the answer.
 
@@ -268,7 +288,7 @@ Ask a person to approve and wait for the answer.
 
 ### watch_budget
 
-    Watch the budget before each step
+    WATCH the budget before each step
 
 Stop the run when its token budget is used up.
 
@@ -283,7 +303,7 @@ Outputs: none
 
 ### watch_steps
 
-    Watch every step
+    WATCH every step
 
 Log each completed step event.
 

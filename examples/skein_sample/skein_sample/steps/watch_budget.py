@@ -5,7 +5,7 @@ from skein import Result, watch
 
 @watch(
     "the budget before each step",
-    examples=["Watch the budget before each step"],
+    examples=["WATCH the budget before each step"],
     events=["step.before"],
     blocking=True,
 )

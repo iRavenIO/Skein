@@ -8,7 +8,7 @@ import pytest
 from skein.testing import run_feature
 from tests.features.support import copy_sample, feature
 
-BODY = "\n  Scenario: Main\n    Then collect the changed files of 7\n"
+BODY = "\n  SCENARIO: Main\n    THEN collect the changed files of 7\n"
 
 
 def test_the_sample_package_declares_interface_0() -> None:

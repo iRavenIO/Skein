@@ -1,6 +1,6 @@
 # Step `sum`
 
-`Then sum {values:json}`
+`THEN sum {values:json}`
 
 Sum the scores returned by the check passes.
 
@@ -37,7 +37,7 @@ None.
 ## Examples
 
 ```gherkin
-Then sum [1, 2, 3]
+THEN sum [1, 2, 3]
 ```
 
 Package `skein-sample` · interface 0

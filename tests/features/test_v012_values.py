@@ -14,10 +14,10 @@ def test_rows_pass_from_one_step_to_the_next(tmp_path: Path) -> None:
     path = feature(
         root,
         """
-  Scenario: Main
-    Then index 3 test rows
-    Then use the rows {index_test_rows.rows}
-    Then take the number {index_test_rows.rows.count}
+  SCENARIO: Main
+    THEN index 3 test rows
+    THEN use the rows {index_test_rows.rows}
+    THEN take the number {index_test_rows.rows.count}
 """,
     )
     run = run_feature(path, root=root)
@@ -43,14 +43,14 @@ def test_a_wrong_value_for_a_rows_parameter_is_a_plan_problem(tmp_path: Path) ->
     path = feature(
         root,
         """
-  Scenario: Main
-    Then take the number 3
-    Then use the rows {take_the_number.n}
-    Then use the rows {input.rows}
-      As: second
-    Then index 3 test rows
-    Then take the number {index_test_rows.rows.nothing}
-      As: third
+  SCENARIO: Main
+    THEN take the number 3
+    THEN use the rows {take_the_number.n}
+    THEN use the rows {input.rows}
+      AS [second]
+    THEN index 3 test rows
+    THEN take the number {index_test_rows.rows.nothing}
+      AS [third]
 """,
     )
     problems = plan_feature(path, {"rows": "data.csv"}, root=root)
@@ -62,6 +62,6 @@ def test_a_wrong_value_for_a_rows_parameter_is_a_plan_problem(tmp_path: Path) ->
 
 def test_a_rows_parameter_takes_no_literal(tmp_path: Path) -> None:
     root = large_project(tmp_path)
-    path = feature(root, "\n  Scenario: Main\n    Then use the rows data/tickets.csv\n")
+    path = feature(root, "\n  SCENARIO: Main\n    THEN use the rows data/tickets.csv\n")
     problems = Skein(root).plan(path).problems
     assert len(problems) == 1 and "only a reference" in problems[0].message, problems

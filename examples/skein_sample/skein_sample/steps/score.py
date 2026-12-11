@@ -6,7 +6,7 @@ from skein import Result, then
 @then(
     "score the check {check}",
     params={"check": "the check to score"},
-    examples=["Then score the check tests"],
+    examples=["THEN score the check tests"],
     drivers={"model": ["score"]},
     outputs={"value": int},
 )

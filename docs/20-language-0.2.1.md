@@ -1,5 +1,7 @@
 # 20 · The language of 0.2.1
 
+> This document is the record of the 0.2.1 change. [04](04-feature-language.md) and the other documents now hold the language; where they and this record differ, they win.
+
 Version 0.2.1 changes how a feature is written, so that a person and an AI agent can read it like a plan of the code. It also adds data tables, validation rules on steps, outlines over list files, sampling, rejected rows and a result cache.
 
 This document is the specification of the change. Where it disagrees with [04](04-feature-language.md), [05](05-steps.md), [06](06-kinds.md) or [19](19-large-sources.md), this document wins. Task T13.14 rewrites those docs to match it.

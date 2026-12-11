@@ -210,6 +210,9 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     except ValueError as error:
         print(f"skein: {error}")
         return 2
+    if args.sample is not None and args.sample < 1:
+        print("skein: --sample needs a number of 1 or more")
+        return 2
     inputs = _run_inputs(args.input, parser)
     features = sk.features(target) if target.is_dir() else [target]
     if not features:
@@ -218,7 +221,14 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     worst = 0
     for feature in features:
         try:
-            run = sk.run(feature, inputs, console=Console(), dry_run=args.dry_run)
+            run = sk.run(
+                feature,
+                inputs,
+                console=Console(),
+                dry_run=args.dry_run,
+                sample=args.sample,
+                cache=False if args.no_cache else None,
+            )
         except ValueError as error:
             print(f"skein: {error}")
             worst = max(worst, 2)
@@ -272,6 +282,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--wait", choices=("block", "exit"))
     run.add_argument("--all", action="store_true")
     run.add_argument("--dry-run", action="store_true")
+    run.add_argument("--sample", type=int, metavar="N")
+    run.add_argument("--no-cache", action="store_true")
     resume = commands.add_parser("resume")
     resume.add_argument("run_id", nargs="?")
     resume.add_argument("--paused", action="store_true")
@@ -290,6 +302,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     docs.add_argument("folder", nargs="+")
     docs.add_argument("--out", required=True)
     docs.add_argument("--check", action="store_true")
+    cache = commands.add_parser("cache")
+    cache.add_argument("action", choices=("clear",))
     runs = commands.add_parser("runs")
     runs.add_argument("--status", choices=("running", "passed", "failed", "skipped", "paused"))
     plan = commands.add_parser("plan")
@@ -325,6 +339,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "runs":
         return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))
+    if args.command == "cache":
+        removed = sk.clear_cache()
+        print(f"removed {removed}" if removed else "the result cache is empty")
+        return 0
     if args.command == "config":
         return _config(sk, args.address, args.json)
     if args.command == "catalog":

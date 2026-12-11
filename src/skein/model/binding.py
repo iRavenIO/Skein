@@ -29,4 +29,15 @@ class Template:
     parts: tuple[str | Reference, ...]
 
 
-Binding = Literal | Reference | Template
+Cell = Literal | Reference | Template
+
+
+@dataclass(frozen=True)
+class Table:
+    """A data table under a step line: a header and rows of cells (docs/20 · Data tables)."""
+
+    header: tuple[str, ...]
+    rows: tuple[tuple[Cell, ...], ...]
+
+
+Binding = Literal | Reference | Template | Table

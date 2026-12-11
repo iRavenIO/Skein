@@ -87,7 +87,7 @@ def execute(
     project: Skein, text: str, results: dict[str, list[Result]]
 ) -> tuple[Any, list[str], PhaseExecutor, EngineRuntime]:
     feature = Path(project.root) / "test.feature"
-    feature.write_text("Feature: Test\n  Scenario: Main\n" + text)
+    feature.write_text("FEATURE: Test\n  SCENARIO: Main\n" + text)
     planned = project.plan(feature, {})
     assert not planned.problems
     assert planned.plan is not None
@@ -117,7 +117,7 @@ def execute(
 def test_success_runs_cleanup_then_commits_then_step_after(project: Skein) -> None:
     outcome, order, executor, _ = execute(
         project,
-        "    Then hooked\n",
+        "    THEN hooked\n",
         {"run": [Result(0, outputs={"value": 1})], "cleanup": [Result(0)]},
     )
     assert outcome.is_ok
@@ -139,7 +139,7 @@ def test_success_runs_cleanup_then_commits_then_step_after(project: Skein) -> No
 def test_failure_runs_on_failure_then_cleanup_then_events(project: Skein) -> None:
     outcome, order, executor, _ = execute(
         project,
-        "    Then hooked\n",
+        "    THEN hooked\n",
         {"run": [Result.fail("no")], "on_failure": [Result(0)], "cleanup": [Result(0)]},
     )
     assert outcome.is_failed and outcome.failure.reason == "failed"
@@ -163,7 +163,7 @@ def test_hooks_run_once_after_the_last_timed_out_attempt(project: Skein) -> None
     timeout = Result(1, reason="timeout", message="killed after 60s")
     outcome, _, executor, _ = execute(
         project,
-        "    Then hooked\n",
+        "    THEN hooked\n",
         {"run": [timeout] * 3, "on_failure": [Result(0)], "cleanup": [Result(0)]},
     )
     assert outcome.is_failed and outcome.failure.reason == "timeout"
@@ -176,7 +176,7 @@ def test_hooks_run_once_after_the_last_timed_out_attempt(project: Skein) -> None
 def test_a_failing_hook_is_logged_and_changes_nothing(project: Skein) -> None:
     outcome, _, _, rt = execute(
         project,
-        "    Then hooked\n",
+        "    THEN hooked\n",
         {
             "run": [Result(0, outputs={"value": 1})],
             "cleanup": [Result(1, reason="error", message="cleanup broke")],
@@ -191,7 +191,7 @@ def test_a_failing_hook_is_logged_and_changes_nothing(project: Skein) -> None:
 
 def test_only_defined_hooks_run(project: Skein) -> None:
     outcome, _, executor, _ = execute(
-        project, "    Then clean only\n", {"run": [Result.fail("no")], "cleanup": [Result(0)]}
+        project, "    THEN clean only\n", {"run": [Result.fail("no")], "cleanup": [Result(0)]}
     )
     assert outcome.is_failed
     assert [job.phase for job in executor.jobs] == ["run", "cleanup"]

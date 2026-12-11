@@ -23,7 +23,7 @@ def project(tmp_path: Path, monkeypatch: Any) -> Path:
         '    raise AssertionError("planning must not run steps")\n'
     )
     (tmp_path / "features/work.feature").write_text(
-        "Feature: Work\n  Scenario: Main\n    Then work {input.value}\n"
+        "FEATURE: Work\n  SCENARIO: Main\n    THEN work {input.value}\n"
     )
     monkeypatch.chdir(tmp_path)
     return tmp_path
@@ -56,7 +56,7 @@ def test_missing_input_and_file_are_problems(project: Path, capsys: Any) -> None
 def test_check_reports_all_features(project: Path, capsys: Any) -> None:
     for name in ("a", "b"):
         (project / f"features/{name}.feature").write_text(
-            f"Feature: {name}\n  Scenario: Main\n    Then unknown {name}\n"
+            f"FEATURE: {name}\n  SCENARIO: Main\n    THEN unknown {name}\n"
         )
     assert main(["check", "features"]) == 2
     output = capsys.readouterr().out
@@ -105,7 +105,7 @@ def test_literal_file_cannot_escape_project(project: Path) -> None:
         'def read(ctx, path):\n    """Read a file."""\n'
     )
     feature = project / "features/work.feature"
-    feature.write_text("Feature: Work\n  Scenario: Main\n    Then read ../outside.txt\n")
+    feature.write_text("FEATURE: Work\n  SCENARIO: Main\n    THEN read ../outside.txt\n")
     assert "P024" in {p.code for p in Skein(project).plan(feature).problems}
 
 
@@ -123,7 +123,7 @@ def test_file_globs_expand_and_reject_symlinks(project: Path) -> None:
     (project / "b.txt").write_text("b")
     (project / "a.txt").write_text("a")
     feature = project / "features/work.feature"
-    feature.write_text("Feature: Work\n  Scenario: Main\n    Then read *.txt\n")
+    feature.write_text("FEATURE: Work\n  SCENARIO: Main\n    THEN read *.txt\n")
     result = Skein(project).plan(feature)
     assert not result.problems
     paths = result.lines[0].params["paths"]

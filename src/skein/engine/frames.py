@@ -9,9 +9,11 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from skein.engine.each import ListSource
+from skein.kinds.scenario import write_rejected
 from skein.model.context import RunContext
+from skein.model.feature import Per, scenarios_of
 from skein.model.plan import BoundLine, Plan
-from skein.model.protocols import EachSource
+from skein.model.protocols import OutlineSource
 from skein.model.result import Failure, Outcome, Result
 from skein.model.serialize import to_json
 
@@ -21,17 +23,18 @@ if TYPE_CHECKING:
 
 @dataclass
 class PendingCall:
-    """A `Run` or `Each` line of a frame, waiting for the frame it pushed."""
+    """A `RUN` line of a frame, waiting for the frame it pushed (a scenario or an outline)."""
 
     line: BoundLine
     scenario: str
     position: int
-    each: bool = False
+    outline: bool = False  # the scenario is an outline: one frame per item
     var: str = ""
-    source: EachSource | None = None  # an Each line's list, rows or bytes
-    keep_going: bool = False
+    source: OutlineSource | None = None  # the outline's list, rows or bytes
+    stop_on_failure: bool = False  # STOP ON FAILURE; without it a failed pass is recorded
     results: list[Any] = field(default_factory=list)
     failed: int = 0
+    rejected: list[dict[str, Any]] = field(default_factory=list)  # one record per failed pass
     metrics: dict[str, float] = field(default_factory=dict)
     sized: int = 0  # how many results `size` counts: the JSON bytes of those results
     size: int = 0
@@ -51,8 +54,9 @@ class Frame:
     returned: bool = False  # a `Return` line ran, whatever its value
     pending: PendingCall | None = None
     base_metrics: dict[str, float] = field(default_factory=dict)
-    # Unique per push of a frame, a plain `Run` included; loop-cap counters use it.
+    # Unique per push of a frame, a plain `RUN` included; loop-cap counters use it.
     activation: str = ""
+    path_start: int = 0  # where this frame's scenarios start in the run's path (for a pass)
 
     def __post_init__(self) -> None:
         self.activation = self.activation or self.frame_id
@@ -103,12 +107,12 @@ class Call:
 
 
 @dataclass(frozen=True)
-class CallEach:
+class CallOutline:
     """Push one frame per item, one after another, each on a branch."""
 
     scenario: str
     line: BoundLine
-    source: EachSource | tuple[Any, ...] | list[Any]  # a plain sequence is a list source
+    source: OutlineSource | tuple[Any, ...] | list[Any]  # a plain sequence is a list source
     var: str
 
     def __post_init__(self) -> None:
@@ -147,17 +151,18 @@ class End:
     failure: Failure | None = None
 
 
-Action = Next | Jump | Call | CallEach | ReturnValue | Unwind | Handler | End
+Action = Next | Jump | Call | CallOutline | ReturnValue | Unwind | Handler | End
 
 # A finished line still to be decided on: the line, its outcome and its frame.
 Decision = tuple[BoundLine, Outcome, Frame]
 
 
 def scenario_lines(plan: Plan) -> dict[str, tuple[BoundLine, ...]]:
-    # The planner binds the scenarios' lines in written order, then the Background lines.
+    # The planner binds the root lines, then the scenarios' lines in written order, then the
+    # Background lines.
     found: dict[str, tuple[BoundLine, ...]] = {}
     position = 0
-    for scenario in plan.feature.scenarios:
+    for scenario in scenarios_of(plan.feature):
         found[scenario.name] = plan.lines[position : position + len(scenario.lines)]
         position += len(scenario.lines)
     return found
@@ -203,17 +208,17 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
             "call", frame=frame.frame_id, scenario=action.scenario, activation=frame.activation
         )
         _entered(state, rt, action.scenario, frame.frame_id)
-    elif isinstance(action, CallEach):
+    elif isinstance(action, CallOutline):
         assert not isinstance(action.source, tuple | list), "wrapped in __post_init__"
         caller = state.stack[-1]
         caller.pending = PendingCall(
             action.line,
             action.scenario,
             _position(rt, action.line),
-            each=True,
+            outline=True,
             var=action.var,
             source=action.source,
-            keep_going=action.line.line.sublines.keep_going,
+            stop_on_failure=_per(rt, action.scenario).stop_on_failure,
         )
         return next_pass(state, rt)
     elif isinstance(action, ReturnValue):
@@ -223,28 +228,47 @@ def apply(action: Action, state: RunState, rt: EngineRuntime) -> Decision | None
         frame.index = len(frame.lines)
     elif isinstance(action, Unwind):
         frame = state.stack.pop()
+        caller = state.stack[-1]
+        pending = caller.pending
+        assert pending is not None, "an unwound frame always has a caller"
+        rejected = None
+        if pending.outline:
+            assert pending.source is not None
+            number = len(pending.results) + 1
+            item = pending.source.index_of(number - 1)
+            failure = action.failure
+            rejected = {
+                "pass": number,
+                "item": item,
+                "reason": failure.reason,
+                "message": failure.message,
+                "step": failure.step,
+            }
         rt.journal.append(
             "return",
             frame=frame.frame_id,
             value=None,
             failed=True,
             failure=to_json(action.failure),
+            rejected=rejected,
         )
-        caller = state.stack[-1]
-        pending = caller.pending
-        assert pending is not None, "an unwound frame always has a caller"
-        if pending.each:
+        if pending.outline:
             _add_pass_metrics(pending, frame)
-            if pending.keep_going:
+            _pass_finished(state, rt, pending, frame, "failed")
+            if not pending.stop_on_failure:
+                assert rejected is not None
+                pending.rejected.append(rejected)
                 pending.results.append(None)
                 pending.failed += 1
                 return next_pass(state, rt)
         caller.pending = None
         failure = action.failure
-        if pending.each:
+        if pending.outline:
             number = len(pending.results) + 1
             failure = dataclasses.replace(
-                failure, message=f"pass {number}, item index {number - 1}: {failure.message}"
+                failure,
+                message=f"pass {number}, item index {rejected['item'] if rejected else 0}: "
+                f"{failure.message}",
             )
         return pending.line, Outcome.failed(failure), caller
     elif isinstance(action, Handler):
@@ -289,16 +313,17 @@ def end(state: RunState, rt: EngineRuntime) -> Decision | None:
     caller = state.stack[-1]
     pending = caller.pending
     assert pending is not None, "a called frame always has a caller"
-    if pending.each:
+    if pending.outline:
         pending.results.append(frame.value)
         _add_pass_metrics(pending, frame)
+        _pass_finished(state, rt, pending, frame, "passed", len(pending.results))
         return next_pass(state, rt)
     caller.pending = None
     caller.ctx = frame.ctx
     result = Result(0)
     if returned:
         result = Result(0, outputs={"value": frame.value})
-        rt.commit_outputs(caller, pending.line.ref_name, result.outputs, {}, count=False)
+        rt.commit_outputs(caller, pending.line.key, result.outputs, {}, count=False)
     return pending.line, Outcome.ok(result), caller
 
 
@@ -316,6 +341,7 @@ def next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
         ctx = caller.ctx.branch(frame_id, {pending.var: pending.source.item(number - 1)})
         frame = enter(rt.plan, pending.scenario, ctx, frame_id)
         frame.called, frame.base_metrics = True, dict(ctx.metrics)
+        frame.path_start = len(state.path)
         state.stack.append(frame)
         # The first call record of the line says how resume rebuilds its source.
         first = pending.source.to_record() if number == 1 else {}
@@ -324,15 +350,56 @@ def next_pass(state: RunState, rt: EngineRuntime) -> Decision | None:
             frame=frame_id,
             scenario=pending.scenario,
             item=number - 1,
+            at=pending.source.index_of(number - 1),
             parent=caller.frame_id,
             **first,
         )
         _entered(state, rt, pending.scenario, frame_id)
         return None
     caller.pending = None
-    outputs = {"results": list(pending.results), "failed": pending.failed}
-    rt.commit_outputs(caller, pending.line.ref_name, outputs, pending.metrics, count=False)
+    outputs: dict[str, Any] = {
+        "results": list(pending.results),
+        "failed": pending.failed,
+        "rejected": None,
+    }
+    if pending.rejected:
+        written = write_rejected(pending.line, caller, rt, pending.rejected)
+        if isinstance(written, Failure):  # a failed WriteRejected job fails the RUN line
+            return pending.line, Outcome.failed(written), caller
+        outputs["rejected"] = written
+    indexed = caller.ctx.outputs.get(pending.line.key or "", {}).get("rows")
+    if indexed is not None:
+        outputs["rows"] = indexed
+    rt.commit_outputs(caller, pending.line.key, outputs, pending.metrics, count=False)
     return pending.line, Outcome.ok(Result(0, outputs=outputs, metrics=pending.metrics)), caller
+
+
+def _pass_finished(
+    state: RunState,
+    rt: EngineRuntime,
+    pending: PendingCall,
+    frame: Frame,
+    status: str,
+    number: int | None = None,
+) -> None:
+    """The run log record of a pass that ended."""
+    assert pending.source is not None
+    number = number or len(pending.results) + 1
+    where = pending.line.line.location.line
+    fields: dict[str, Any] = {
+        "line": where,
+        "pass": number,
+        "item": pending.source.index_of(number - 1),
+        "status": status,
+        "path": list(state.path[frame.path_start :]),
+    }
+    rt.record("pass.finished", context={"line": where}, **fields)
+
+
+def _per(rt: EngineRuntime, scenario: str) -> Per:
+    per = rt.outline(scenario)
+    assert per is not None, "an outline always has its PER line"
+    return per
 
 
 def _over_cap(pending: PendingCall, limit: int) -> str | None:
@@ -345,7 +412,7 @@ def _over_cap(pending: PendingCall, limit: int) -> str | None:
     if total <= limit:
         return None
     return (
-        f"the results of this Each line are {total} bytes, over max_output_bytes ({limit}); "
+        f"the results of this outline are {total} bytes, over max_output_bytes ({limit}); "
         "return a File from each pass"
     )
 

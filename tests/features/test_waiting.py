@@ -28,7 +28,7 @@ def test_row_24_wait_block_mode(sample: Path) -> None:
 
 def test_row_25_wait_times_out(sample: Path) -> None:
     missing = sample / "never.txt"
-    path = feature(sample, "  Scenario: Main\n    Wait until {input.f} exists\n      Timeout 3 s\n")
+    path = feature(sample, "  SCENARIO: Main\n    WAIT until {input.f} exists\n      TIMEOUT 3 s\n")
     started = time.monotonic()
     run = run_feature(path, {"f": str(missing)}, root=sample)
     elapsed = time.monotonic() - started
@@ -67,7 +67,7 @@ def test_row_29_resume_with_a_changed_feature(sample: Path) -> None:
     )
     assert run.status == "paused", run.explain()
     text = feature_path.read_text()
-    feature_path.write_text(text.replace("Timeout 2 h", "Timeout 3 h"))
+    feature_path.write_text(text.replace("TIMEOUT 2 h", "TIMEOUT 3 h"))
 
     assert run.id is not None
     refused = project.resume(run.id, executor="inline", driver_objects=route_drivers("approved"))
@@ -96,7 +96,7 @@ def test_row_26_wait_exit_mode(sample: Path) -> None:
     done = project.resume(run.id, executor="inline", driver_objects=approved)
     assert (done.status, done.exit_status) == ("passed", 0), done.explain()
     assert done.path == ("Main", "Ask for approval", "Assign reviewers")
-    assert done.outputs("wait_for_approval") == {"approved_by": "lead-reviewer"}
+    assert done.outputs("ask_for_approval.wait_for_approval") == {"approved_by": "lead-reviewer"}
     # Begin does not run again on resume: the approval was asked for once.
     assert [name for name, _ in approved["chat"].calls] == ["approval_state"]
     assert ("post_note", {"mr": 42, "text": "touches payments"}) in approved["gitlab"].calls

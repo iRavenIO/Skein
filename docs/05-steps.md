@@ -6,12 +6,14 @@ A step is written the way its line reads: **a decorator named after the keyword,
 
 | Keyword | Decorator | Base class | Kind that runs it | Methods |
 |---|---|---|---|---|
-| `When` | `@when` | `When` | start | `run` |
-| `Then` | `@then` | `Then` | task | `run`, `on_failure`, `cleanup` |
-| `Wait` | `@wait` | `Wait` | wait | `begin`, `check`, `on_failure`, `cleanup` |
-| `Watch` | `@watch` | `Watch` | watch | `run` |
+| `START` | `@start` | `Start` | start | `run` |
+| `GIVEN` | `@given` | `Given` | task | `run`, `on_failure`, `cleanup` |
+| `WHEN` | `@when` | `When` | task | `run`, `on_failure`, `cleanup` |
+| `THEN` | `@then` | `Then` | task | `run`, `on_failure`, `cleanup` |
+| `WAIT` | `@wait` | `Wait` | wait | `begin`, `check`, `on_failure`, `cleanup` |
+| `WATCH` | `@watch` | `Watch` | watch | `run` |
 
-A step never names its kind. The keyword belongs to a kind, and how the kind runs the step is in [06](06-kinds.md).
+`Given` and `When` are subclasses of `Then`: the three make task steps, and **any of the three keywords matches any of the three decorators**. The writer of the step chooses the one that reads best (`@given` for what is there, `@when` for an action, `@then` for a result); `StepDef.keyword` keeps the word of the decorator for the catalog, and matching uses `StepDef.kind`. A step never names its kind. The keyword belongs to a kind, and how the kind runs the step is in [06](06-kinds.md).
 
 ## A step: the decorator
 
@@ -26,7 +28,7 @@ def comment(ctx, text: str, mr: int):
     ctx.drivers.gitlab.post_note(mr, text)
 ```
 
-The feature line is `Then comment {classify.reason} on {input.mr_iid}`. The pattern is the sentence **after** the keyword. The docstring is the description. A function that returns nothing returns `Result(0)`.
+The feature line is `THEN comment {classify.reason} on {input.mr_iid}`. The pattern is the sentence **after** the keyword. The docstring is the description. A function that returns nothing returns `Result(0)`.
 
 Every field is a keyword argument of the decorator:
 
@@ -38,7 +40,7 @@ from skein import then, Result, Retry, File
 @then(
     "classify the risk of {diff:file} as {levels:list}",
     params={"diff": "the patch to read", "levels": "the allowed labels, lowest first"},
-    examples=["Then classify the risk of {collect.diff} as low, medium, high"],
+    examples=["THEN classify the risk of {collect.diff} as low, medium, high"],
     drivers={"model": ["classify"]},
     env=["MODEL_API_KEY:secret"],
     outputs={"risk": str, "reason": str},
@@ -55,7 +57,7 @@ def classify(ctx, diff: File, levels: list[str]) -> Result:
     return Result(code, outputs={"risk": answer.label, "reason": answer.reason})
 ```
 
-The decorated function is the step's main method: `run` for `@when`, `@then` and `@watch`, and `check` for `@wait`.
+The decorated function is the step's main method: `run` for `@start`, `@given`, `@when`, `@then` and `@watch`, and `check` for `@wait`.
 
 ## A step with more than one method: the class
 
@@ -100,7 +102,9 @@ Every field is a keyword argument of the decorator and a class attribute of the 
 | `dry_outputs` | The outputs used in a dry run. | none |
 | `codes` | Codes `2`–`99` and their names. | none |
 | `retry` | Attempts, delay, backoff, max delay, `retry_on`, `unsafe_ok`. | safe: 3 attempts, 2 s, ×2, max 60 s · not safe: 1 attempt |
-| `timeout` | Per attempt. For `Wait`: the total deadline. | `Then`: 5 min · `Wait`: 1 h · `When`, `Watch`: 60 s |
+| `timeout` | Per attempt. For `Wait`: the total deadline. | `Then`, `Given`, `When`: 5 min · `Wait`: 1 h · `Start`, `Watch`: 60 s |
+| `rules` | Validation rules of parameters ([below](#validation-rules)). | none |
+| `cache` | Reuse the result of a safe line ([below](#the-result-cache)). | `False` |
 | `needs` | Tags: what the place that runs this step must offer ([16](16-placement.md)). Never numbers, images or clusters. | none |
 | `default_needs` | Include the project's default tags. Set to `False` to opt out. | `True` |
 
@@ -108,7 +112,7 @@ Every field is a keyword argument of the decorator and a class attribute of the 
 
 A step without a description is a plan problem. The keyword, description, parameters, outputs, codes and capabilities are what `skein list steps` and `skein catalog` print, for people and for AI agents alike.
 
-The catalog sorts by keyword (`When`, `Then`, `Wait`, `Watch`), then name. Without `examples`, it shows the keyword and pattern as an example line.
+The catalog groups steps by kind (start, task, wait, watch), then by name, and shows keywords in capitals. Without `examples`, it shows the keyword of the decorator, in capitals, and the pattern as an example line. An example that does not start with the keyword of its step, in capitals, is a lint problem (`L012`).
 
 ### Parameter types
 
@@ -122,10 +126,10 @@ The catalog sorts by keyword (`When`, `Then`, `Wait`, `Watch`), then name. Witho
 | `{fs:files}` | `list[File]` | a glob inside the project | a list of `File` |
 | `{v:json}` | any JSON value | — | any value, unchanged |
 | `{r:rows}` | `Rows` | — | a `Rows` output |
-| `{s:slice}` | `Slice` | — | the variable of an `Each` over `Rows` |
-| `{c:chunk}` | `Chunk` | — | the variable of an `Each` over a `File` |
+| `{s:slice}` | `Slice` | — | the variable of a `PER` over `Rows` |
+| `{c:chunk}` | `Chunk` | — | the variable of a `PER` over a `File` with `IN CHUNKS OF` |
 
-The doc string, if the step accepts one, arrives as the parameter `text`.
+The doc string, if the step accepts one, arrives as the parameter `text`. A data table arrives as the parameter `table`, a `list[dict[str, Any]]` with one dict per row ([04](04-feature-language.md#data-tables)); a step that has no `table` parameter takes none (`P030`).
 
 Text values from inputs or config for `file` and `files` are project-root paths. Earlier `File` outputs keep their run-root paths. The planner expands literal globs in sorted order and rejects paths or matched symlinks that leave the project root. Numeric references cannot be booleans.
 
@@ -133,17 +137,57 @@ Text values from inputs or config for `file` and `files` are project-root paths.
 
 `str`, `int`, `float`, `bool`, `list[...]`, `dict`, `File`, `list[File]`, `Rows`. A step writes files into `ctx.workdir` and returns them as `File` outputs; the context stores only the path. There is no separate artifact namespace.
 
-`Rows`, `Slice` and `Chunk` ([19](19-large-sources.md#values)) are imported from `skein`. A step returns a `Rows` value (the `files` driver's `index` makes one); `Each` makes the `Slice` and `Chunk` values. Their paths are local to the job: `source` is a path or a URI, `index` a `File`. A `Rows` source must be in the project or the run store, or a URI, and its index in the run store.
+`Rows`, `Slice` and `Chunk` ([19](19-large-sources.md#values)) are imported from `skein`. A step returns a `Rows` value (the `files` driver's `index` makes one, and so does the built-in `IndexRows` job for a list file); a `PER` line makes the `Slice` and `Chunk` values. Their paths are local to the job: `source` is a path or a URI, `index` a `File`. A `Rows` source must be in the project or the run store, or a URI, and its index in the run store.
+
+## Validation rules
+
+A step declares rules for its parameters and its outputs. The worker checks them; the step code does not.
+
+```python
+@then(
+    "the answer to {issue} is written from {evidence:file}",
+    rules={"issue": "required|text|max:20000"},
+    outputs={
+        "status": "required|in:replied,escalated|convert",
+        "response": "required|text|max:4000",
+        "file": File,
+    },
+)
+```
+
+`rules` maps a parameter to a rule string. An `outputs` value is a type, as before, or a rule string; a rule string is rules separated by `|`. The type of an output with a rule string comes from its type rule (`text`, `date`, `email`, `url` and `in` give `str`; `int` gives `int`; `number` gives `float`; `bool`, `list`, `dict` give themselves); a rule string without a type rule gives `str`.
+
+| Rule | Checks |
+|---|---|
+| `required` | the value is present and not empty (`None`, `""`, `[]` and `{}` are empty). Without it, an empty value passes every other rule. |
+| `text`, `int`, `number`, `bool`, `list`, `dict` | the type. `number` accepts an `int` and gives a `float`. |
+| `date:<format>` | text that is a date in `<format>`, which uses `Y`, `m`, `d`, `H`, `i`, `s`; other characters stand for themselves. |
+| `email`, `url` | text with one `@` and a dot after it; text that starts with `http://` or `https://` and has a host |
+| `in:a,b,c` | one of the values |
+| `min:n`, `max:n` | for text and lists the length, for numbers the value |
+| `regex:<pattern>` | `re.fullmatch`; it must be the last rule, and its pattern is everything after `regex:`, `\|` included |
+| `convert` | before the other checks, change a value that can be changed: trim text; `"12"` to `12` for `int`; an `int` or numeric text to `float` for `number`; `true`, `false`, `yes`, `no`, `1`, `0` to `bool`; a value of `in` in other letter case to the declared value; a date in ISO 8601, `Y/m/d`, `d-m-Y` or `d.m.Y` to the declared format |
+
+A parameter that breaks its rules fails the line before the step runs, with reason `failed`: running again cannot help, so it is not retried. An output that breaks them fails the line after the step ran, with reason `error`, and nothing is committed; a safe step is retried, since a model may answer correctly the second time. The message lists every broken rule of every value: `issue: required; status: not one of replied, escalated`. A literal parameter is checked at plan time (`P031`). A rule string that does not parse raises `TypeError` when the step class is defined. `skein.sdk.rules` holds `parse`, `check` and `type_name`; `StepDef.rules` and `StepDef.output_rules` are part of the step hash, and the catalog and the wiki pages show the rule text.
+
+## The result cache
+
+A step that is safe to repeat and whose answer depends only on its parameters (a model call, a pure transformation) can ask for its results to be reused: `@then("…", cache=True, …)`. `cache=True` on a line that is not safe is `P032`.
+
+- **Key**: the SHA-256 of the canonical JSON of the step hash; the job's parameters, where every file-like value is replaced by a hash of its content (a `File` by the SHA-256 of its bytes, a `Rows` by its `sha256`, `count`, `format` and `header`, a `Slice` by those and `start` and `stop`, a `Chunk` by the SHA-256 of its bytes, a `$row` by the row's JSON); and for each driver its binding name, `use` and non-secret settings. Secrets are never part of the key.
+- **Store**: `<runs>/.cache/<key[:2]>/<key>/` holds `result.json` and `files/`, written by the worker after a successful attempt (code 0, not a dry run), atomically: a temporary folder, then a rename.
+- **Hit**: the worker finds the key before running the step, copies the files into the job's workdir, rewrites `File` outputs, and returns the stored result with `cached: true`. The step does not run, no driver is built, the result has no metrics. `result.json` and the run log's `step.finished` record carry `cached: true`. A broken entry is a miss.
+- **On or off**: `[skein] cache = true` by default; `skein run --no-cache` turns it off for one run; `run_feature(..., cache=False)` is the default in tests. `skein cache clear` removes `<runs>/.cache/`. A step that returns a `Rows` value is not cached.
 
 ## Methods
 
 | Method | On | When it runs | Required |
 |---|---|---|---|
-| `run(ctx, **params)` | `When`, `Then`, `Watch` | every attempt | yes |
+| `run(ctx, **params)` | `Start`, `Given`, `When`, `Then`, `Watch` | every attempt | yes |
 | `begin(ctx, **params)` | `Wait` | once, before the first check | no |
 | `check(ctx, **params)` | `Wait` | every poll; returns `True` when done, or a `Result` | yes |
-| `on_failure(ctx, error)` | `Then`, `Wait` | once, after the last failed attempt | no |
-| `cleanup(ctx)` | `Then`, `Wait` | once per line execution, after success or failure | no |
+| `on_failure(ctx, error)` | `Given`, `When`, `Then`, `Wait` | once, after the last failed attempt | no |
+| `cleanup(ctx)` | `Given`, `When`, `Then`, `Wait` | once per line execution, after success or failure | no |
 
 Each method runs as its own job ([03](03-execution.md#3-executing-one-step-line)). Keep nothing on `self` between them. Write `on_failure` and `cleanup` so that running them twice is harmless: after a crash, resume runs an unfinished hook again. Defining a method the base class does not allow (for example `check` on a `Then` step) is an error when the step is loaded.
 
@@ -169,7 +213,7 @@ A step cannot read the run context. Everything it needs arrives as a parameter, 
 Result(0, outputs={...})            # ok
 Result(2, outputs={...})            # a declared outcome, here "high_risk"
 Result.fail("the diff is empty")    # code 1, a deliberate failure; not retried by default
-Result.skip("not a merge request")  # When steps only: the run is skipped
+Result.skip("not a merge request")  # START steps only: the run is skipped
 ```
 
 - `0` ok, `1` failed, `2`–`99` only if declared in `codes`.
@@ -193,7 +237,7 @@ A dry run skips every `Wait` and any task with a capability that is not read-onl
 
 Whether a step is safe is computed from the capabilities it declares ([08](08-drivers.md)). Asking for retries on a step that is not safe, in the class or with a `Retry` sub-line, is a plan problem unless the step sets `unsafe_ok=True` in its `Retry(attempts=..., delay=..., unsafe_ok=True)`.
 
-A `Retry` sub-line sets attempts and a fixed delay (backoff 1, max delay equal to the delay). It keeps the step's `retry_on` policy. `When` runs once without retries; `Wait` check failures follow [06](06-kinds.md#wait-steps).
+A `RETRY` sub-line sets attempts and a fixed delay (backoff 1, max delay equal to the delay). It keeps the step's `retry_on` policy. `START` runs once without retries; `Wait` check failures follow [06](06-kinds.md#wait-steps).
 
 ## Overriding a package step
 

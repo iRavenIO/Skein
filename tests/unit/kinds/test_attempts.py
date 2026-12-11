@@ -11,7 +11,7 @@ from skein.model.result import Result
 
 STEP = StepDef("s:step", "Then", "task", "step", codes={2: "special"})
 LINE = BoundLine(
-    Line("Then", "Then", "task", "step", None, SubLines(), (), Location("f", 3)),
+    Line("THEN", "THEN", "task", "step", None, SubLines(), (), Location("f", 3)),
     "s:step",
     ref_name="step",
 )

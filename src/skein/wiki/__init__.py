@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 TIMEOUT_S = 120
-KEYWORDS = ("When", "Then", "Wait", "Watch")
+KINDS = ("start", "task", "wait", "watch")
 
 
 class DocsError(Exception):
@@ -48,11 +48,11 @@ def home_page(packages: list[str], index: list[dict[str, str]]) -> str:
     if not drivers:
         lines.append("None.")
     steps = [e for e in index if e["kind"] == "step"]
-    for keyword in KEYWORDS:
-        group = sorted((e for e in steps if e["keyword"] == keyword), key=lambda e: e["name"])
+    for kind in KINDS:
+        group = sorted((e for e in steps if e["step_kind"] == kind), key=lambda e: e["name"])
         if not group:
             continue
-        lines += ["", f"## {keyword} steps", ""]
+        lines += ["", f"## {kind.capitalize()} steps", ""]
         lines += [f"- [`{e['name']}`]({e['page']}): {e['line']}".rstrip(": ") for e in group]
     return "\n".join(lines) + "\n"
 

@@ -127,7 +127,7 @@ def project(tmp_path: Path, clock: list[datetime]) -> Skein:
 
 def run(project: Skein, body: str, console: Console | None = None) -> Any:
     path = Path(project.root) / "test.feature"
-    path.write_text("Feature: Test\n  Scenario: Main\n" + body)
+    path.write_text("FEATURE: Test\n  SCENARIO: Main\n" + body)
     planned = project.plan(path)
     assert not planned.problems, planned.problems
     return project.run(path, executor="inline", console=console)
@@ -140,7 +140,7 @@ def phases(result: Any) -> list[str]:
 def test_done_on_the_third_check(project: Skein, clock: list[datetime]) -> None:
     start = clock[0]
     stream = io.StringIO()
-    result = run(project, "    Wait for the third check\n", Console(stream))
+    result = run(project, "    WAIT for the third check\n", Console(stream))
     assert (result.status, result.exit_status) == ("passed", 0)
     assert result.outputs("third") == {"checks": 3}
     assert phases(result) == ["check"] * 3
@@ -160,7 +160,7 @@ def test_done_on_the_third_check(project: Skein, clock: list[datetime]) -> None:
 
 def test_the_deadline_fails_the_line_with_timeout(project: Skein, clock: list[datetime]) -> None:
     start = clock[0]
-    result = run(project, "    Wait forever\n      Timeout 25 s\n")
+    result = run(project, "    WAIT forever\n      TIMEOUT 25 s\n")
     assert result.status == "failed"
     assert result.failure.reason == "timeout"
     # Checks at 0, 10, 20 and at the deadline, 25.
@@ -169,7 +169,7 @@ def test_the_deadline_fails_the_line_with_timeout(project: Skein, clock: list[da
 
 
 def test_begin_runs_once(project: Skein) -> None:
-    result = run(project, "    Wait after asking\n")
+    result = run(project, "    WAIT after asking\n")
     assert result.status == "passed"
     assert result.outputs("ask_first") == {"answer": "yes"}
     assert phases(result) == ["begin", "check", "check"]
@@ -178,7 +178,7 @@ def test_begin_runs_once(project: Skein) -> None:
 
 
 def test_a_failed_begin_fails_the_line_after_its_attempts(project: Skein) -> None:
-    result = run(project, "    Wait after a broken ask\n")
+    result = run(project, "    WAIT after a broken ask\n")
     assert result.status == "failed"
     assert result.failure.reason == "error"
     assert "cannot ask" in result.failure.message
@@ -186,13 +186,13 @@ def test_a_failed_begin_fails_the_line_after_its_attempts(project: Skein) -> Non
 
 
 def test_a_failed_check_is_retried_on_the_next_poll(project: Skein) -> None:
-    result = run(project, "    Wait through 2 errors\n")
+    result = run(project, "    WAIT through 2 errors\n")
     assert result.status == "passed"
     assert phases(result) == ["check"] * 3
 
 
 def test_three_failed_checks_in_a_row_fail_the_line(project: Skein) -> None:
-    result = run(project, "    Wait through 5 errors\n")
+    result = run(project, "    WAIT through 5 errors\n")
     assert result.status == "failed"
     assert result.failure.reason == "error"
     assert "check 3 broke" in result.failure.message
@@ -200,21 +200,21 @@ def test_three_failed_checks_in_a_row_fail_the_line(project: Skein) -> None:
 
 
 def test_a_pending_check_resets_the_failures(project: Skein) -> None:
-    result = run(project, "    Wait for errors between pending checks\n")
+    result = run(project, "    WAIT for errors between pending checks\n")
     assert result.status == "passed"
     assert phases(result) == ["check"] * 6
 
 
 def test_the_deadline_starts_when_the_line_starts(project: Skein, clock: list[datetime]) -> None:
     start = clock[0]
-    result = run(project, "    Wait after a slow ask\n      Timeout 3 s\n")
+    result = run(project, "    WAIT after a slow ask\n      TIMEOUT 3 s\n")
     assert result.status == "failed" and result.failure.reason == "timeout"
     assert clock[0] - start == timedelta(seconds=3)  # not 2 s of begin plus 3 s
 
 
 def test_the_deadline_is_journaled_before_begin_runs(project: Skein, clock: list[datetime]) -> None:
     start = clock[0]
-    result = run(project, "    Wait after a slow ask\n      Timeout 3 s\n")
+    result = run(project, "    WAIT after a slow ask\n      TIMEOUT 3 s\n")
     types = [
         (r["type"], r.get("state", {}).get("deadline"))
         for r in Journal(result.dir / "journal.jsonl").read()
@@ -226,7 +226,7 @@ def test_the_deadline_is_journaled_before_begin_runs(project: Skein, clock: list
 
 def test_a_resumed_wait_uses_the_journaled_deadline(project: Skein, clock: list[datetime]) -> None:
     start = clock[0]
-    result = run(project, "    Wait after a slow ask\n      Timeout 30 s\n")
+    result = run(project, "    WAIT after a slow ask\n      TIMEOUT 30 s\n")
     assert result.status == "failed"
     records = list(Journal(result.dir / "journal.jsonl").read())
     first = next(i for i, r in enumerate(records) if r["type"] == "wait.checked")
@@ -249,7 +249,7 @@ def test_a_resumed_wait_uses_the_journaled_deadline(project: Skein, clock: list[
 
 
 def test_a_check_that_must_not_be_retried_fails_the_line_at_once(project: Skein) -> None:
-    result = run(project, "    Wait with a refusing service\n")
+    result = run(project, "    WAIT with a refusing service\n")
     assert result.status == "failed" and result.failure.reason == "error"
     assert "service refuses" in result.failure.message
     assert phases(result) == ["check"]

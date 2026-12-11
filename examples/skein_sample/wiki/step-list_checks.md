@@ -1,6 +1,6 @@
 # Step `list_checks`
 
-`Then list the checks in {f:file}`
+`THEN list the checks in {f:file}`
 
 Read a YAML list of checks.
 
@@ -37,7 +37,7 @@ None.
 ## Examples
 
 ```gherkin
-Then list the checks in checks.yaml
+THEN list the checks in checks.yaml
 ```
 
 Package `skein-sample` · interface 0

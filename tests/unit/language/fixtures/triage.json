@@ -1,0 +1,630 @@
+{
+  "name": "Support triage",
+  "description": "Reads tickets one by one, sorts them, gathers evidence, answers and judges the answer.",
+  "tags": [],
+  "background": {
+    "watch_lines": [],
+    "handler": "Report failure",
+    "location": {
+      "file": "triage.feature",
+      "line": 4,
+      "column": 3
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Triage ticket",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "WHEN",
+          "written_keyword": "WHEN",
+          "kind": "task",
+          "text": "the ticket {ticket.issue} about {ticket.company} is validated",
+          "control": null,
+          "sublines": {
+            "as_name": "validation",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "false",
+                  "name": "valid",
+                  "op": "",
+                  "value": null
+                },
+                "target": "Invalid ticket",
+                "cap": null,
+                "location": {
+                  "file": "triage.feature",
+                  "line": 17,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 15,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "WHEN",
+          "written_keyword": "AND",
+          "kind": "task",
+          "text": "{ticket.issue} is checked for orders to the agent",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "true",
+                  "name": "injection",
+                  "op": "",
+                  "value": null
+                },
+                "target": "Injection",
+                "cap": null,
+                "location": {
+                  "file": "triage.feature",
+                  "line": 20,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 19,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RUN",
+          "written_keyword": "RUN",
+          "kind": "scenario",
+          "text": "[Gather evidence]",
+          "control": {
+            "type": "Run",
+            "target": "Gather evidence"
+          },
+          "sublines": {
+            "as_name": "evidence",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 22,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "the answer to {ticket.issue} is written from {evidence.value}",
+          "control": null,
+          "sublines": {
+            "as_name": "answer",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 24,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{answer.file}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "answer",
+                "file"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 27,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 14,
+        "column": 3
+      },
+      "outline": true,
+      "per": {
+        "var": "ticket",
+        "source": {
+          "namespace": "input",
+          "path": [
+            "tickets"
+          ],
+          "optional": false
+        },
+        "batch": null,
+        "chunk": null,
+        "sample": null,
+        "stop_on_failure": false,
+        "location": {
+          "file": "triage.feature",
+          "line": 29,
+          "column": 5
+        }
+      }
+    },
+    {
+      "name": "Gather evidence",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "WHEN",
+          "written_keyword": "WHEN",
+          "kind": "task",
+          "text": "the quality of {ticket.issue} is rated",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "compare",
+                  "name": "level",
+                  "op": "=",
+                  "value": "poor"
+                },
+                "target": "Poor evidence",
+                "cap": null,
+                "location": {
+                  "file": "triage.feature",
+                  "line": 33,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 32,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "GIVEN",
+          "written_keyword": "GIVEN",
+          "kind": "task",
+          "text": "the 5 passages about {ticket.issue} from {docs.index}",
+          "control": null,
+          "sublines": {
+            "as_name": "passages",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 35,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{passages.file}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "passages",
+                "file"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 37,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 31,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Poor evidence",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "WHEN",
+          "written_keyword": "WHEN",
+          "kind": "task",
+          "text": "the missing details of {ticket.issue} are listed",
+          "control": null,
+          "sublines": {
+            "as_name": "missing",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 40,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{missing.file}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "missing",
+                "file"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 42,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 39,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Invalid ticket",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "a reply to {ticket.issue} is written from {triage_ticket.validation.problems}",
+          "control": null,
+          "sublines": {
+            "as_name": "reply",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 45,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{reply.file}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "reply",
+                "file"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 47,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 44,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Injection",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "a refusal to {ticket.issue} is written",
+          "control": null,
+          "sublines": {
+            "as_name": "refusal",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 50,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{refusal.file}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "refusal",
+                "file"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 52,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 49,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Report failure",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "the failure of {run.failure.step} is reported",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "triage.feature",
+            "line": 55,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "triage.feature",
+        "line": 54,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    }
+  ],
+  "location": {
+    "file": "triage.feature",
+    "line": 1,
+    "column": 1
+  },
+  "root": {
+    "name": "(root)",
+    "tags": [],
+    "lines": [
+      {
+        "keyword": "GIVEN",
+        "written_keyword": "GIVEN",
+        "kind": "task",
+        "text": "the documents in {input.docs}",
+        "control": null,
+        "sublines": {
+          "as_name": "docs",
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "doc_string": null,
+          "table": null
+        },
+        "tags": [],
+        "location": {
+          "file": "triage.feature",
+          "line": 8,
+          "column": 3
+        }
+      },
+      {
+        "keyword": "RUN",
+        "written_keyword": "RUN",
+        "kind": "scenario",
+        "text": "[Triage ticket]",
+        "control": {
+          "type": "Run",
+          "target": "Triage ticket"
+        },
+        "sublines": {
+          "as_name": "triage",
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "doc_string": null,
+          "table": null
+        },
+        "tags": [],
+        "location": {
+          "file": "triage.feature",
+          "line": 10,
+          "column": 3
+        }
+      },
+      {
+        "keyword": "THEN",
+        "written_keyword": "THEN",
+        "kind": "task",
+        "text": "{triage.results} are written to output.csv",
+        "control": null,
+        "sublines": {
+          "as_name": null,
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "doc_string": null,
+          "table": null
+        },
+        "tags": [],
+        "location": {
+          "file": "triage.feature",
+          "line": 12,
+          "column": 3
+        }
+      }
+    ],
+    "location": {
+      "file": "triage.feature",
+      "line": 8,
+      "column": 3
+    },
+    "outline": false,
+    "per": null
+  }
+}

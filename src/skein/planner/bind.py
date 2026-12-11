@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from skein.model.binding import Binding, Literal, Reference, Template
 from skein.model.definitions import StepDef
-from skein.model.feature import Each, Line, Run
+from skein.model.feature import Line, Return, Run
 from skein.model.plan import BoundLine, Problem
 from skein.sdk.patterns import compile_pattern, convert_literal
 from skein.sdk.step import File
@@ -21,10 +21,13 @@ def scenario_ref(name: str) -> str:
 def bind_line(line: Line, step: StepDef | None) -> BoundLine | list[Problem]:
     if line.control is not None:
         ref = None
-        if isinstance(line.control, (Run, Each)):
+        control_params: dict[str, Binding] = {}
+        if isinstance(line.control, Run):
             ref = line.sublines.as_name or scenario_ref(line.control.target)
-        return BoundLine(line, None, ref_name=ref)
-    if step is None or step.keyword != line.keyword:
+        elif isinstance(line.control, Return):
+            control_params["value"] = line.control.value
+        return BoundLine(line, None, control_params, ref_name=ref)
+    if step is None or step.kind != line.kind:
         return [
             Problem(
                 "P003",
@@ -72,4 +75,6 @@ def bind_line(line: Line, step: StepDef | None) -> BoundLine | list[Problem]:
         return problems
     if line.sublines.doc_string is not None:
         params["text"] = Literal(line.sublines.doc_string)
+    if line.sublines.table is not None:
+        params["table"] = line.sublines.table
     return BoundLine(line, step.id, params, line.sublines.as_name or step.name)
