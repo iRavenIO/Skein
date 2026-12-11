@@ -6,7 +6,7 @@ from skein import Result, then
 @then(
     "notify the channel {channel} about {text}",
     params={"channel": "the channel to post in", "text": "what to tell it"},
-    examples=["Then notify the channel ops about the failed run"],
+    examples=["THEN notify the channel ops about the failed run"],
     drivers={"chat": ["post"]},
 )
 def notify(ctx: Any, channel: str, text: str) -> Result:

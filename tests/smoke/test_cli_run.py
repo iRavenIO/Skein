@@ -45,7 +45,7 @@ def test_the_readiness_feature_passes(sample: Path) -> None:
 
 def test_an_invalid_feature_gives_2(sample: Path) -> None:
     (sample / "features/broken.feature").write_text(
-        "Feature: Broken\n  Scenario: Main\n    Then do something nobody wrote\n"
+        "FEATURE: Broken\n  SCENARIO: Main\n    THEN do something nobody wrote\n"
     )
     done = skein("run", "features/broken.feature", cwd=sample)
     assert done.returncode == 2
@@ -72,8 +72,8 @@ def test_a_folder_needs_all_and_gives_the_highest_status(sample: Path) -> None:
 
 def test_inputs_from_text_and_files(sample: Path) -> None:
     (sample / "features/echo.feature").write_text(
-        "Feature: Echo\n  Scenario: Main\n"
-        "    Then notify the channel {input.channel} about {input.text}\n"
+        "FEATURE: Echo\n  SCENARIO: Main\n"
+        "    THEN notify the channel {input.channel} about {input.text}\n"
     )
     (sample / "message.txt").write_text("from a file\n")
     done = skein(

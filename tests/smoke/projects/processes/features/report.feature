@@ -1,4 +1,4 @@
-Feature: Report
-  Scenario: Main
-    Then write a report
-    Then count the lines of {write_report.report}
+FEATURE: Report
+  SCENARIO: Main
+    THEN write a report
+    THEN count the lines of {write_report.report}

@@ -1,6 +1,6 @@
 # Step `notify`
 
-`Then notify the channel {channel} about {text}`
+`THEN notify the channel {channel} about {text}`
 
 Post a notification about the named workflow failure.
 
@@ -36,7 +36,7 @@ None.
 ## Examples
 
 ```gherkin
-Then notify the channel ops about the failed run
+THEN notify the channel ops about the failed run
 ```
 
 Package `skein-sample` · interface 0

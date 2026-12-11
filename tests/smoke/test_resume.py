@@ -38,16 +38,17 @@ def comment_slowly(ctx, text, mr):
     return Result(0)
 '''
 
-FEATURE = """Feature: Resume
-  Background:
-    On fail go to: Report the failure
+FEATURE = """FEATURE: Resume
+  BACKGROUND:
+    ON [failed]
+      GO to [Report the failure]
 
-  Scenario: Main
-    Then collect the changed files of 42
+  SCENARIO: Main
+    THEN collect the changed files of 42
     {second}
 
-  Scenario: Report the failure
-    Then notify the channel {{config.team.channel}} about {{run.failure.step}}
+  SCENARIO: Report the failure
+    THEN notify the channel {{config.team.channel}} about {{run.failure.step}}
 """
 
 
@@ -131,7 +132,7 @@ def calls(folder: Path, driver: str, name: str) -> int:
 
 
 def test_row_27_a_safe_step_runs_again(sample: Path) -> None:
-    feature = write(sample, "Then rest for 3 seconds")
+    feature = write(sample, "THEN rest for 3 seconds")
     folder, _ = kill_during_second_step(sample, feature, lambda folder: True)
     assert not any(r["type"] == "run.finished" for r in records(folder))
     done = skein("resume", folder.name, cwd=sample)
@@ -144,7 +145,7 @@ def test_row_27_a_safe_step_runs_again(sample: Path) -> None:
 
 
 def test_row_28_a_step_that_is_not_safe_is_interrupted(sample: Path) -> None:
-    feature = write(sample, "Then comment slowly hello on 42")
+    feature = write(sample, "THEN comment slowly hello on 42")
     folder, _ = kill_during_second_step(
         sample, feature, lambda folder: calls(folder, "gitlab", "post_note") == 1
     )
@@ -159,7 +160,7 @@ def test_row_28_a_step_that_is_not_safe_is_interrupted(sample: Path) -> None:
 
 
 def cut_before_last_comment_result(sample: Path) -> Path:
-    feature = write(sample, "Then comment hello on 42")
+    feature = write(sample, "THEN comment hello on 42")
     first = skein("run", feature, cwd=sample)
     assert first.returncode == 0, first.stdout + first.stderr
     folder = run_folder(sample)

@@ -12,11 +12,13 @@ from skein.kinds.wait import WaitKind
 from skein.kinds.watch import WatchKind
 from skein.language.parser import parse
 from skein.model.definitions import StepDef
+from skein.model.feature import scenarios_of
 from skein.model.plan import BoundLine
 from skein.model.protocols import Kind
 from skein.planner.bind import bind_line
 from skein.planner.dataflow import PlanInfo
 from skein.planner.graph import Graph, build_graph
+from skein.planner.scopes import assign_keys, resolve_all
 from skein.sdk.patterns import compile_pattern
 
 KINDS: dict[str, Kind] = cast(
@@ -58,7 +60,7 @@ def build(
     steps: dict[str, StepDef] = {}
     bound: list[BoundLine] = []
     used: set[str] = set()
-    written = [line for scenario in feature.scenarios for line in scenario.lines]
+    written = [line for scenario in scenarios_of(feature) for line in scenario.lines]
     for line in [*written, *feature.background.watch_lines]:
         if line.control is not None:
             result = bind_line(line, None)
@@ -80,7 +82,9 @@ def build(
             result = bind_line(line, definition)
         assert isinstance(result, BoundLine), result
         bound.append(result)
-    return build_graph(feature, bound), PlanInfo(feature, steps)
+    keyed = assign_keys(feature, bound, build_graph(feature, bound))
+    resolved, found = resolve_all(feature, keyed, build_graph(feature, keyed))
+    return build_graph(feature, resolved), PlanInfo(feature, steps, resolution=tuple(found))
 
 
 def node_of(graph: Graph, ref_name: str) -> int:

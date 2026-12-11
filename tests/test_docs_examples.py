@@ -18,10 +18,23 @@ def blocks(path: Path, language: str) -> list[str]:
     return re.findall(rf"^```{language}\n(.*?)^```$", path.read_text(), re.MULTILINE | re.DOTALL)
 
 
+def whole(block: str) -> str | None:
+    """The block as a feature file: a fragment (lines of a scenario, or a scenario) is put
+    under a feature; a template with <placeholders> is not an example, so it gives None."""
+    if re.search(r"<\w", block):
+        return None
+    first = next(line for line in block.splitlines() if line.strip())
+    if first.startswith(("FEATURE:", "@", "#")):
+        return block
+    indent = len(first) - len(first.lstrip())
+    return "FEATURE: Example\n" + ("  SCENARIO: Example\n" if indent >= 4 else "") + block
+
+
 GHERKIN = [
     pytest.param(block, id=f"{path.name}-{number}")
     for path in DOCS
     for number, block in enumerate(blocks(path, "gherkin"), 1)
+    if whole(block) is not None
 ]
 
 
@@ -33,7 +46,7 @@ def test_the_docs_have_gherkin_examples() -> None:
 def test_every_gherkin_block_parses(block: str, tmp_path: Path) -> None:
     (tmp_path / "skein.toml").write_text("")
     table = Registry(load_config(tmp_path), tmp_path).keyword_table()
-    feature, problems = parse(block, table, "example.feature")
+    feature, problems = parse(whole(block) or "", table, "example.feature")
     assert feature is not None
     assert problems == []
 
@@ -50,13 +63,15 @@ def test_the_skein_toml_of_docs_11_loads(tmp_path: Path) -> None:
 
 SAMPLE = ROOT / "examples/skein_sample"
 QUICKSTART = ROOT / "examples/quickstart"
-PLANNED = [*GHERKIN]
+# The examples of docs/20 show the language with steps no project has; they are parsed above
+# but not planned (the sample project has no step "the documents in {input.docs}").
+PLANNED = [block for block in GHERKIN if not str(block.id).startswith("20-")]
 # An example that uses the steps of the quickstart project, not those of the sample: the
 # README quickstart's `greet` line. It is planned there instead.
-USES_QUICKSTART = "Then greet {input.name}"
+USES_QUICKSTART = "THEN greet {input.name}"
 # The examples of docs/19 use the large-source steps of skein-steps. They are planned
 # against the sample with the test steps of tests/support/rows.py, which stand in for them.
-USES_LARGE_SOURCES = ("In batches of", "In chunks of")
+USES_LARGE_SOURCES = ("IN BATCHES OF", "IN CHUNKS OF")
 
 
 def plan_problems(block: str, tmp_path: Path) -> list[str]:

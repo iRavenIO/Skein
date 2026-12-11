@@ -9,7 +9,7 @@ from skein.engine.frames import End, Jump, Next, RunState
 from skein.engine.runtime import EngineRuntime
 from skein.model.context import RunContext
 from skein.model.definitions import StepDef
-from skein.model.feature import CodeCondition, OutputCondition
+from skein.model.feature import Condition
 from skein.model.result import Failure, FrameRequest, Outcome, Result
 from skein.sdk.routes import matches, problem
 
@@ -26,42 +26,89 @@ RESULT = Result(
 )
 
 
+def compare(name: str, op: str, value: Any) -> Condition:
+    return Condition("compare", name, op, value)
+
+
+STEP_WITH_FLAGS = StepDef(
+    "s:flags",
+    "Then",
+    "task",
+    "flags",
+    outputs={"valid": "bool", "poor": "bool", "level": "str"},
+    codes={2: "high_risk", 3: "poor"},
+)
+
+
 @pytest.mark.parametrize(
     ("condition", "expected"),
     [
-        (CodeCondition(2), True),
-        (CodeCondition(0), False),
-        (CodeCondition("high_risk"), True),
-        (CodeCondition("other"), False),
-        (OutputCondition("risk", "is", "high"), True),
-        (OutputCondition("risk", "is not", "high"), False),
-        (OutputCondition("total", "is", 55), True),
-        (OutputCondition("ok", "is", True), True),
-        (OutputCondition("ok", "is not", False), True),
-        (OutputCondition("total", "<", 60), True),
-        (OutputCondition("total", "<=", 55), True),
-        (OutputCondition("total", ">", 55), False),
-        (OutputCondition("total", ">=", 55), True),
-        (OutputCondition("ratio", "<", 1), True),
-        (OutputCondition("risk", "contains", "ig"), True),
-        (OutputCondition("files", "contains", "a.py"), True),
-        (OutputCondition("files", "contains", "b.py"), False),
-        (OutputCondition("missing", "is", "x"), False),
+        (Condition("code", "2"), True),
+        (Condition("code", "0"), False),
+        (Condition("true", "high_risk"), True),
+        (Condition("true", "other"), False),
+        (compare("risk", "=", "high"), True),
+        (compare("risk", "!=", "high"), False),
+        (compare("total", "=", 55), True),
+        (compare("ok", "=", True), True),
+        (compare("ok", "!=", False), True),
+        (compare("total", "<", 60), True),
+        (compare("total", "<=", 55), True),
+        (compare("total", ">", 55), False),
+        (compare("total", ">=", 55), True),
+        (compare("ratio", "<", 1), True),
+        (compare("risk", "contains", "ig"), True),
+        (compare("files", "contains", "a.py"), True),
+        (compare("files", "contains", "b.py"), False),
+        (compare("missing", "=", "x"), False),
+        (Condition("failed"), False),
     ],
 )
 def test_each_operator(condition: Any, expected: bool) -> None:
     assert matches(condition, RESULT, STEP) is expected
 
 
+@pytest.mark.parametrize(
+    ("condition", "outputs", "code", "expected"),
+    [
+        (Condition("true", "valid"), {"valid": True}, 0, True),
+        (Condition("true", "valid"), {"valid": False}, 0, False),
+        (Condition("false", "valid"), {"valid": False}, 0, True),
+        (Condition("false", "valid"), {"valid": True}, 0, False),
+        (Condition("false", "valid"), {}, 0, False),
+        (Condition("true", "high_risk"), {}, 2, True),
+        (Condition("true", "high_risk"), {}, 0, False),
+        (Condition("false", "high_risk"), {}, 0, False),
+    ],
+)
+def test_bool_outputs_and_code_names(
+    condition: Condition, outputs: dict[str, Any], code: int, expected: bool
+) -> None:
+    result = Result(code, outputs=outputs)
+    assert matches(condition, result, STEP_WITH_FLAGS) is expected
+
+
 def test_plan_time_problems() -> None:
-    assert problem(CodeCondition(3), STEP) is not None
-    assert problem(CodeCondition("nope"), STEP) is not None
-    assert problem(OutputCondition("nope", "is", 1), STEP) is not None
-    assert problem(OutputCondition("risk", "<", 1), STEP) is not None
-    assert problem(OutputCondition("total", "contains", 1), STEP) is not None
-    assert problem(OutputCondition("total", "is", "x"), STEP) is not None
-    assert problem(OutputCondition("total", "<", 60), STEP) is None
-    assert problem(CodeCondition(0), STEP) is None
+    assert problem(Condition("code", "3"), STEP) is not None
+    assert problem(Condition("true", "nope"), STEP) is not None
+    assert problem(Condition("false", "high_risk"), STEP) is not None
+    assert problem(compare("nope", "=", 1), STEP) is not None
+    assert problem(compare("risk", "<", 1), STEP) is not None
+    assert problem(compare("total", "contains", 1), STEP) is not None
+    assert problem(compare("total", "=", "x"), STEP) is not None
+    assert problem(compare("total", "<", 60), STEP) is None
+    assert problem(Condition("code", "0"), STEP) is None
+    assert problem(Condition("true", "high_risk"), STEP) is None
+    assert problem(Condition("true", "ok"), STEP) is None
+    assert problem(Condition("false", "ok"), STEP) is None
+    assert problem(Condition("failed"), STEP) is None
+
+
+def test_a_name_that_is_a_bool_output_and_a_code_is_a_problem() -> None:
+    step = StepDef("s:both", "Then", "task", "both", outputs={"poor": "bool"}, codes={2: "poor"})
+    message = problem(Condition("true", "poor"), step)
+    assert message is not None and "both" in message
+    assert problem(Condition("false", "poor"), step) is None
 
 
 @pytest.fixture
@@ -80,23 +127,26 @@ def project(tmp_path: Path) -> Skein:
     return Skein(tmp_path)
 
 
-ROUTED = """Feature: Routes
-  Scenario: Main
-    Then measure {input.n}
-      On big go to: Big
-      On total < 5 go to: Small
-      On total < 8 go to: Medium
-    Then note main
-  Scenario: Big
-    Then note big
-      As: note_big
-  Scenario: Small
-    Then note small
-      As: note_small
-  Scenario: Medium
-    Then note medium
-      As: note_medium
-    Go to: Big
+ROUTED = """FEATURE: Routes
+  SCENARIO: Main
+    THEN measure {input.n}
+      ON [big]
+        GO to [Big]
+      ON [total < 5]
+        GO to [Small]
+      ON [total < 8]
+        GO to [Medium]
+    THEN note main
+  SCENARIO: Big
+    THEN note big
+      AS [note_big]
+  SCENARIO: Small
+    THEN note small
+      AS [note_small]
+  SCENARIO: Medium
+    THEN note medium
+      AS [note_medium]
+    GO to [Big]
 """
 
 
@@ -120,13 +170,14 @@ def test_first_matching_route_wins(project: Skein) -> None:
 def test_routes_on_unknown_codes_or_outputs_are_plan_problems(project: Skein) -> None:
     path = Path(project.root) / "bad.feature"
     path.write_text(
-        "Feature: Bad\n  Scenario: Main\n    Then measure 1\n"
-        "      On huge go to: Other\n      On size > 1 go to: Other\n"
-        "    Go to: Other\n      On 0 go to: Other\n"
-        "  Scenario: Other\n    Then note x\n"
+        "FEATURE: Bad\n  SCENARIO: Main\n    THEN measure 1\n"
+        "      ON [huge]\n        GO to [Other]\n      ON [size > 1]\n        GO to [Other]\n"
+        "    GO to [Other]\n      ON [0]\n        GO to [Other]\n"
+        "  SCENARIO: Other\n    THEN note x\n"
     )
     codes = [p.code for p in project.plan(path).problems]
-    assert codes.count("P026") == 3
+    # The third route, under a GO line, is a misplaced sub-line now (S034; docs/20 · Sub-lines).
+    assert sorted(codes) == ["P026", "P026", "S034"]
 
 
 def test_decide_maps_requests_and_failures(project: Skein) -> None:

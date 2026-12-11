@@ -4,7 +4,7 @@
   "tags": [],
   "background": {
     "watch_lines": [],
-    "on_fail": null,
+    "handler": null,
     "location": null
   },
   "scenarios": [
@@ -13,8 +13,8 @@
       "tags": [],
       "lines": [
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "list the checks in {config.checks_file}",
           "control": null,
@@ -24,11 +24,8 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
@@ -38,21 +35,12 @@
           }
         },
         {
-          "keyword": "Each",
-          "written_keyword": "Each",
+          "keyword": "RUN",
+          "written_keyword": "RUN",
           "kind": "scenario",
-          "text": "check in {list_checks.checks} run \"Score one check\"",
+          "text": "[Score one check]",
           "control": {
-            "type": "Each",
-            "var": "check",
-            "source": {
-              "namespace": "ref",
-              "path": [
-                "list_checks",
-                "checks"
-              ],
-              "optional": false
-            },
+            "type": "Run",
             "target": "Score one check"
           },
           "sublines": {
@@ -61,11 +49,8 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
@@ -75,8 +60,8 @@
           }
         },
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "sum {scores.results}",
           "control": null,
@@ -88,8 +73,8 @@
             "routes": [
               {
                 "condition": {
-                  "type": "OutputCondition",
-                  "output": "total",
+                  "kind": "compare",
+                  "name": "total",
                   "op": "<",
                   "value": 60
                 },
@@ -102,11 +87,8 @@
                 }
               }
             ],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
@@ -120,17 +102,19 @@
         "file": "readiness.feature",
         "line": 3,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     },
     {
       "name": "Score one check",
       "tags": [],
       "lines": [
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
-          "text": "score the check {each.check}",
+          "text": "score the check {check}",
           "control": null,
           "sublines": {
             "as_name": null,
@@ -138,22 +122,19 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "readiness.feature",
-            "line": 11,
+            "line": 12,
             "column": 5
           }
         },
         {
-          "keyword": "Return",
-          "written_keyword": "Return",
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
           "kind": "scenario",
           "text": "{score.value}",
           "control": {
@@ -173,24 +154,42 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "readiness.feature",
-            "line": 12,
+            "line": 13,
             "column": 5
           }
         }
       ],
       "location": {
         "file": "readiness.feature",
-        "line": 10,
+        "line": 11,
         "column": 3
+      },
+      "outline": true,
+      "per": {
+        "var": "check",
+        "source": {
+          "namespace": "ref",
+          "path": [
+            "list_checks",
+            "checks"
+          ],
+          "optional": false
+        },
+        "batch": null,
+        "chunk": null,
+        "sample": null,
+        "stop_on_failure": true,
+        "location": {
+          "file": "readiness.feature",
+          "line": 15,
+          "column": 5
+        }
       }
     },
     {
@@ -198,8 +197,8 @@
       "tags": [],
       "lines": [
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "fix the failing checks",
           "control": null,
@@ -209,22 +208,19 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "readiness.feature",
-            "line": 15,
+            "line": 19,
             "column": 5
           }
         },
         {
-          "keyword": "Then",
-          "written_keyword": "And",
+          "keyword": "THEN",
+          "written_keyword": "AND",
           "kind": "task",
           "text": "judge the fix with the rubric",
           "control": null,
@@ -236,42 +232,44 @@
             "routes": [
               {
                 "condition": {
-                  "type": "CodeCondition",
-                  "code": "rejected"
+                  "kind": "true",
+                  "name": "rejected",
+                  "op": "",
+                  "value": null
                 },
                 "target": "Fix",
                 "cap": 3,
                 "location": {
                   "file": "readiness.feature",
-                  "line": 21,
+                  "line": 25,
                   "column": 7
                 }
               }
             ],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": "Pass if every failing check passes and none was removed.",
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "readiness.feature",
-            "line": 17,
+            "line": 21,
             "column": 5
           }
         }
       ],
       "location": {
         "file": "readiness.feature",
-        "line": 14,
+        "line": 18,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     }
   ],
   "location": {
     "file": "readiness.feature",
     "line": 1,
     "column": 1
-  }
+  },
+  "root": null
 }

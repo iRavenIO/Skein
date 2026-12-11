@@ -119,7 +119,7 @@ def test_a_secret_reaches_the_driver_and_never_the_run_folder(
 def test_the_step_does_not_see_the_drivers_secret(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    body = FEATURE + "    Then read the environment of the step\n"
+    body = FEATURE + "    THEN read the environment of the step\n"
     root, path = project(tmp_path, body)
     set_environment(monkeypatch)
     result = run(root, path)
@@ -129,12 +129,12 @@ def test_the_step_does_not_see_the_drivers_secret(
 
 def test_with_uses_the_other_bindings_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     body = """
-  Scenario: Main
-    Then describe the notes hello
-      As: first
-    Then describe the notes again
-      With notes = other
-      As: second
+  SCENARIO: Main
+    THEN describe the notes hello
+      AS [first]
+    THEN describe the notes again
+      WITH notes = other
+      AS [second]
 """
     root, path = project(tmp_path, body)
     with (root / "skein.toml").open("a") as stream:
@@ -162,7 +162,7 @@ def test_only_the_bindings_a_plan_uses_are_resolved(
 def test_resume_after_the_yaml_file_changed_uses_the_new_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    body = FEATURE + "    Then describe the notes again\n      As: again\n"
+    body = FEATURE + "    THEN describe the notes again\n      AS [again]\n"
     root, path = project(tmp_path, body)
     write_settings(root, "notes", "url: https://before.example\n")
     set_environment(monkeypatch)
@@ -180,6 +180,6 @@ def test_resume_after_the_yaml_file_changed_uses_the_new_value(
 
 def test_a_driver_without_a_config_works_as_before(tmp_path: Path) -> None:
     root = settings_project(tmp_path, binding="")
-    path = feature(root, "\n  Scenario: Main\n    Then read the environment of the step\n")
+    path = feature(root, "\n  SCENARIO: Main\n    THEN read the environment of the step\n")
     result = run(root, path)
     assert result.status == "passed", result.explain()

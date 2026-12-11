@@ -1,6 +1,6 @@
 # Step `wait_file`
 
-`Wait until {f} exists`
+`WAIT until {f} exists`
 
 Wait until the named file appears.
 
@@ -35,7 +35,7 @@ None.
 ## Examples
 
 ```gherkin
-Wait until ready.txt exists
+WAIT until ready.txt exists
 ```
 
 Package `skein-sample` · interface 0

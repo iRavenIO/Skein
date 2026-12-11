@@ -17,12 +17,12 @@ from tests.support.drivers import (  # noqa: F401
 )
 
 COUNT = """
-  Scenario: Main
-    Then count the notes 5
+  SCENARIO: Main
+    THEN count the notes 5
 """
 FAILING = """
-  Scenario: Main
-    Then count 7 notes and fail
+  SCENARIO: Main
+    THEN count 7 notes and fail
 """
 
 

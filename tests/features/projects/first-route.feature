@@ -1,14 +1,16 @@
-Feature: First route wins
-  Scenario: Main
-    Then collect the changed files of 42
-    And classify the risk of {collect.diff} as low, medium, high
-      On high_risk go to: Upper
-      On risk is high go to: Lower
+FEATURE: First route wins
+  SCENARIO: Main
+    THEN collect the changed files of 42
+    AND classify the risk of {collect.diff} as low, medium, high
+      ON [high_risk]
+        GO to [Upper]
+      ON [risk = high]
+        GO to [Lower]
 
-  Scenario: Upper
-    Then notify the channel upper about {classify.reason}
-      As: notify_upper
+  SCENARIO: Upper
+    THEN notify the channel upper about {classify.reason}
+      AS [notify_upper]
 
-  Scenario: Lower
-    Then notify the channel lower about {classify.reason}
-      As: notify_lower
+  SCENARIO: Lower
+    THEN notify the channel lower about {classify.reason}
+      AS [notify_lower]

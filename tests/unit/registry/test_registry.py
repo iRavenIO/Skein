@@ -29,11 +29,11 @@ def test_folder_discovery_registry_and_overrides(tmp_path: Path) -> None:
     registry = Registry(load_config(root), root)
     assert not registry.problems
     assert registry.sources.all()[0].needs == ("gpu",)
-    assert registry.keyword_table()["Then"] == "task"
+    assert registry.keyword_table()["THEN"] == "task"
     assert registry.executors["local"].name == "local"
     assert set(registry.executor_types) == {"local", "inline"}
     assert registry.catalog()[0]["description"] == "Do the work."
-    assert list(registry.sources.candidates("Wait"))[0][1] == []
+    assert list(registry.sources.candidates("wait"))[0][1] == []
 
 
 def test_broken_files_are_collected_without_losing_valid_steps(tmp_path: Path) -> None:

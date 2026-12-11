@@ -40,12 +40,12 @@ def flag(ctx):
     return Result(0, outputs={"dry": ctx.dry_run})
 '''
 
-BODY = """  Scenario: Main
-    Then score the check tests
-    Then assign 2 reviewers from {config.gitlab.group}
-    Then comment hello on 42
-    Wait for approval from {assign.reviewers}
-    Then check the dry run flag
+BODY = """  SCENARIO: Main
+    THEN score the check tests
+    THEN assign 2 reviewers from {config.gitlab.group}
+    THEN comment hello on 42
+    WAIT for approval from {assign.reviewers}
+    THEN check the dry run flag
 """
 
 
@@ -77,7 +77,7 @@ def sample(tmp_path: Path) -> Path:
 
 def test_a_step_with_outputs_and_no_dry_outputs_is_a_plan_problem(sample: Path) -> None:
     path = feature(
-        sample, "  Scenario: Main\n    Then open an issue\n    Then open a typed issue\n"
+        sample, "  SCENARIO: Main\n    THEN open an issue\n    THEN open a typed issue\n"
     )
     project = Skein(sample, runs=sample / ".runs")
     assert project.plan(path).ok

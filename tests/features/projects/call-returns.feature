@@ -1,12 +1,12 @@
-Feature: A call returns
-  Scenario: Main
-    Run "Start"
-    Then notify the channel main about back in Main
-      As: after
+FEATURE: A call returns
+  SCENARIO: Main
+    RUN [Begin]
+    THEN notify the channel main about back in Main
+      AS [after]
 
-  Scenario: Start
-    Go to: Finish
+  SCENARIO: Begin
+    GO to [Finish]
 
-  Scenario: Finish
-    Then notify the channel finish about finishing
-      As: finishing
+  SCENARIO: Finish
+    THEN notify the channel finish about finishing
+      AS [finishing]

@@ -1,7 +1,8 @@
-Feature: Failure demo
-  Background:
-    On fail go to: Report the failure
-  Scenario: Main
-    Fail with "sample failure"
-  Scenario: Report the failure
-    Then notify the channel {config.team.channel} about {run.failure.step}
+FEATURE: Failure demo
+  BACKGROUND:
+    ON [failed]
+      GO to [Report the failure]
+  SCENARIO: Main
+    FAIL with "sample failure"
+  SCENARIO: Report the failure
+    THEN notify the channel {config.team.channel} about {run.failure.step}

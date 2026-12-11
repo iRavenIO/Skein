@@ -1,4 +1,4 @@
-"""Stage 11, T11.5: resuming an Each line over rows, over bytes, and over a list."""
+"""Stage 11, T11.5: resuming a RUN line of an outline over rows, over bytes, and over a list."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -11,11 +11,7 @@ from tests.features.support import feature
 from tests.support.resume import cut, records, resume
 from tests.support.rows import large_project
 
-RETURN_ITEM = """
-  Scenario: Pass
-    Then take the number 1
-    Return {each.x}
-"""
+RETURN_ITEM = "    THEN take the number 1\n    RETURN {x}\n"
 
 
 class Source:
@@ -26,19 +22,17 @@ class Source:
         self.inputs = inputs
 
     def write(self, root: Path, subline: str | None = None) -> Path:
-        main = "\n  Scenario: Main\n"
+        main = "\n  SCENARIO: Main\n"
         if self.name == "rows":
-            main += "    Then index 2500 test rows\n"
-        main += (
-            f'    Each x in {{{self.source}}} run "Pass"\n      As: passes\n'
-            f"      {subline or self.subline}\n    Then take the number 2\n      As: after\n"
-        )
-        return feature(root, main + RETURN_ITEM)
+            main += "    THEN index 2500 test rows\n"
+        main += "    RUN [Pass]\n      AS [passes]\n    THEN take the number 2\n      AS [after]\n"
+        main += f"\n  SCENARIO OUTLINE: Pass\n{RETURN_ITEM}\n    PER [x] IN {{{self.source}}}\n"
+        return feature(root, main + f"      {subline or self.subline}\n      STOP ON FAILURE\n")
 
 
-ROWS = Source("rows", "index_test_rows.rows", "In batches of 1000", "In batches of 500", {})
+ROWS = Source("rows", "index_test_rows.rows", "IN BATCHES OF 1000", "IN BATCHES OF 500", {})
 BYTES = Source(
-    "bytes", "input.file", "In chunks of 1 KB", "In chunks of 512 B", {"file": "data/x.bin"}
+    "bytes", "input.file", "IN CHUNKS OF 1 KB", "IN CHUNKS OF 512 B", {"file": "data/x.bin"}
 )
 BOUNDS = {
     "rows": [(0, 1000), (1000, 2000), (2000, 2500)],
@@ -125,8 +119,12 @@ def test_a_changed_batch_or_chunk_is_a_plan_change(tmp_path: Path, source: Sourc
 
 def test_a_list_source_resumes_as_before(tmp_path: Path) -> None:
     root = large_project(tmp_path)
-    body = '\n  Scenario: Main\n    Each x in {input.items} run "Pass"\n      As: passes\n'
-    path = feature(root, body + RETURN_ITEM)
+    body = (
+        "\n  SCENARIO: Main\n    RUN [Pass]\n      AS [passes]\n"
+        f"\n  SCENARIO OUTLINE: Pass\n{RETURN_ITEM}\n    PER [x] IN {{input.items}}\n"
+        "      STOP ON FAILURE\n"
+    )
+    path = feature(root, body)
     run = run_feature(path, {"items": ["a", "b", "c"]}, root=root)
     assert run.status == "passed", run.explain()
     first = next(r for r in records(run) if r["type"] == "call")
@@ -134,4 +132,5 @@ def test_a_list_source_resumes_as_before(tmp_path: Path) -> None:
     cut(run, position(run, lambda r: r["type"] == "return") + 1)
     resumed = resume(root, run)
     assert resumed.status == "passed", resumed.explain()
-    assert resumed.outputs("passes") == {"results": ["a", "b", "c"], "failed": 0}
+    passes = resumed.outputs("passes")
+    assert passes == {"results": ["a", "b", "c"], "failed": 0, "rejected": None}

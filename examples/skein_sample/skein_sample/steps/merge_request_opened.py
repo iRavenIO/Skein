@@ -1,12 +1,12 @@
 from typing import Any
 
-from skein import Result, when
+from skein import Result, start
 
 
-@when(
+@start(
     "a merge request is opened in {repo}",
     params={"repo": "the repository path, for example group/app"},
-    examples=["When a merge request is opened in group/app"],
+    examples=["START a merge request is opened in group/app"],
 )
 def merge_request_opened(ctx: Any, repo: str, event: str = "", project: str = "") -> Result:
     """Match a pipeline for a newly opened merge request."""

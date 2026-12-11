@@ -76,7 +76,7 @@ def project(tmp_path: Path, toml: str) -> Skein:
     (tmp_path / "skein.toml").write_text(
         '[drivers.repo]\nuse = "repo_driver:FakeRepo"\ncontract = "repo_driver:Repo"\n' + toml
     )
-    (tmp_path / "test.feature").write_text("Feature: T\n  Scenario: Main\n    Then read 1\n")
+    (tmp_path / "test.feature").write_text("FEATURE: T\n  SCENARIO: Main\n    THEN read 1\n")
     return Skein(tmp_path, env_file=tmp_path / ".env")
 
 

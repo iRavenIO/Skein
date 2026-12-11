@@ -4,7 +4,7 @@ from pathlib import Path
 from skein.planner.lock import check_lock, entries_of, pattern_hash, read_lock, write_lock
 from tests.unit.planner.helpers import build
 
-FEATURE = "Feature: Lock\n  Scenario: Main\n    Then collect\n    Then assign\n"
+FEATURE = "FEATURE: Lock\n  SCENARIO: Main\n    THEN collect\n    THEN assign\n"
 PATH = "features/lock.feature"
 
 

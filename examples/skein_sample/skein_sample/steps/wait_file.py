@@ -7,7 +7,7 @@ from skein import Result, wait
 @wait(
     "until {f} exists",
     params={"f": "the path of the file"},
-    examples=["Wait until ready.txt exists"],
+    examples=["WAIT until ready.txt exists"],
     poll="1s",
 )
 def wait_file(ctx: Any, f: str) -> Result | bool:

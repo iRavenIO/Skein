@@ -24,7 +24,7 @@ def project(tmp_path: Path) -> Skein:
 
 def run(project: Skein, body: str) -> Any:
     path = Path(project.root) / "loop.feature"
-    path.write_text("Feature: Loop\n" + body)
+    path.write_text("FEATURE: Loop\n" + body)
     return project.run(path, {"items": ["a", "b"]}, executor="inline")
 
 
@@ -35,7 +35,8 @@ def executions(result: Any) -> list[str]:
 def test_the_cap_counts_jumps_and_the_next_match_fails(project: Skein) -> None:
     result = run(
         project,
-        "  Scenario: Main\n    Then judge it\n      On rejected go to: Main, at most 2 times\n",
+        "  SCENARIO: Main\n    THEN judge it\n      ON [rejected]\n"
+        "        GO to [Main] AT MOST 2 TIMES\n",
     )
     assert result.status == "failed"
     assert result.failure is not None and result.failure.reason == "loop_cap"
@@ -51,13 +52,16 @@ def test_the_cap_counts_jumps_and_the_next_match_fails(project: Skein) -> None:
 def test_counters_are_per_frame(project: Skein) -> None:
     result = run(
         project,
-        '  Scenario: Main\n    Each item in {input.items} run "Loop"\n'
-        "      As: loops\n      Keep going\n"
-        "  Scenario: Loop\n    Then judge {each.item}\n"
-        "      On rejected go to: Loop, at most 1 times\n",
+        "  SCENARIO: Main\n    RUN [Items]\n      AS [loops]\n"
+        "  SCENARIO OUTLINE: Items\n    RUN [Loop]\n\n    PER [item] IN {input.items}\n"
+        "  SCENARIO: Loop\n    THEN judge {item}\n"
+        "      ON [rejected]\n        GO to [Loop] AT MOST 1 TIMES\n",
     )
     assert result.status == "passed", result.explain()
-    assert result.outputs("loops") == {"results": [None, None], "failed": 2}
+    loops = result.outputs("loops")
+    assert loops == {"results": [None, None], "failed": 2, "rejected": loops["rejected"]}
+    assert loops["rejected"]["root"] == "run"
+    assert loops["rejected"]["$file"].endswith("/files/rejected.jsonl")
     assert executions(result) == ["root/1.1", "root/1.1", "root/1.2", "root/1.2"]
 
 
@@ -88,15 +92,16 @@ def scripted(tmp_path: Path) -> Skein:
     return Skein(tmp_path)
 
 
-TWICE = """  Scenario: Main
-    Run "Repair"
-      As: first
-    Run "Repair"
-      As: second
-  Scenario: Repair
-    Then fix it
-    And judge it
-      On rejected go to: Repair, at most 1 times
+TWICE = """  SCENARIO: Main
+    RUN [Repair]
+      AS [first]
+    RUN [Repair]
+      AS [second]
+  SCENARIO: Repair
+    THEN fix it
+    AND judge it
+      ON [rejected]
+        GO to [Repair] AT MOST 1 TIMES
 """
 
 
@@ -140,10 +145,27 @@ def test_a_used_up_route_commits_nothing_of_its_line(scripted: Skein) -> None:
     (Path(scripted.root) / "answers.txt").write_text("2\n2\n2\n")
     result = run(
         scripted,
-        "  Scenario: Main\n    Then judge it\n      As: j\n"
-        "      On rejected go to: Main, at most 1 times\n",
+        "  SCENARIO: Main\n    THEN judge it\n      AS [j]\n"
+        "      ON [rejected]\n        GO to [Main] AT MOST 1 TIMES\n",
     )
     assert result.status == "failed"
     assert result.failure is not None and result.failure.reason == "loop_cap"
     # The first pass jumped; the second matched the used-up route: no commit for it.
     assert [c["reference"] for c in commits_of(result)] == ["j"]
+
+
+def test_a_go_line_carries_its_own_cap(project: Skein) -> None:
+    # docs/20 · Control lines: `GO back to [Fix] AT MOST 3 TIMES`, without a route.
+    result = run(
+        project,
+        "  SCENARIO: Main\n    THEN judge it\n      AS [first]\n    GO to [Again]\n"
+        "  SCENARIO: Again\n    THEN judge again\n      AS [second]\n"
+        "    GO back to [Again] AT MOST 2 TIMES\n",
+    )
+    assert result.status == "failed", result.explain()
+    assert result.failure is not None and result.failure.reason == "loop_cap"
+    assert result.path == ("Main", "Again", "Again", "Again")
+    assert len(executions(result)) == 4
+    uncapped = Path(project.root) / "uncapped.feature"
+    uncapped.write_text("FEATURE: Loop\n  SCENARIO: Main\n    THEN judge it\n    GO to [Main]\n")
+    assert [p.code for p in project.plan(uncapped).problems] == ["P013"]

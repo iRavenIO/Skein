@@ -151,8 +151,8 @@ VARIABLES = {
 }
 USE = '\n[drivers.notes]\nuse = "tests.support.drivers:NotesImpl"\n'
 FEATURE = """
-  Scenario: Main
-    Then describe the notes hello
+  SCENARIO: Main
+    THEN describe the notes hello
 """
 
 

@@ -1,3 +1,3 @@
-Feature: Log the token
-  Scenario: Main
-    Then log the token
+FEATURE: Log the token
+  SCENARIO: Main
+    THEN log the token

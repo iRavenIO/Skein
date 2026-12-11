@@ -1,6 +1,6 @@
 # Step `fix`
 
-`Then fix the failing checks`
+`THEN fix the failing checks`
 
 Write the model's scripted sample fix.
 
@@ -35,7 +35,7 @@ None.
 ## Examples
 
 ```gherkin
-Then fix the failing checks
+THEN fix the failing checks
 ```
 
 Package `skein-sample` · interface 0

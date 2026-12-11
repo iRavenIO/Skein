@@ -1,3 +1,3 @@
-Feature: Hello
-  Scenario: Main
-    Then greet {input.name}
+FEATURE: Hello
+  SCENARIO: Main
+    THEN greet {input.name}

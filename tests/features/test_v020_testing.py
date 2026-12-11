@@ -14,7 +14,7 @@ from tests.support.drivers import (  # noqa: F401
 )
 from tests.support.runlog import BASE_FIELDS
 
-COUNT = "\n  Scenario: Main\n    Then count the notes 5\n"
+COUNT = "\n  SCENARIO: Main\n    THEN count the notes 5\n"
 
 
 def test_settings_given_to_run_feature_act_as_yaml(
@@ -22,7 +22,7 @@ def test_settings_given_to_run_feature_act_as_yaml(
 ) -> None:
     root = settings_project(tmp_path)
     monkeypatch.setenv("SKEIN_DRIVERS__NOTES__TOKEN", "tkn-0000")
-    body = "\n  Scenario: Main\n    Then describe the notes hi\n"
+    body = "\n  SCENARIO: Main\n    THEN describe the notes hi\n"
     result = run_feature(
         feature(root, body),
         root=root,

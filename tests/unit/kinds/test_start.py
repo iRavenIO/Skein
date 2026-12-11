@@ -8,10 +8,10 @@ from skein import Skein
 from skein.storage.journal import Journal
 from skein.storage.logs import Console
 
-STEPS = '''from skein import Result, then, when
+STEPS = '''from skein import Result, start, then
 
 
-@when("a merge request is opened in {repo}", outputs={"iid": str})
+@start("a merge request is opened in {repo}", outputs={"iid": str})
 def opened(ctx, repo, event: str = "", project: str = "", mr_iid: str = ""):
     """Match a merge request event for one project."""
     if event == "boom":
@@ -27,17 +27,18 @@ def report(ctx, iid):
     return Result(0, outputs={"seen": iid})
 '''
 
-FEATURE = """Feature: Test
-  Background:
-    On fail go to: Handler
+FEATURE = """FEATURE: Test
+  BACKGROUND:
+    ON [failed]
+      GO to [Handler]
 
-  Scenario: Main
-    When a merge request is opened in group/app
-    Then report {opened.iid}
+  SCENARIO: Main
+    START a merge request is opened in group/app
+    THEN report {opened.iid}
 
-  Scenario: Handler
-    Then report "handled"
-      As: handled
+  SCENARIO: Handler
+    THEN report "handled"
+      AS [handled]
 """
 
 
@@ -63,7 +64,7 @@ def test_a_match_commits_outputs_and_the_run_goes_on(project: Skein) -> None:
     assert (run.status, run.exit_status) == ("passed", 0)
     assert run.outputs("opened") == {"iid": "7"}
     assert run.outputs("report") == {"seen": "7"}
-    assert [e["line"] for e in run.executions] == [6, 7]
+    assert [e["line"] for e in run.executions] == [7, 8]
 
 
 def test_a_skip_ends_the_run_with_its_reason(project: Skein) -> None:
@@ -72,7 +73,7 @@ def test_a_skip_ends_the_run_with_its_reason(project: Skein) -> None:
     run = project.run("test.feature", inputs, executor="inline", console=Console(stream))
     assert (run.status, run.exit_status) == ("skipped", 0)
     assert run.reason == "event 'push' in 'group/app'"
-    assert [e["line"] for e in run.executions] == [6]
+    assert [e["line"] for e in run.executions] == [7]
     with pytest.raises(KeyError):
         run.outputs("opened")
     assert run.dir is not None
@@ -95,7 +96,7 @@ def test_an_error_fails_the_run_without_handlers(project: Skein) -> None:
     assert run.failure is not None and run.failure.reason == "error"
     assert "cannot read the event" in run.failure.message
     assert run.failure.step == "opened"
-    assert [e["line"] for e in run.executions] == [6]
+    assert [e["line"] for e in run.executions] == [7]
     with pytest.raises(KeyError):
         run.outputs("handled")
 

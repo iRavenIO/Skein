@@ -16,7 +16,7 @@ CHANGING = DriverDef("service:Service", capabilities=(CapabilityDef("post"),))
 
 
 def test_p024_a_literal_file_path_leaves_the_project_root(tmp_path: Path) -> None:
-    graph, plan = build("Feature: F\n  Scenario: Main\n    Then read it\n")
+    graph, plan = build("FEATURE: F\n  SCENARIO: Main\n    THEN read it\n")
     step = replace(step_of(plan, "read_it"), params=(ParamDef("path", "file"),))
     line = replace(line_of(graph, "read_it"), params={"path": Literal("../outside.txt")})
     _, problems = resolve_files(line, step, tmp_path)
@@ -44,9 +44,9 @@ def test_p025_a_step_module_imports_io_directly_or_cannot_be_read(tmp_path: Path
 
 def test_p026_a_route_names_something_its_step_does_not_declare() -> None:
     graph, plan = build(
-        "Feature: F\n  Scenario: Main\n    Then measure\n"
-        "      On huge go to: Main, at most 1 times\n"
-        "      On 7 go to: Main, at most 1 times\n  Scenario: Other\n    Then done\n",
+        "FEATURE: F\n  SCENARIO: Main\n    THEN measure\n"
+        "      ON [huge]\n        GO to [Main] AT MOST 1 TIMES\n"
+        "      ON [7]\n        GO to [Main] AT MOST 1 TIMES\n  SCENARIO: Other\n    THEN done\n",
         fields={"measure": {"codes": {2: "big"}}},
     )
     problems = check_routes(graph.lines, plan.steps)
@@ -55,7 +55,7 @@ def test_p026_a_route_names_something_its_step_does_not_declare() -> None:
 
 def test_p027_a_secret_with_a_default_in_env() -> None:
     graph, plan = build(
-        "Feature: F\n  Scenario: Main\n    Then call\n",
+        "FEATURE: F\n  SCENARIO: Main\n    THEN call\n",
         fields={"call": {"env": ("API_KEY:secret",)}},
     )
     line, step = line_of(graph, "call"), step_of(plan, "call")
@@ -66,7 +66,7 @@ def test_p027_a_secret_with_a_default_in_env() -> None:
 
 def test_p028_a_step_that_will_not_run_needs_complete_dry_outputs() -> None:
     graph, plan = build(
-        "Feature: F\n  Scenario: Main\n    Then post it\n",
+        "FEATURE: F\n  SCENARIO: Main\n    THEN post it\n",
         outputs={"post_it": {"id": "int"}},
         fields={"post_it": {"drivers": {"service": ("post",)}}},
     )

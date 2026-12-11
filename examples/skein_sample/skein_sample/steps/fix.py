@@ -5,7 +5,7 @@ from skein import File, Result, then
 
 @then(
     "fix the failing checks",
-    examples=["Then fix the failing checks"],
+    examples=["THEN fix the failing checks"],
     drivers={"model": ["propose_fix"]},
     outputs={"patch": File},
 )

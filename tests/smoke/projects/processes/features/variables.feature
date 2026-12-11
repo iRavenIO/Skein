@@ -1,3 +1,3 @@
-Feature: Variables
-  Scenario: Main
-    Then list the variables
+FEATURE: Variables
+  SCENARIO: Main
+    THEN list the variables

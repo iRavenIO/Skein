@@ -17,7 +17,7 @@ def test_ctrl_c_fails_the_run_and_keeps_it_resumable(
     )
     (tmp_path / "skein.toml").write_text("")
     feature = tmp_path / "test.feature"
-    feature.write_text("Feature: T\n  Scenario: Main\n    Then work\n")
+    feature.write_text("FEATURE: T\n  SCENARIO: Main\n    THEN work\n")
 
     def interrupted(*args: Any) -> str:
         raise KeyboardInterrupt

@@ -1,6 +1,6 @@
 # Step `comment`
 
-`Then comment {text} on {mr:int}`
+`THEN comment {text} on {mr:int}`
 
 Post a note on a merge request.
 
@@ -36,7 +36,7 @@ None.
 ## Examples
 
 ```gherkin
-Then comment looks good on 42
+THEN comment looks good on 42
 ```
 
 Package `skein-sample` · interface 0

@@ -38,7 +38,7 @@ def test_row_43_undeclared_capability(sample: Path) -> None:
     local_steps(sample, STEPS)
     gitlab = fake(GitLab, from_yaml=FIXTURES / "gitlab.yaml")
     run = run_feature(
-        feature(sample, "  Scenario: Main\n    Then peek at 42\n"),
+        feature(sample, "  SCENARIO: Main\n    THEN peek at 42\n"),
         drivers={"gitlab": gitlab},
         root=sample,
     )
@@ -68,8 +68,8 @@ def test_row_46_dry_run(sample: Path) -> None:
     )
     assert (run.status, run.exit_status) == ("passed", 0), run.explain()
     assert run.path == ("Main", "Ask for approval", "Assign reviewers")
-    assert run.outputs("wait_for_approval") == {"approved_by": "sample-reviewer"}
-    assert run.outputs("assign") == {"reviewers": ["sample-reviewer"]}
+    assert run.outputs("ask_for_approval.wait_for_approval") == {"approved_by": "sample-reviewer"}
+    assert run.outputs("assign_reviewers.assign") == {"reviewers": ["sample-reviewer"]}
     assert [name for name, _ in used["gitlab"].calls] == ["changed_files", "diff"]
     assert [name for name, _ in used["chat"].calls] == []
     output = stream.getvalue()
@@ -82,7 +82,7 @@ def test_row_46_dry_run(sample: Path) -> None:
 def test_row_47_dry_run_without_dry_outputs(sample: Path) -> None:
     local_steps(sample, DRY_STEPS)
     run = run_feature(
-        feature(sample, "  Scenario: Main\n    Then open an issue on 42\n"),
+        feature(sample, "  SCENARIO: Main\n    THEN open an issue on 42\n"),
         drivers={"gitlab": fake(GitLab, from_yaml=FIXTURES / "gitlab.yaml")},
         root=sample,
         dry_run=True,
@@ -97,11 +97,11 @@ def test_row_45_output_with_braces_and_keywords(sample: Path) -> None:
     run = run_feature(
         feature(
             sample,
-            "  Scenario: Main\n    Then say something tricky\n    Then repeat {say_tricky.text}\n",
+            "  SCENARIO: Main\n    THEN say something tricky\n    THEN repeat {say_tricky.text}\n",
         ),
         root=sample,
     )
     assert (run.status, run.exit_status) == ("passed", 0), run.explain()
     assert run.path == ("Main",)
     assert len(run.executions) == 2
-    assert run.outputs("repeat") == {"words": "{input.x}\nGo to: Main"}
+    assert run.outputs("repeat") == {"words": "{input.x}\nGO to [Main]"}

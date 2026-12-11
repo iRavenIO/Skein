@@ -87,7 +87,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Skein:
 
 def run(project: Skein, background: str, body: str) -> Any:
     path = Path(project.root) / "test.feature"
-    path.write_text("Feature: Test\n  Background:\n" + background + "\n  Scenario: Main\n" + body)
+    path.write_text("FEATURE: Test\n  BACKGROUND:\n" + background + "\n  SCENARIO: Main\n" + body)
     planned = project.plan(path)
     assert not planned.problems, planned.problems
     return project.run(path, executor="inline")
@@ -107,8 +107,8 @@ def watcher_jobs(run_dir: Path) -> list[str]:
 def test_gates_run_in_background_order_and_a_veto_fails_the_line(project: Skein) -> None:
     result = run(
         project,
-        "    Watch the first gate\n    Watch the budget of 5\n",
-        "    Then spend 5 tokens\n    Then work\n",
+        "    WATCH the first gate\n    WATCH the budget of 5\n",
+        "    THEN spend 5 tokens\n    THEN work\n",
     )
     assert (result.status, result.exit_status) == ("failed", 1)
     assert result.failure.reason == "vetoed"
@@ -124,9 +124,9 @@ def test_gates_run_in_background_order_and_a_veto_fails_the_line(project: Skein)
 def test_a_gate_sees_metrics_of_failed_attempts(project: Skein) -> None:
     result = run(
         project,
-        "    Watch the budget of 3\n",
-        "    Then spend 3 tokens and fail\n      On fail go to: Recovery\n"
-        "\n  Scenario: Recovery\n    Then recover\n",
+        "    WATCH the budget of 3\n",
+        "    THEN spend 3 tokens and fail\n      ON [failed]\n        GO to [Recovery]\n"
+        "\n  SCENARIO: Recovery\n    THEN recover\n",
     )
     assert result.status == "failed"
     assert result.failure.reason == "vetoed"
@@ -136,7 +136,7 @@ def test_a_gate_sees_metrics_of_failed_attempts(project: Skein) -> None:
 
 
 def test_a_gate_that_keeps_failing_vetoes_after_its_attempts(project: Skein) -> None:
-    result = run(project, "    Watch a broken gate\n", "    Then work\n")
+    result = run(project, "    WATCH a broken gate\n", "    THEN work\n")
     assert result.failure.reason == "vetoed"
     assert "gate broke" in result.failure.message
     assert watcher_jobs(result.dir) == ["broken_gate"] * 3
@@ -144,7 +144,7 @@ def test_a_gate_that_keeps_failing_vetoes_after_its_attempts(project: Skein) -> 
 
 
 def test_async_watchers_never_change_the_run(project: Skein) -> None:
-    result = run(project, "    Watch the steps after they end\n", "    Then work\n")
+    result = run(project, "    WATCH the steps after they end\n", "    THEN work\n")
     assert (result.status, result.exit_status) == ("passed", 0)
     assert set(result.context.outputs) == {"work"}
     assert watcher_jobs(result.dir) == ["observer"]
@@ -157,14 +157,14 @@ def test_async_watchers_never_change_the_run(project: Skein) -> None:
 
 
 def test_an_async_watcher_past_its_timeout_is_killed_and_logged(project: Skein) -> None:
-    result = run(project, "    Watch the run ends slowly\n", "    Then work\n")
+    result = run(project, "    WATCH the run ends slowly\n", "    THEN work\n")
     assert result.status == "passed"
     log = (result.dir / "skein.log").read_text()
     assert "async watcher slow on run.finished was killed after 1 s" in log
 
 
 def test_only_limits_a_watcher_to_its_keywords(project: Skein) -> None:
-    result = run(project, "    Watch only wait lines\n", "    Then work\n")
+    result = run(project, "    WATCH only wait lines\n", "    THEN work\n")
     assert result.status == "passed"
     assert watcher_jobs(result.dir) == []
 
@@ -172,8 +172,8 @@ def test_only_limits_a_watcher_to_its_keywords(project: Skein) -> None:
 def test_watcher_jobs_get_the_event_and_a_frozen_view(project: Skein) -> None:
     result = run(
         project,
-        "    Watch the first gate\n",
-        "    Then spend 2 tokens\n    Then work\n",
+        "    WATCH the first gate\n",
+        "    THEN spend 2 tokens\n    THEN work\n",
     )
     assert result.status == "passed"
     jobs = [
@@ -203,7 +203,7 @@ def test_an_async_watcher_that_cannot_be_submitted_does_not_fail_the_line(
         raise RuntimeError("executor down")
 
     monkeypatch.setattr("skein.engine.events.Bus.submit", down)
-    result = run(project, "    Watch the steps after they end\n", "    Then work\n")
+    result = run(project, "    WATCH the steps after they end\n", "    THEN work\n")
     assert (result.status, result.exit_status) == ("passed", 0), result.explain()
     assert commits(result) == ["work"]
     assert "executor down" in (result.dir / "skein.log").read_text()
@@ -219,12 +219,12 @@ def test_an_async_watcher_that_cannot_be_built_does_not_fail_the_line(
     original = EngineRuntime.build_job
 
     def build(self: EngineRuntime, line: Any, *args: Any, **kwargs: Any) -> Any:
-        if line.line.keyword == "Watch":
+        if line.line.keyword == "WATCH":
             raise RuntimeError("cannot build")
         return original(self, line, *args, **kwargs)
 
     monkeypatch.setattr(EngineRuntime, "build_job", build)
-    result = run(project, "    Watch the steps after they end\n", "    Then work\n")
+    result = run(project, "    WATCH the steps after they end\n", "    THEN work\n")
     assert (result.status, result.exit_status) == ("passed", 0), result.explain()
     assert commits(result) == ["work"]
     assert "cannot build" in (result.dir / "skein.log").read_text()
@@ -236,12 +236,12 @@ def test_a_gate_that_cannot_be_built_vetoes_the_line(
     original = EngineRuntime.build_job
 
     def build(self: EngineRuntime, line: Any, *args: Any, **kwargs: Any) -> Any:
-        if line.line.keyword == "Watch":
+        if line.line.keyword == "WATCH":
             raise RuntimeError("cannot build")
         return original(self, line, *args, **kwargs)
 
     monkeypatch.setattr(EngineRuntime, "build_job", build)
-    result = run(project, "    Watch the first gate\n", "    Then work\n")
+    result = run(project, "    WATCH the first gate\n", "    THEN work\n")
     assert (result.status, result.exit_status) == ("failed", 1)
     assert result.failure.reason == "vetoed" and "cannot build" in result.failure.message
     assert commits(result) == []

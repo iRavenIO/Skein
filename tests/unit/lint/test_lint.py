@@ -100,3 +100,27 @@ def test_as_a_process() -> None:
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_l012_wants_the_keyword_of_the_decorator_in_capitals() -> None:
+    import types
+
+    from skein import given, then
+    from skein.lint.steps import l012
+    from skein.registry.package import LoadedStep
+
+    @then("read the note {key}", examples=["Then read the note a"])
+    def old(ctx: object, key: str) -> None:
+        """Read."""
+
+    @given("have the note {key}", examples=["GIVEN have the note a", "THEN have the note b"])
+    def new(ctx: object, key: str) -> None:
+        """Have."""
+
+    module = types.ModuleType("lint_demo")  # no __file__: the problem names the module
+    found = l012(LoadedStep("old", module, old, old.to_def()))
+    assert [p.code for p in found] == ["L012"]
+    assert found[0].hint is not None and "THEN" in found[0].hint and "capitals" in found[0].hint
+    others = l012(LoadedStep("new", module, new, new.to_def()))
+    assert [p.code for p in others] == ["L012"]  # the second example names another keyword
+    assert "does not start with GIVEN" in others[0].message

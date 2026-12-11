@@ -5,7 +5,7 @@ from skein import Result, then
 
 @then(
     "judge the fix with the rubric",
-    examples=["Then judge the fix with the rubric"],
+    examples=["THEN judge the fix with the rubric"],
     drivers={"model": ["judge"]},
     outputs={"reason": str},
     codes={2: "rejected"},

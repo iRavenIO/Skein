@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from skein.model.binding import Literal, Reference, Template
+from skein.model.binding import Literal, Reference, Table, Template
 from skein.model.definitions import StepDef
-from skein.model.feature import Each, GoTo, Line, Location, Run, SubLines
+from skein.model.feature import GoTo, Line, Location, Return, Run, SubLines
 from skein.model.plan import BoundLine, Problem
 from skein.model.serialize import from_json, to_json
 from skein.planner.bind import bind_line
@@ -16,13 +16,14 @@ from skein.registry.sources import StepSources
 
 def line(text: str, **kwargs: Any) -> Line:
     return replace(
-        Line("Then", "Then", "task", text, None, SubLines(), (), Location("test.feature", 4)),
+        Line("THEN", "THEN", "task", text, None, SubLines(), (), Location("test.feature", 4)),
         **kwargs,
     )
 
 
 def step(pattern: str, name: str = "work", keyword: str = "Then") -> StepDef:
-    return StepDef(f"steps:{name}", keyword, "task", pattern, name=name)
+    kind = {"Start": "start", "Wait": "wait", "Watch": "watch"}.get(keyword, "task")
+    return StepDef(f"steps:{name}", keyword, kind, pattern, name=name)
 
 
 def test_first_matching_source_wins() -> None:
@@ -80,7 +81,7 @@ def test_no_candidates_gives_actionable_hint() -> None:
     problem = match_line(line("work"), StepSources())
     assert isinstance(problem, Problem)
     assert problem.hint is not None
-    assert "Add a Then step" in problem.hint
+    assert "Add a THEN step" in problem.hint
 
 
 @pytest.mark.parametrize(
@@ -146,17 +147,25 @@ def test_as_name_and_doc_string() -> None:
     assert isinstance(default, BoundLine) and default.ref_name == "work"
 
 
-@pytest.mark.parametrize(
-    "control",
-    [Run("Score one check"), Each("check", Reference("input", ("checks",)), "Score one check")],
-)
-def test_call_reference_names(control: Run | Each) -> None:
-    raw = line("", control=control, kind="scenario")
+def test_call_reference_names() -> None:
+    raw = line("", control=Run("Score one check"), kind="scenario")
     bound = bind_line(raw, None)
     assert isinstance(bound, BoundLine)
     assert bound.step_id is None and bound.ref_name == "score_one_check"
     alias = bind_line(replace(raw, sublines=SubLines(as_name="scores")), None)
     assert isinstance(alias, BoundLine) and alias.ref_name == "scores"
+
+
+def test_a_return_line_binds_its_value() -> None:
+    value = Reference("ref", ("score", "value"))
+    bound = bind_line(line("", control=Return(value), kind="scenario"), None)
+    assert isinstance(bound, BoundLine) and bound.params == {"value": value}
+
+
+def test_a_table_is_bound_as_it_was_parsed() -> None:
+    table = Table(("a",), ((Literal("x"),),))
+    bound = bind_line(line("work", sublines=SubLines(table=table)), step("work"))
+    assert isinstance(bound, BoundLine) and bound.params["table"] == table
 
 
 def test_jump_has_no_reference_name() -> None:
@@ -168,3 +177,27 @@ def test_unmatched_binding_reports_problem() -> None:
     for definition in (None, step("other"), step("work", keyword="Wait")):
         problems = bind_line(line("work"), definition)
         assert isinstance(problems, list) and problems[0].code == "P003"
+
+
+@pytest.mark.parametrize("word", ["GIVEN", "WHEN", "THEN"])
+@pytest.mark.parametrize("keyword", ["Then", "Given", "When"])
+def test_any_task_keyword_matches_any_task_step(word: str, keyword: str) -> None:
+    work = step("work {value:int}", keyword=keyword)
+    sources = StepSources([("local", [work])])
+    found = match_line(line("work 4", keyword=word, written_keyword=word), sources)
+    assert found == work
+
+
+def test_start_matches_only_start_steps_and_names_the_keyword_as_written() -> None:
+    task = step("open it")
+    start = step("open it", "opener", keyword="Start")
+    sources = StepSources([("local", [task, start])])
+    assert match_line(line("open it", keyword="START", kind="start"), sources) == start
+    assert match_line(line("open it"), sources) == task
+    only_task = StepSources([("local", [task])])
+    problem = match_line(line("open it", keyword="START", kind="start"), only_task)
+    assert isinstance(problem, Problem) and problem.code == "P002"
+    assert "THEN" in problem.message or "START" in problem.message
+    ambiguous = StepSources([("local", [task, step("open it", "again")])])
+    two = match_line(line("open it", keyword="AND", written_keyword="AND"), ambiguous)
+    assert isinstance(two, Problem) and two.code == "P001" and two.message.startswith("AND ")

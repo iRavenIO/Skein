@@ -16,6 +16,7 @@ model = "skein_sample.drivers:Model"
 
 [project.entry-points."skein.steps"]
 assign = "skein_sample.steps.assign"
+checklist = "skein_sample.steps.checklist"
 classify = "skein_sample.steps.classify"
 collect = "skein_sample.steps.collect"
 comment = "skein_sample.steps.comment"
@@ -34,3 +35,7 @@ watch_steps = "skein_sample.steps.watch_steps"
 
 [tool.hatch.build.targets.wheel]
 packages = ["skein_sample"]
+
+[tool.uv.sources]
+# In this repository the sample runs on the core next to it, not on a release from PyPI.
+skein = { path = "../..", editable = true }

@@ -1,6 +1,6 @@
 # Step `classify`
 
-`Then classify the risk of {diff:file} as {levels:list}`
+`THEN classify the risk of {diff:file} as {levels:list}`
 
 Classify a patch into one of the supplied risk levels.
 
@@ -41,7 +41,7 @@ None.
 ## Examples
 
 ```gherkin
-Then classify the risk of {collect.diff} as low, medium, high
+THEN classify the risk of {collect.diff} as low, medium, high
 ```
 
 Package `skein-sample` · interface 0

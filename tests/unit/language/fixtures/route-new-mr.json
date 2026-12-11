@@ -7,8 +7,8 @@
   "background": {
     "watch_lines": [
       {
-        "keyword": "Watch",
-        "written_keyword": "Watch",
+        "keyword": "WATCH",
+        "written_keyword": "WATCH",
         "kind": "watch",
         "text": "every step",
         "control": null,
@@ -18,11 +18,8 @@
           "timeout": null,
           "with_drivers": {},
           "routes": [],
-          "on_fail": null,
-          "keep_going": false,
           "doc_string": null,
-          "batch": null,
-          "chunk": null
+          "table": null
         },
         "tags": [],
         "location": {
@@ -32,8 +29,8 @@
         }
       },
       {
-        "keyword": "Watch",
-        "written_keyword": "Watch",
+        "keyword": "WATCH",
+        "written_keyword": "WATCH",
         "kind": "watch",
         "text": "the budget before each step",
         "control": null,
@@ -43,11 +40,8 @@
           "timeout": null,
           "with_drivers": {},
           "routes": [],
-          "on_fail": null,
-          "keep_going": false,
           "doc_string": null,
-          "batch": null,
-          "chunk": null
+          "table": null
         },
         "tags": [],
         "location": {
@@ -57,7 +51,7 @@
         }
       }
     ],
-    "on_fail": "Report the failure",
+    "handler": "Report the failure",
     "location": {
       "file": "route-new-mr.feature",
       "line": 6,
@@ -70,8 +64,8 @@
       "tags": [],
       "lines": [
         {
-          "keyword": "When",
-          "written_keyword": "When",
+          "keyword": "START",
+          "written_keyword": "START",
           "kind": "start",
           "text": "a merge request is opened in {input.repo}",
           "control": null,
@@ -81,22 +75,19 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 12,
+            "line": 13,
             "column": 5
           }
         },
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "collect the changed files of {input.mr_iid}",
           "control": null,
@@ -109,22 +100,19 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 13,
+            "line": 14,
             "column": 5
           }
         },
         {
-          "keyword": "Then",
-          "written_keyword": "And",
+          "keyword": "THEN",
+          "written_keyword": "AND",
           "kind": "task",
           "text": "classify the risk of {collect.diff} as low, medium, high",
           "control": null,
@@ -136,39 +124,39 @@
             "routes": [
               {
                 "condition": {
-                  "type": "CodeCondition",
-                  "code": "high_risk"
+                  "kind": "true",
+                  "name": "high_risk",
+                  "op": "",
+                  "value": null
                 },
                 "target": "Ask for approval",
                 "cap": null,
                 "location": {
                   "file": "route-new-mr.feature",
-                  "line": 17,
+                  "line": 18,
                   "column": 7
                 }
               }
             ],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 16,
+            "line": 17,
             "column": 5
           }
         },
         {
-          "keyword": "Go to:",
-          "written_keyword": "Go to:",
+          "keyword": "GO",
+          "written_keyword": "GO",
           "kind": "scenario",
-          "text": "Assign reviewers",
+          "text": "to [Assign reviewers]",
           "control": {
             "type": "GoTo",
-            "target": "Assign reviewers"
+            "target": "Assign reviewers",
+            "cap": null
           },
           "sublines": {
             "as_name": null,
@@ -176,33 +164,32 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 18,
+            "line": 20,
             "column": 5
           }
         }
       ],
       "location": {
         "file": "route-new-mr.feature",
-        "line": 11,
+        "line": 12,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     },
     {
       "name": "Ask for approval",
       "tags": [],
       "lines": [
         {
-          "keyword": "Wait",
-          "written_keyword": "Wait",
+          "keyword": "WAIT",
+          "written_keyword": "WAIT",
           "kind": "wait",
           "text": "for approval from {config.owners.lead}",
           "control": null,
@@ -212,39 +199,8 @@
             "timeout": 7200.0,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
-          },
-          "tags": [],
-          "location": {
-            "file": "route-new-mr.feature",
-            "line": 21,
-            "column": 5
-          }
-        },
-        {
-          "keyword": "Go to:",
-          "written_keyword": "Go to:",
-          "kind": "scenario",
-          "text": "Assign reviewers",
-          "control": {
-            "type": "GoTo",
-            "target": "Assign reviewers"
-          },
-          "sublines": {
-            "as_name": null,
-            "retry": null,
-            "timeout": null,
-            "with_drivers": {},
-            "routes": [],
-            "on_fail": null,
-            "keep_going": false,
-            "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
@@ -252,21 +208,49 @@
             "line": 23,
             "column": 5
           }
+        },
+        {
+          "keyword": "GO",
+          "written_keyword": "GO",
+          "kind": "scenario",
+          "text": "to [Assign reviewers]",
+          "control": {
+            "type": "GoTo",
+            "target": "Assign reviewers",
+            "cap": null
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.feature",
+            "line": 25,
+            "column": 5
+          }
         }
       ],
       "location": {
         "file": "route-new-mr.feature",
-        "line": 20,
+        "line": 22,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     },
     {
       "name": "Assign reviewers",
       "tags": [],
       "lines": [
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "assign 2 reviewers from {config.gitlab.group}",
           "control": null,
@@ -276,22 +260,19 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 26,
+            "line": 28,
             "column": 5
           }
         },
         {
-          "keyword": "Then",
-          "written_keyword": "And",
+          "keyword": "THEN",
+          "written_keyword": "AND",
           "kind": "task",
           "text": "comment {classify.reason} on {input.mr_iid}",
           "control": null,
@@ -301,33 +282,32 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 27,
+            "line": 29,
             "column": 5
           }
         }
       ],
       "location": {
         "file": "route-new-mr.feature",
-        "line": 25,
+        "line": 27,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     },
     {
       "name": "Report the failure",
       "tags": [],
       "lines": [
         {
-          "keyword": "Then",
-          "written_keyword": "Then",
+          "keyword": "THEN",
+          "written_keyword": "THEN",
           "kind": "task",
           "text": "notify the channel {config.team.channel} about {run.failure.step}",
           "control": null,
@@ -337,30 +317,30 @@
             "timeout": null,
             "with_drivers": {},
             "routes": [],
-            "on_fail": null,
-            "keep_going": false,
             "doc_string": null,
-            "batch": null,
-            "chunk": null
+            "table": null
           },
           "tags": [],
           "location": {
             "file": "route-new-mr.feature",
-            "line": 30,
+            "line": 32,
             "column": 5
           }
         }
       ],
       "location": {
         "file": "route-new-mr.feature",
-        "line": 29,
+        "line": 31,
         "column": 3
-      }
+      },
+      "outline": false,
+      "per": null
     }
   ],
   "location": {
     "file": "route-new-mr.feature",
     "line": 3,
     "column": 1
-  }
+  },
+  "root": null
 }

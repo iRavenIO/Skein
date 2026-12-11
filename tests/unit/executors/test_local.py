@@ -73,7 +73,7 @@ def project(tmp_path: Path) -> Skein:
 
 def prepared(project: Skein, line: str) -> tuple[EngineRuntime, StepJob, LocalExecutor]:
     feature = Path(project.root) / "test.feature"
-    feature.write_text(f"Feature: T\n  Scenario: Main\n    Then {line}\n")
+    feature.write_text(f"FEATURE: T\n  SCENARIO: Main\n    THEN {line}\n")
     planned = project.plan(feature)
     assert planned.plan is not None and not planned.problems, planned.problems
     executor = LocalExecutor()

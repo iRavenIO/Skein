@@ -1,6 +1,6 @@
 # Step `watch_steps`
 
-`Watch every step`
+`WATCH every step`
 
 Log each completed step event.
 
@@ -33,7 +33,7 @@ None.
 ## Examples
 
 ```gherkin
-Watch every step
+WATCH every step
 ```
 
 Package `skein-sample` · interface 0

@@ -1,6 +1,6 @@
 # Step `judge`
 
-`Then judge the fix with the rubric`
+`THEN judge the fix with the rubric`
 
 Judge the scripted sample fix against the doc-string rubric.
 
@@ -37,7 +37,7 @@ None.
 ## Examples
 
 ```gherkin
-Then judge the fix with the rubric
+THEN judge the fix with the rubric
 ```
 
 Package `skein-sample` · interface 0

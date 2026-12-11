@@ -1,3 +1,3 @@
-Feature: Log the key
-  Scenario: Main
-    Then log the key
+FEATURE: Log the key
+  SCENARIO: Main
+    THEN log the key

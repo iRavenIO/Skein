@@ -47,8 +47,8 @@ def problems(
 def test_a_config_key_that_does_not_exist(sample: Path) -> None:
     found = problems(
         sample,
-        "  Scenario: Main\n"
-        "    Then notify the channel {config.no_such_key} about {config.no_such_key}\n",
+        "  SCENARIO: Main\n"
+        "    THEN notify the channel {config.no_such_key} about {config.no_such_key}\n",
     )
     assert [code for code, _ in found] == ["D008", "D008"]
     assert "{config.no_such_key}" in found[0][1]
@@ -57,12 +57,12 @@ def test_a_config_key_that_does_not_exist(sample: Path) -> None:
 def test_a_nested_config_key_and_an_existing_one(sample: Path) -> None:
     assert (
         problems(
-            sample, "  Scenario: Main\n    Then notify the channel {config.team.channel} about x\n"
+            sample, "  SCENARIO: Main\n    THEN notify the channel {config.team.channel} about x\n"
         )
         == []
     )
     found = problems(
-        sample, "  Scenario: Main\n    Then notify the channel {config.team.nope.deeper} about x\n"
+        sample, "  SCENARIO: Main\n    THEN notify the channel {config.team.nope.deeper} about x\n"
     )
     assert [code for code, _ in found] == ["D008"]
 
@@ -70,23 +70,23 @@ def test_a_nested_config_key_and_an_existing_one(sample: Path) -> None:
 def test_an_optional_config_reference_may_be_missing(sample: Path) -> None:
     assert (
         problems(
-            sample, "  Scenario: Main\n    Then notify the channel {config.no_such_key?} about x\n"
+            sample, "  SCENARIO: Main\n    THEN notify the channel {config.no_such_key?} about x\n"
         )
         == []
     )
 
 
 def test_a_config_value_of_the_wrong_type(sample: Path) -> None:
-    found = problems(sample, "  Scenario: Main\n    Then take {config.team.channel}\n")
+    found = problems(sample, "  SCENARIO: Main\n    THEN take {config.team.channel}\n")
     assert [code for code, _ in found] == ["D009"]
-    assert problems(sample, "  Scenario: Main\n    Then take {config.budget.tokens}\n") == []
+    assert problems(sample, "  SCENARIO: Main\n    THEN take {config.budget.tokens}\n") == []
     assert [
-        c for c, _ in problems(sample, "  Scenario: Main\n    Then take {config.owners}\n")
+        c for c, _ in problems(sample, "  SCENARIO: Main\n    THEN take {config.owners}\n")
     ] == ["D009"]
 
 
 def test_a_given_input_of_the_wrong_type(sample: Path) -> None:
-    body = "  Scenario: Main\n    Then take {input.count}\n"
+    body = "  SCENARIO: Main\n    THEN take {input.count}\n"
     assert [c for c, _ in problems(sample, body, {**INPUTS, "count": "many"})] == ["D009"]
     assert problems(sample, body, {**INPUTS, "count": 3}) == []
     assert problems(sample, body, {**INPUTS, "count": "3"}) == []
@@ -95,9 +95,9 @@ def test_a_given_input_of_the_wrong_type(sample: Path) -> None:
 
 
 def test_a_nested_path_into_an_output(sample: Path) -> None:
-    ok = "  Scenario: Main\n    Then describe\n    Then take {describe.meta.size}\n"
+    ok = "  SCENARIO: Main\n    THEN describe\n    THEN take {describe.meta.size}\n"
     assert problems(sample, ok) == []
-    bad = "  Scenario: Main\n    Then describe\n    Then use {describe.name.first} and 1.5\n"
+    bad = "  SCENARIO: Main\n    THEN describe\n    THEN use {describe.name.first} and 1.5\n"
     assert [c for c, _ in problems(sample, bad)] == ["D010"]
-    bad_list = "  Scenario: Main\n    Then describe\n    Then use {describe.tags.first} and 1.5\n"
+    bad_list = "  SCENARIO: Main\n    THEN describe\n    THEN use {describe.tags.first} and 1.5\n"
     assert [c for c, _ in problems(sample, bad_list)] == ["D010"]

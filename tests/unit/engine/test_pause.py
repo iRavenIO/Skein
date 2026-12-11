@@ -36,14 +36,15 @@ def finish(ctx, answer, n):
     return Result(0, outputs={"done": f"{answer}-{n}"})
 '''
 
-FEATURE = """Feature: Test
-  Scenario: Main
-    Then start with 4
-    Run "Ask"
-    Then finish with {answer.answer} and {start.n}
+FEATURE = """FEATURE: Test
+  SCENARIO: Main
+    THEN start with 4
+    RUN [Ask]
+      AS [asked]
+    THEN finish with {ask.answer.answer} and {start.n}
 
-  Scenario: Ask
-    Wait for the answer in {input.file}
+  SCENARIO: Ask
+    WAIT for the answer in {input.file}
 """
 
 
@@ -87,7 +88,7 @@ def test_a_wait_that_is_not_done_pauses_the_run(project: Skein, clock: list[date
     assert not any(r["type"] == "run.finished" for r in records(run))
     data = json.loads((run.dir / "run.json").read_text())
     assert data["status"] == "paused" and data["exit_status"] == 3
-    assert data["waiting"]["text"] == "Wait for the answer in {input.file}"
+    assert data["waiting"]["text"] == "WAIT for the answer in {input.file}"
     assert data["waiting"]["deadline"] == (clock[0] + timedelta(hours=1)).isoformat()
     assert checks(run) == 1
     assert project.list_runs("paused") == [
@@ -96,7 +97,7 @@ def test_a_wait_that_is_not_done_pauses_the_run(project: Skein, clock: list[date
             "feature": data["feature"],
             "status": "paused",
             "started": data["started"],
-            "waiting_for": "Wait for the answer in {input.file}",
+            "waiting_for": "WAIT for the answer in {input.file}",
             "deadline": data["waiting"]["deadline"],
         }
     ]
@@ -156,7 +157,7 @@ def test_cli_resume_paused_and_runs(
     assert main(["runs", "--status", "paused"]) == 0
     listed = capsys.readouterr().out
     assert first.id in listed and second.id in listed
-    assert "Wait for the answer in {input.file}" in listed
+    assert "WAIT for the answer in {input.file}" in listed
     assert main(["resume", "--paused"]) == 3
     (Path(project.root) / "answer.txt").write_text("yes\n")
     assert main(["resume", first.id]) == 0

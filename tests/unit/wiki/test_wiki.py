@@ -36,13 +36,13 @@ def test_a_page_for_every_driver_and_step_and_a_home(sample_pages: dict[str, str
         "driver-gitlab.md",
         "driver-model.md",
     }
-    assert len([n for n in sample_pages if n.startswith("step-")]) == 16
+    assert len([n for n in sample_pages if n.startswith("step-")]) == 17  # 16 + checklist
     assert "Home.md" in sample_pages
 
 
 def test_home_links_point_at_pages_that_exist(sample_pages: dict[str, str]) -> None:
     links = re.findall(r"\]\(([^)]+)\)", sample_pages["Home.md"])
-    assert len(links) == 19
+    assert len(links) == 20  # 19 + checklist
     assert all(link in sample_pages for link in links)
     assert all(f"({name})" in sample_pages["Home.md"] for name in sample_pages if name != "Home.md")
 
@@ -69,10 +69,10 @@ def test_a_driver_page_has_capabilities_settings_and_the_fixture() -> None:
 
 def test_a_step_page_has_the_pattern_parameters_and_examples() -> None:
     page = build_pages([GOOD])["step-read_note.md"]
-    assert "`Then read the note {key}`" in page
+    assert "`THEN read the note {key}`" in page
     assert "| `key` | str | the name of the note |" in page
     assert "- `notes`: `read`" in page and "Safe: yes" in page
-    assert "```gherkin\nThen read the note a\n```" in page
+    assert "```gherkin\nTHEN read the note a\n```" in page
 
 
 def test_write_then_check_passes_and_a_changed_docstring_fails(tmp_path: Path) -> None:
@@ -149,3 +149,29 @@ def test_the_command_exits_2_for_a_package_it_cannot_read(
 ) -> None:
     assert main(["docs", str(tmp_path), "--out", str(tmp_path / "w")]) == 2
     assert "cannot" in capsys.readouterr().err
+
+
+def test_a_step_page_shows_the_rules_of_its_parameters_and_outputs() -> None:
+    from types import SimpleNamespace
+
+    from skein.model.definitions import ParamDef, StepDef
+    from skein.wiki.pages import step_page
+
+    step = StepDef(
+        "pkg:answer",
+        "Then",
+        "task",
+        "answer {issue}",
+        description="Answer.",
+        name="answer",
+        params=(ParamDef("issue", "str", "the issue"),),
+        outputs={"status": "str"},
+        rules={"issue": "required|text|max:20"},
+        output_rules={"status": "required|in:a,b|convert"},
+    )
+    package = SimpleNamespace(pyproject={"project": {"name": "pkg"}})
+    page = step_page(package, step, {})  # type: ignore[arg-type]
+    assert "| `issue` | str | the issue | required\\|text\\|max:20 |" in page
+    assert "| `status` | str | required\\|in:a,b\\|convert |" in page
+    plain = step_page(package, StepDef("pkg:p", "Then", "task", "p", name="p"), {})  # type: ignore[arg-type]
+    assert "Rules" not in plain

@@ -1,3 +1,3 @@
-Feature: Crash
-  Scenario: Main
-    Then crash the worker
+FEATURE: Crash
+  SCENARIO: Main
+    THEN crash the worker

@@ -54,7 +54,12 @@ def test_references_and_templates() -> None:
     assert compile_pattern("read {value:json}").match("read {collect.data?}") == {
         "value": Reference("ref", ("collect", "data"), True)
     }
-    assert pattern.match("comment {bad} on 42") is None
+    # A reference of one part is valid for the pattern now (docs/20 · Names and references).
+    assert pattern.match("comment {bad} on 42") == {
+        "text": Reference("ref", ("bad",)),
+        "mr": "42",
+    }
+    assert pattern.match("comment {bad..name} on 42") is None
     assert pattern.match("comment \x000\x00 on 42") is None
 
 

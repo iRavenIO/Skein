@@ -1,10 +1,11 @@
-Feature: Readiness score, keep going
-  Scenario: Main
-    Then list the checks in {config.checks_file}
-    Each check in {list_checks.checks} run "Score one check"
-      As: scores
-      Keep going
+FEATURE: Readiness score, keep going
+  SCENARIO: Main
+    THEN list the checks in {config.checks_file}
+    RUN [Score one check]
+      AS [scores]
 
-  Scenario: Score one check
-    Then score the check {each.check}
-    Return {score.value}
+  SCENARIO OUTLINE: Score one check
+    THEN score the check {check}
+    RETURN {score.value}
+
+    PER [check] IN {list_checks.checks}

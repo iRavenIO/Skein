@@ -15,11 +15,7 @@ from tests.support.rows import large_project
 
 MB = 1024**2
 
-RETURN_ITEM = """
-  Scenario: Pass
-    Then take the number 1
-    Return {each.x}
-"""
+RETURN_ITEM = ("    THEN take the number 1\n    RETURN {x}\n", "")  # the body, the scenarios after
 
 
 def journal(run: Any) -> list[dict[str, Any]]:
@@ -30,19 +26,41 @@ def first_calls(run: Any) -> list[dict[str, Any]]:
     return [r for r in journal(run) if r["type"] == "call" and r.get("item") == 0]
 
 
-def rows_feature(
-    root: Path, count: int, batch: int, extra: str = "", passes: str = RETURN_ITEM
+def outline_feature(
+    root: Path,
+    setup: str,
+    source: str,
+    per: str,
+    passes: tuple[str, str],
+    run_subs: str = "",
+    stop: bool = True,
 ) -> Path:
+    """A feature that runs the outline Pass over `source`: `setup` lines first, the `PER`
+    sub-lines `per`, `STOP ON FAILURE` unless `stop` is false (0.2.0: without Keep going)."""
+    body, after = passes
     return feature(
         root,
-        f"""
-  Scenario: Main
-    Then index {count} test rows
-    Each x in {{index_test_rows.rows}} run "Pass"
-      As: passes
-      In batches of {batch}
-{extra}"""
-        + passes,
+        f"\n  SCENARIO: Main\n{setup}    RUN [Pass]\n      AS [passes]\n{run_subs}"
+        f"  SCENARIO OUTLINE: Pass\n{body}\n    PER [x] IN {{{source}}}\n{per}"
+        + ("      STOP ON FAILURE\n" if stop else "")
+        + after,
+    )
+
+
+def rows_feature(
+    root: Path,
+    count: int,
+    batch: int,
+    stop: bool = True,
+    passes: tuple[str, str] = RETURN_ITEM,
+) -> Path:
+    return outline_feature(
+        root,
+        f"    THEN index {count} test rows\n",
+        "index_test_rows.rows",
+        f"      IN BATCHES OF {batch}\n",
+        passes,
+        stop=stop,
     )
 
 
@@ -58,15 +76,14 @@ def test_row_60_each_over_rows_passes_slices(tmp_path: Path) -> None:
     ]
     assert results[0]["rows"] == run.outputs("index_test_rows")["rows"]
     assert run.outputs("passes")["failed"] == 0
+    assert run.outputs("passes")["rejected"] is None
     (call,) = first_calls(run)
     assert (call["source"], call["count"], call["batch"]) == ("rows", 3, 1000)
 
 
 def test_a_pass_reads_its_slice(tmp_path: Path) -> None:
     root = large_project(tmp_path)
-    passes = (
-        "\n  Scenario: Pass\n    Then read the slice {each.x}\n    Return {read_the_slice.ids}\n"
-    )
+    passes = ("    THEN read the slice {x}\n    RETURN {read_the_slice.ids}\n", "")
     run = run_feature(rows_feature(root, 5, 2, passes=passes), root=root)
     assert run.status == "passed", run.explain()
     assert run.outputs("passes")["results"] == [[0, 1], [2, 3], [4]]
@@ -77,16 +94,15 @@ def big_file(root: Path, size: int, name: str = "data/big.bin") -> None:
         handle.truncate(size)
 
 
-def bytes_feature(root: Path, chunk: str, passes: str = RETURN_ITEM, extra: str = "") -> Path:
-    return feature(
-        root,
-        f"""
-  Scenario: Main
-    Each x in {{input.file}} run "Pass"
-      As: passes
-      In chunks of {chunk}
-{extra}"""
-        + passes,
+def bytes_feature(
+    root: Path,
+    chunk: str,
+    passes: tuple[str, str] = RETURN_ITEM,
+    run_subs: str = "",
+    stop: bool = True,
+) -> Path:
+    return outline_feature(
+        root, "", "input.file", f"      IN CHUNKS OF {chunk}\n", passes, run_subs, stop
     )
 
 
@@ -121,9 +137,7 @@ def test_row_61_each_over_a_file_passes_chunks(
 def test_a_pass_reads_its_chunk(tmp_path: Path) -> None:
     root = large_project(tmp_path)
     data = (root / "data/talk.mp4").read_bytes()
-    passes = (
-        "\n  Scenario: Pass\n    Then read the chunk {each.x}\n    Return {read_the_chunk.sha256}\n"
-    )
+    passes = ("    THEN read the chunk {x}\n    RETURN {read_the_chunk.sha256}\n", "")
     run = run_feature(bytes_feature(root, "512 B", passes), {"file": "data/talk.mp4"}, root=root)
     assert run.status == "passed", run.explain()
     expected = [hashlib.sha256(data[k : k + 512]).hexdigest() for k in range(0, len(data), 512)]
@@ -134,19 +148,21 @@ def test_empty_sources_run_no_pass(tmp_path: Path) -> None:
     root = large_project(tmp_path)
     run = run_feature(rows_feature(root, 0, 10), root=root)
     assert run.status == "passed", run.explain()
-    assert run.outputs("passes") == {"results": [], "failed": 0}
+    assert run.outputs("passes") == {"results": [], "failed": 0, "rejected": None}
     (root / "data/empty.bin").write_bytes(b"")
     run = run_feature(bytes_feature(root, "1 KB"), {"file": "data/empty.bin"}, root=root)
     assert run.status == "passed", run.explain()
-    assert run.outputs("passes") == {"results": [], "failed": 0}
+    assert run.outputs("passes") == {"results": [], "failed": 0, "rejected": None}
     assert run.path == ("Main",)
 
 
-CHECK_SLICE = """
-  Scenario: Pass
-    Then check the slice {each.x} does not start at 1000
-    Return {each.x.start}
-"""
+# docs/20 · Loop variables: a field of a Slice is D014, so the start is read by a step.
+CHECK_SLICE = (
+    "    THEN check the slice {x} does not start at 1000\n"
+    "    THEN read the slice {x}\n"
+    "    RETURN {read_the_slice.start}\n",
+    "",
+)
 
 
 def test_a_failed_slice_fails_the_line_with_its_pass_and_index(tmp_path: Path) -> None:
@@ -162,10 +178,14 @@ def test_a_failed_slice_fails_the_line_with_its_pass_and_index(tmp_path: Path) -
 
 def test_keep_going_over_rows(tmp_path: Path) -> None:
     root = large_project(tmp_path)
-    path = rows_feature(root, 2500, 1000, "      Keep going\n", CHECK_SLICE)
+    path = rows_feature(root, 2500, 1000, stop=False, passes=CHECK_SLICE)
     run = run_feature(path, root=root)
     assert run.status == "passed", run.explain()
-    assert run.outputs("passes") == {"results": [0, None, 2000], "failed": 1}
+    passes = run.outputs("passes")
+    assert passes == {"results": [0, None, 2000], "failed": 1, "rejected": passes["rejected"]}
+    assert passes["rejected"]["root"] == "run"
+    assert passes["rejected"]["$file"].endswith("/files/rejected.jsonl")
+    assert passes["rejected"] is not None
     assert run.context is not None and run.context.metrics == {
         "checks": 2
     }  # the failed pass committed nothing
@@ -174,27 +194,22 @@ def test_keep_going_over_rows(tmp_path: Path) -> None:
 def test_on_fail_over_a_file(tmp_path: Path) -> None:
     root = large_project(tmp_path)
     passes = (
-        "\n  Scenario: Pass\n    Then check the chunk {each.x} does not start at 512\n"
-        "\n  Scenario: Recover\n    Then take the number 9\n"
+        "    THEN check the chunk {x} does not start at 512\n",
+        "\n  SCENARIO: Recover\n    THEN take the number 9\n",
     )
-    path = bytes_feature(root, "512 B", passes, "      On fail go to: Recover\n")
+    path = bytes_feature(root, "512 B", passes, "      ON [failed]\n        GO to [Recover]\n")
     run = run_feature(path, {"file": "data/talk.mp4"}, root=root)
     assert run.status == "passed", run.explain()
     assert run.path == ("Main", "Pass", "Pass", "Recover")
-    assert run.outputs("take_the_number") == {"n": 9}
+    assert run.outputs("recover.take_the_number") == {"n": 9}
 
 
 def test_loop_caps_count_per_pass(tmp_path: Path) -> None:
     root = large_project(tmp_path)
-    passes = """
-  Scenario: Pass
-    Then take the number 1
-      On n is 1 go to: Again, at most 1 times
-
-  Scenario: Again
-    Then take the number 2
-      As: two
-"""
+    passes = (
+        "    THEN take the number 1\n      ON [n = 1]\n        GO to [Again] AT MOST 1 TIMES\n",
+        "\n  SCENARIO: Again\n    THEN take the number 2\n      AS [two]\n",
+    )
     run = run_feature(rows_feature(root, 30, 10, passes=passes), root=root)
     assert run.status == "passed", run.explain()
     assert run.path == ("Main", "Pass", "Again", "Pass", "Again", "Pass", "Again")
@@ -205,18 +220,13 @@ def test_row_60_the_engine_holds_no_rows(tmp_path: Path) -> None:
 
     def peak(count: int) -> int:
         root = large_project(tmp_path / str(count))
-        path = feature(
+        path = outline_feature(
             root,
-            f"""
-  Scenario: Main
-    Then claim {count} rows
-    Each x in {{claim_rows.rows}} run "Pass"
-      As: passes
-      In batches of 1000000
-
-  Scenario: Pass
-    Then take the number 1
-""",
+            f"    THEN claim {count} rows\n",
+            "claim_rows.rows",
+            "      IN BATCHES OF 1000000\n",
+            ("    THEN take the number 1\n", ""),
+            stop=False,
         )
         tracemalloc.start()
         run = run_feature(path, root=root)
