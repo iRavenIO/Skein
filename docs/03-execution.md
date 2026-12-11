@@ -203,7 +203,7 @@ Resume reads inputs from `run.started` and configuration again from `skein.toml`
 `skein run --dry-run` answers "which path would this take, and what would it touch?"
 
 - Steps other than `WAIT` whose declared capabilities are all read-only (or that declare none) run normally.
-- Every other step is not executed. Its result is code `0` with the step's declared `dry_outputs`. A `File("name")` there stands for the file the step would have made: the run commits a reference to `steps/<NNNN>-<name>/files/name` and does not create the file, so a read-only step that reads it fails in a dry run.
+- Every other step is not executed. Its result is code `0` with the step's declared `dry_outputs`. A `File("name")` or a `Rows(...)` there stands for the file or the rows the step would have made: the run commits a reference to `steps/<NNNN>-<name>/files/name` and does not create the file, so a read-only step that reads it fails in a dry run.
 - A step that will not execute and has outputs needs `dry_outputs` for every output with its declared type. The planner reports `P028` for each such line with missing or wrong values and exits 2 before anything runs.
 - `WAIT` lines are treated as done at once.
 - The run is recorded with `dry_run: true`, and the summary lists every skipped capability call.

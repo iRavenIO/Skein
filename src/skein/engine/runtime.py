@@ -31,7 +31,7 @@ from skein.sdk.contract import step_hash
 from skein.sdk.driver import map_strings
 from skein.sdk.patterns import convert_literal
 from skein.sdk.step import File
-from skein.sdk.values import PARAM_TYPES, is_value
+from skein.sdk.values import PARAM_TYPES, Rows, is_value
 from skein.services.log import LogSettings, sink_class
 from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout
@@ -763,6 +763,12 @@ class EngineRuntime:
             its place in the step's folder, which a dry run does not create."""
             if isinstance(value, File):
                 return {"$file": f"{folder}/{value.path.name}", "root": "run"}
+            if isinstance(value, Rows):
+                data = value.to_json()
+                data["source"] = f"{folder}/{Path(value.source).name}"
+                data["index"] = {"$file": f"{folder}/{value.index.path.name}", "root": "run"}
+                data["root"] = "run"
+                return data
             if isinstance(value, list):
                 return [reference(item) for item in value]
             if isinstance(value, dict):

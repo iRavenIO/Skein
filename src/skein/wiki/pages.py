@@ -12,12 +12,15 @@ from skein.model.interface import INTERFACE
 from skein.model.settings import SettingDef, leaves
 from skein.registry.package import LoadedDriver, Package, implementations
 from skein.sdk.step import File
+from skein.sdk.values import Rows
 
 
 def _plain(value: Any) -> Any:
     """A `File` in `dry_outputs` is shown as its path."""
     if isinstance(value, File):
         return {"$file": str(value.path)}
+    if isinstance(value, Rows):
+        return {"$rows": value.source, "count": value.count}
     raise TypeError(f"cannot show {type(value).__name__}")
 
 
