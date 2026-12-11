@@ -131,3 +131,33 @@ def test_a_broken_entry_is_a_miss(tmp_path: Path) -> None:
     assert cache.lookup(run, "k5" + "0" * 62, job()) is None
     entry.write_text(json.dumps({"code": 0}))
     assert cache.lookup(run, "k5" + "0" * 62, job()) is None
+
+
+def test_the_key_follows_the_values_of_the_non_secret_variables_never_a_secret(
+    tmp_path: Path,
+) -> None:
+    step_job = job({"text": "a"}, env={"MODE": "MODE", "TOKEN": "TOKEN"}, secret_names=["TOKEN"])
+    project, run = tmp_path / "project", store(tmp_path)
+
+    def made(environ: dict[str, str]) -> str:
+        return cache.cache_key(step_job, STEP, project, run, environ)
+
+    base = made({"MODE": "fast", "TOKEN": "one"})
+    assert made({"MODE": "fast", "TOKEN": "one"}) == base
+    assert made({"MODE": "slow", "TOKEN": "one"}) != base
+    assert made({"TOKEN": "one"}) != base  # unset is not the same as set
+    assert made({"MODE": "fast", "TOKEN": "two"}) == base  # a secret's value is not in the key
+    renamed = job({"text": "a"}, env={"MODE": "OTHER_MODE"}, secret_names=[])
+    assert cache.cache_key(renamed, STEP, project, run, {"OTHER_MODE": "x"}) != cache.cache_key(
+        renamed, STEP, project, run, {"OTHER_MODE": "y"}
+    )
+
+
+def test_the_worker_key_reads_the_environment_of_the_run(tmp_path: Path) -> None:
+    from skein.worker.execute import cache_key_of
+
+    step_job = job({"text": "a"}, env={"MODE": "MODE"})
+    run, project = store(tmp_path), tmp_path / "project"
+    one = cache_key_of(step_job, STEP, project, run, {"MODE": "a"})
+    two = cache_key_of(step_job, STEP, project, run, {"MODE": "b"})
+    assert one is not None and two is not None and one != two

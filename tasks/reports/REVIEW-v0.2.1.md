@@ -30,6 +30,8 @@ A review of the whole diff against `origin/main`, read against `docs/20-language
 9. **The rule "the engine reads no rows" is enforced** by a third import-linter contract: `skein.engine`, `skein.kinds`, `skein.planner` and `skein.api` never import `skein.rows`.
 10. **The two open items of the build**: `examples/skein_sample/pyproject.toml` points `skein` at the repository root (`[tool.uv.sources]`), so `(cd examples/skein_sample && uv run skein check)` works; the sample package has a step that takes a table (`post the checklist on {mr:int}`), with its test and wiki page, and the table example of docs/04 is a gherkin block planned against the sample. The sample's own tests compare the keyword in capitals.
 11. A test for the case of both `IN BATCHES OF` and `IN CHUNKS OF` came back in `test_outline_sources.py` (it was in the parser tests only).
+12. **`skein.rows.index` loaded the whole file** (`read_bytes`, a list of every line and of every offset): 1 000 000 CSV rows (44 MB) peaked at 266 MB. It now streams (binary, line by line, hash as it reads, copy and offsets written in blocks, each CSV/TSV record checked as it is read); JSON and YAML stay loaded whole. Tests: `test_indexing_a_large_csv_streams` (`tracemalloc` peak under 32 MB; the copy, the offsets and the hash equal to those of the loading version) and `test_streaming_matches_loading_for_odd_line_endings`. The first failed with a peak of 214 MB before the change.
+13. **The cache key left out the environment**: a step that reads a non-secret variable could hit an entry made under another value. The key now holds the value of every non-secret variable of the job (never a secret's). Tests: `test_the_key_follows_the_values_of_the_non_secret_variables_never_a_secret` and `test_the_worker_key_reads_the_environment_of_the_run`, both failing before the change. `docs/20` names the new part of the key.
 
 Every decision is in `docs/DECISIONS.md` (rows marked "review").
 
@@ -40,6 +42,6 @@ Every decision is in `docs/DECISIONS.md` (rows marked "review").
 
 ## Checks after the fixes
 
-- `make check`: passed (ruff, format, mypy on `src` and `tests`, import-linter with three contracts kept, 1499 passed, 2 skipped).
-- `uv run --python 3.11 pytest -q`: 1499 passed, 2 skipped. `3.12`: 1499 passed, 2 skipped. `3.13`: 1499 passed, 2 skipped.
+- `make check`: passed (ruff, format, mypy on `src` and `tests`, import-linter with three contracts kept, 1505 passed).
+- `uv run --python 3.11 pytest -q`: 1505 passed. `3.12`: 1505 passed. `3.13`: 1505 passed.
 - `(cd examples/skein_sample && uv run skein check)`: exit 0. `uv run skein lint examples/skein_sample`: ok. `skein docs … --check`: exit 0.

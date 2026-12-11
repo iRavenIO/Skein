@@ -59,7 +59,13 @@ def apply_rules(
     return broken
 
 
-def cache_key_of(job: StepJob, definition: StepDef, project: Path, store: RunStore) -> str | None:
+def cache_key_of(
+    job: StepJob,
+    definition: StepDef,
+    project: Path,
+    store: RunStore,
+    environ: Mapping[str, str] | None = None,
+) -> str | None:
     """The cache key of a job the engine allows to be cached, or None (the files of the job
     cannot be read: it is not cached, and not failed)."""
     if not (job.options.get("cache") and definition.cache and job.phase == "run"):
@@ -67,7 +73,7 @@ def cache_key_of(job: StepJob, definition: StepDef, project: Path, store: RunSto
     if job.dry_run:
         return None
     try:
-        return cache.cache_key(job, definition, project, store)
+        return cache.cache_key(job, definition, project, store, environ)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -169,10 +175,10 @@ def execute(
         definition = cls.to_def()
         if step_hash(definition) != job.step_hash:
             raise ValueError("step contract differs from the planned contract")
-        key = cache_key_of(job, definition, project_root, store)
+        source = os.environ if environment is None else environment
+        key = cache_key_of(job, definition, project_root, store, source)
         if key is not None and (hit := cache.lookup(store, key, job)) is not None:
             return hit  # the step does not run, no driver is built, no metrics
-        source = os.environ if environment is None else environment
         drivers = _drivers(job, project_root, store, driver_objects or {}, masking, source)
         args = parameters(job, definition, project_root, store)
         broken = apply_rules(args, definition.rules)
