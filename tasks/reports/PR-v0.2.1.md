@@ -32,7 +32,7 @@ Stage 13 of the build plan (`tasks/13-v0.2.1.md`), specified by [docs/20](../../
 
 ## Tests
 
-1490 tests pass with `make check` (2 skipped, as on 0.2.0). Every migrated test keeps its assertions; each assertion that changed is listed with its cause in docs/20 in the report of T13.3 to T13.6. New: `tests/features/test_v021_*.py` (scopes, outlines, rows, sample, tables, rules, cache, the matrix rows 66 to 75), `tests/unit/rows`, `tests/unit/builtin`, `tests/unit/scripts`, `tests/unit/sdk/test_rules.py`, `tests/unit/worker/test_cache.py`, `tests/unit/planner/test_scopes.py`, `tests/unit/test_docs_examples.py`.
+After the review, 1499 tests pass with `make check` (2 skipped, as on 0.2.0), and the same on Python 3.11, 3.12 and 3.13 (`uv run --python 3.1x pytest -q`: 1499 passed, 2 skipped each). Every migrated test keeps its assertions; each assertion that changed is listed with its cause in docs/20 in the report of T13.3 to T13.6. New: `tests/features/test_v021_*.py` (scopes, outlines, rows, sample, tables, rules, cache, the matrix rows 66 to 75), `tests/unit/rows`, `tests/unit/builtin`, `tests/unit/scripts`, `tests/unit/sdk/test_rules.py`, `tests/unit/worker/test_cache.py`, `tests/unit/planner/test_scopes.py`, `tests/unit/test_docs_examples.py`.
 
 ## Decisions (all in `docs/DECISIONS.md`)
 
