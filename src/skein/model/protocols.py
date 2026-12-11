@@ -1,4 +1,4 @@
-"""The Kind, Executor, Runtime and EachSource protocols."""
+"""The Kind, Executor, Runtime and OutlineSource protocols."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from skein.model.context import RunContext
 from skein.model.definitions import DriverDef, StepDef
-from skein.model.feature import Feature, Line
+from skein.model.feature import Feature, Line, Per
 from skein.model.job import RunInfo, StepJob
 from skein.model.plan import Binding, BoundLine, Problem
 from skein.model.result import Failure, Outcome, Result, WaitState
@@ -43,14 +43,18 @@ class PlanView(Protocol):
     def contracts(self) -> Mapping[str, DriverDef]: ...  # driver name -> bound contract
 
 
-class EachSource(Protocol):
-    """What an `Each` line iterates over: a list, the slices of a `Rows` value or the chunks
+class OutlineSource(Protocol):
+    """What a `PER` line iterates over: a list, the slices of a `Rows` value or the chunks
     of a file (docs/19). It holds small values only and computes each pass's item."""
 
     kind: str  # list, rows or bytes
 
     def count(self) -> int: ...
     def item(self, k: int) -> Any: ...
+    def index_of(self, k: int) -> int:
+        """The index in the whole source of the item of pass `k` (they differ when sampled)."""
+        ...
+
     def to_record(self) -> dict[str, Any]:
         """The fields of the line's first `call` record, from which resume rebuilds it."""
         ...
@@ -73,10 +77,27 @@ class Runtime(Protocol):
         phase: str = "run",
         attempt: int = 1,
         error: dict[str, Any] | None = None,
-    ) -> StepJob: ...
+        fresh: bool = False,
+    ) -> StepJob:
+        """`fresh`: the job gets an execution number of its own (the built-in jobs of a `RUN`
+        line, which has more than one)."""
+        ...
+
     def run_job(self, job: StepJob) -> Result: ...
     def resolve(self, binding: Binding, frame: FrameView) -> object: ...
     def commit(self, frame: FrameView, line: BoundLine, result: Result) -> None: ...
+    def commit_outputs(
+        self,
+        frame: FrameView,
+        ref: str | None,
+        outputs: dict[str, Any],
+        metrics: dict[str, float],
+        count: bool = True,
+    ) -> None:
+        """Commit `outputs` under the key `ref`; `count` is false when the totals hold the
+        metrics already."""
+        ...
+
     def cap_failure(self, frame: FrameView, line: BoundLine, result: Result) -> Failure | None:
         """`loop_cap` when the route this result takes is used up; checked before a commit."""
         ...
@@ -92,9 +113,16 @@ class Runtime(Protocol):
     def log(self, message: str) -> None: ...
     def dry_capabilities(self, line: BoundLine) -> list[str]: ...
     def skip_dry(self, line: BoundLine, capabilities: list[str]) -> Result: ...
-    def each_source(self, line: BoundLine, frame: FrameView, value: Any) -> EachSource:
-        """The source of an `Each` line from its resolved value; ValueError when the value
-        is not a source or a file cannot be read with `stat`."""
+    def outline_source(
+        self, line: BoundLine, frame: FrameView, value: Any, per: Per
+    ) -> OutlineSource:
+        """The source of a `PER` line from its resolved value (a list, an indexed `Rows` or
+        a file to cut into chunks); ValueError when the value is not a source or a file
+        cannot be read with `stat`."""
+        ...
+
+    def outline(self, scenario: str) -> Per | None:
+        """The `PER` line of the scenario when it is an outline."""
         ...
 
 

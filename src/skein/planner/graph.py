@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from skein.model.feature import Each, Fail, Feature, GoTo, Return, Run
+from skein.model.feature import ROOT, Fail, Feature, GoTo, Return, Run, scenarios_of
 from skein.model.plan import BoundLine
 
 NEXT = "next"
@@ -27,7 +27,7 @@ class Edge:
     source: int
     target: int
     kind: str
-    # A route with `at most N times`: a cycle through it is bounded.
+    # A `GO` or a route with `AT MOST N TIMES`: a cycle through it is bounded.
     capped: bool = False
 
 
@@ -41,6 +41,8 @@ class Graph:
     edges: tuple[Edge, ...]
     entry: int | None = None
     handler: str | None = None
+    entry_scenario: str = ""
+    outlines: frozenset[str] = frozenset()  # scenarios whose passes keep their commits apart
     # Results of the walks below; the graph is built once and read many times.
     cache: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -88,8 +90,8 @@ class Graph:
 
 
 def can_fail(line: BoundLine) -> bool:
-    """A step line, a call and `Fail with` can fail; a jump and a return cannot."""
-    return line.line.control is None or isinstance(line.line.control, Run | Each | Fail)
+    """A step line, a call and `FAIL` can fail; a jump and a return cannot."""
+    return line.line.control is None or isinstance(line.line.control, Run | Fail)
 
 
 def build_graph(feature: Feature, bound_lines: Sequence[BoundLine]) -> Graph:
@@ -98,7 +100,7 @@ def build_graph(feature: Feature, bound_lines: Sequence[BoundLine]) -> Graph:
     scenario_of = [""] * len(bound_lines)
     order: dict[str, list[int]] = {}
     first: dict[str, int] = {}
-    for scenario in feature.scenarios:
+    for scenario in scenarios_of(feature):
         nodes = [node_of[id(line)] for line in scenario.lines if id(line) in node_of]
         for node in nodes:
             scenario_of[node] = scenario.name
@@ -114,32 +116,55 @@ def build_graph(feature: Feature, bound_lines: Sequence[BoundLine]) -> Graph:
         if target in first:
             edges.append(Edge(source, first[target], kind, capped))
 
-    handler = feature.background.on_fail
-    for scenario in feature.scenarios:
+    handler = feature.background.handler
+    for scenario in scenarios_of(feature):
         nodes = order[scenario.name]
         for position, node in enumerate(nodes):
             line = bound_lines[node].line
             control = line.control
             following = nodes[position + 1] if position + 1 < len(nodes) else None
             if isinstance(control, GoTo):
-                jump(node, control.target, JUMP)
-            elif isinstance(control, Run | Each):
+                jump(node, control.target, JUMP, control.cap is not None)
+            elif isinstance(control, Run):
                 jump(node, control.target, CALL)
                 calls.append((node, control.target))
             if following is not None and not isinstance(control, GoTo | Return | Fail):
                 edges.append(Edge(node, following, NEXT))
             for route in line.sublines.routes:
-                jump(node, route.target, ROUTE, route.cap is not None)
-            if line.sublines.on_fail:
-                jump(node, line.sublines.on_fail, FAIL)
+                if route.condition.kind == "failed":
+                    jump(node, route.target, FAIL)
+                else:
+                    jump(node, route.target, ROUTE, route.cap is not None)
             if handler and scenario.name != handler and can_fail(bound_lines[node]):
                 jump(node, handler, HANDLER)
 
-    entry = first.get(feature.scenarios[0].name) if feature.scenarios else None
-    graph = Graph(tuple(bound_lines), tuple(scenario_of), first, tuple(edges), entry, handler)
+    entry_scenario = (
+        ROOT if feature.root else (feature.scenarios[0].name if feature.scenarios else "")
+    )
+    entry = first.get(entry_scenario)
+    outlines = frozenset(s.name for s in feature.scenarios if s.outline)
+    graph = Graph(
+        tuple(bound_lines),
+        tuple(scenario_of),
+        first,
+        tuple(edges),
+        entry,
+        handler,
+        entry_scenario,
+        outlines,
+    )
     returns = tuple(
         Edge(exit_node, node, RETURN)
         for node, target in calls
         for exit_node in sorted(graph.frame_exits(target))
     )
-    return Graph(graph.lines, graph.scenario_of, first, graph.edges + returns, entry, handler)
+    return Graph(
+        graph.lines,
+        graph.scenario_of,
+        first,
+        graph.edges + returns,
+        entry,
+        handler,
+        entry_scenario,
+        graph.outlines,
+    )

@@ -18,7 +18,8 @@ from skein.storage.journal import JournalError
 if TYPE_CHECKING:
     from skein.engine.runtime import EngineRuntime
 
-DEFAULT_ONLY = ("Then", "Wait")
+DEFAULT_ONLY = ("Then", "Wait")  # step keywords; a task keyword stands for GIVEN, WHEN and THEN
+TASK_KEYWORDS = ("Given", "When", "Then")
 
 
 @dataclass
@@ -89,9 +90,7 @@ class Bus:
             for watcher in self.watchers:
                 if event not in watcher.step.events:
                     continue
-                if line is not None and line.line.keyword not in (
-                    watcher.step.only or DEFAULT_ONLY
-                ):
+                if line is not None and line.line.keyword.title() not in _only(watcher.step.only):
                     continue
                 self.event = {"name": event, **data}
                 outcome = self._execute(watcher, event, frame)
@@ -149,3 +148,11 @@ class Bus:
             else:
                 self.rt.log(f"async watcher {item.watcher} on {item.event}: ok", logging.INFO)
             self.rt.finish_job(item.executor, item.handle, item.job, result)
+
+
+def _only(only: tuple[str, ...]) -> frozenset[str]:
+    """The keywords a watcher observes: a task keyword stands for all three."""
+    found: set[str] = set()
+    for keyword in only or DEFAULT_ONLY:
+        found.update(TASK_KEYWORDS if keyword in TASK_KEYWORDS else (keyword,))
+    return frozenset(found)

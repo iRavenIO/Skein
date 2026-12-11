@@ -10,29 +10,33 @@ from typing import Any
 from skein.env.config import ProjectConfig
 from skein.language.parser import parse
 from skein.model.definitions import DriverDef, StepDef
-from skein.model.feature import Feature, Location
+from skein.model.feature import Feature, Location, scenarios_of
 from skein.model.plan import BoundLine, Plan, Problem, seal
 from skein.planner.bind import bind_line
 from skein.planner.checks import (
+    check_cache,
     check_calls,
     check_description,
     check_dry_run,
     check_environment,
     check_inputs,
     check_kinds,
+    check_literal_rules,
     check_loops,
     check_names,
     check_retry,
     check_routes,
+    check_tables,
     check_targets,
     place_line,
     required_inputs,
     resolve_drivers,
 )
 from skein.planner.dataflow import PlanInfo, check_references
-from skein.planner.each import check_each
 from skein.planner.graph import build_graph
 from skein.planner.match import match_line
+from skein.planner.outline import check_outlines
+from skein.planner.scopes import assign_keys, resolve_all
 from skein.planner.validation import resolve_files
 from skein.registry import Registry
 from skein.registry.settings import resolve_bindings, resolve_log_service, settings_problems
@@ -55,6 +59,7 @@ def plan(
     root: str | Path = ".",
     dry_run: bool = False,
     overrides: Mapping[str, Any] | None = None,
+    sample: int | None = None,
 ) -> tuple[Plan | None, list[Problem]]:
     """Parse, match, bind and check one feature file. The problems come with the plan."""
     settings = config or registry.config
@@ -77,7 +82,7 @@ def plan(
 
     steps: dict[str, StepDef] = {}
     bound: list[BoundLine] = []
-    written = [line for scenario in model.scenarios for line in scenario.lines]
+    written = [line for scenario in scenarios_of(model) for line in scenario.lines]
     for line in [*written, *model.background.watch_lines]:
         found: StepDef | None = None
         if line.control is None:
@@ -98,17 +103,21 @@ def plan(
 
     graph = build_graph(model, bound)
     view = _View(model, registry.contracts)
-    problems += check_names(model, bound)
+    problems += check_names(model, bound, graph)
+    bound = assign_keys(model, bound, graph)
+    bound, found_problems = resolve_all(model, bound, build_graph(model, bound))
+    problems += found_problems
+    graph = build_graph(model, bound)
     info = PlanInfo(model, steps, settings.config, inputs)
     problems += check_references(graph, info)
-    problems += check_each(graph, info)
+    problems += check_outlines(graph, info)
     problems += check_loops(graph)
     problems += check_routes(bound, steps)
     problems += check_targets(model)
     problems += check_calls(graph, model)
     problems += check_inputs(bound, inputs or {})
 
-    scenario_tags = {scenario.name: scenario.tags for scenario in model.scenarios}
+    scenario_tags = {scenario.name: scenario.tags for scenario in scenarios_of(model)}
     environment = env if env is not None else {}
     checked: list[BoundLine] = []
     for node, item in enumerate(bound):
@@ -122,6 +131,9 @@ def plan(
         item, found_problems = place_line(item, step, inherited, settings, registry.executors)
         problems += found_problems
         problems += check_retry(item, step)
+        problems += check_tables(item, step)
+        problems += check_cache(item, step)
+        problems += check_literal_rules(item, step)
         problems += check_description(item, step)
         if dry_run:
             problems += check_dry_run(item, step, registry.contracts)
@@ -136,13 +148,14 @@ def plan(
     problems += list(resolve_log_service(registry, environment, overrides)[1].problems)
 
     start = next((line for line in checked if line.line.kind == "start"), None)
-    entry = model.scenarios[0].name if model.scenarios else ""
+    entry = graph.entry_scenario
     built = Plan(
         feature=model,
         lines=tuple(checked),
         entry=entry,
         start=start,
         required_inputs=required_inputs(checked, steps.get(start.step_id or "") if start else None),
+        sample=sample,
     )
     return seal(built), problems
 

@@ -14,7 +14,7 @@ from skein.model.result import Failure, Outcome, Result
 
 class WatchKind(BaseKind):
     name = "watch"
-    keywords = ("Watch",)
+    keywords = ("WATCH",)
 
     def check(self, line: Line, definition: StepDef | None, plan: PlanView) -> list[Problem]:
         problems = super().check(line, definition, plan)

@@ -6,11 +6,11 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from skein.model.binding import Reference, Template
+from skein.model.binding import Reference, Table, Template
 from skein.model.definitions import ParamDef, StepDef
-from skein.model.feature import Each, Feature, Location, Return, Run
+from skein.model.feature import Feature, Location, Return, Run
 from skein.model.plan import BoundLine, Problem
-from skein.planner.graph import CALL, FAIL, HANDLER, RETURN, Edge, Graph
+from skein.planner.graph import CALL, FAIL, HANDLER, RETURN, Graph
 from skein.sdk.patterns import accepts, convert_literal
 from skein.sdk.step import File
 from skein.sdk.values import Rows
@@ -26,10 +26,11 @@ UNKNOWN_CONFIG = "D008"
 WRONG_VALUE_TYPE = "D009"
 BAD_NESTED_PATH = "D010"
 
-EACH_OUTPUTS = {"results": "list", "failed": "int"}
-# The source of an Each line: a list, or (docs/19) a Rows output or a File. Its sub-lines
-# are checked against its type in planner/each.py.
-EACH_SOURCE = ParamDef("the Each list", "list")
+# The outputs of a `RUN` line that runs an outline (docs/20 · Outputs).
+OUTLINE_OUTPUTS = {"results": "list", "failed": "int", "rejected": "File", "rows": "Rows"}
+# The source of an outline: a list, or (docs/19) a Rows output, a File or a path as text. Its
+# sub-lines are checked against its type in planner/outline.py.
+PER_SOURCE = ParamDef("the PER source", "list")
 RUN_FACTS: dict[str, tuple[str, ...]] = {"id": (), "failure": ("step", "reason", "message")}
 PYTHON_TYPES: dict[str, type] = {
     "str": str,
@@ -56,6 +57,8 @@ class PlanInfo:
     steps: Mapping[str, StepDef]  # step id -> definition
     config: Mapping[str, Any] | None = None  # the loaded [config]; None: not known
     inputs: Mapping[str, Any] | None = None  # the input values given to the run
+    # Problems found while resolving references (planner/scopes.py), kept for the tests.
+    resolution: tuple[Problem, ...] = ()
 
 
 def definitely_produced(graph: Graph, node: int) -> set[str]:
@@ -71,7 +74,6 @@ def possibly_produced(graph: Graph, node: int) -> set[str]:
 def check_references(graph: Graph, plan: PlanInfo) -> list[Problem]:
     """The Data flow row of the plan checks, with the `?` rule and the output checks."""
     producers = _producers(graph)
-    variables = each_variables(graph)
     problems: list[Problem] = []
     for node, bound in enumerate(graph.lines):
         definite, possible = _states(graph)[node]
@@ -87,61 +89,24 @@ def check_references(graph: Graph, plan: PlanInfo) -> list[Problem]:
                     producers=producers,
                     definite=definite,
                     possible=possible,
-                    variables=variables[node],
                     in_handler=in_handler,
                 )
             )
     return problems
 
 
-def each_variables(graph: Graph) -> dict[int, frozenset[str]]:
-    """The `each` variables that are defined on every path to each line."""
-    if "each" not in graph.cache:
-        universe = frozenset(
-            line.line.control.var for line in graph.lines if isinstance(line.line.control, Each)
-        )
-        available = {node: universe for node in range(len(graph.lines))}
-        if graph.entry is not None:
-            available[graph.entry] = frozenset()
-        changed = True
-        while changed:
-            changed = False
-            for node in range(len(graph.lines)):
-                incoming = [e for e in graph.in_edges(node) if e.kind != RETURN]
-                if node == graph.entry or not incoming:
-                    continue
-                visible = universe
-                for edge in incoming:
-                    visible &= _visible(graph, edge, available)
-                if visible != available[node]:
-                    available[node] = visible
-                    changed = True
-        graph.cache["each"] = available
-    variables: dict[int, frozenset[str]] = graph.cache["each"]
-    return variables
-
-
-def _visible(graph: Graph, edge: Edge, available: dict[int, frozenset[str]]) -> frozenset[str]:
-    if edge.kind == HANDLER:  # the handler runs in a fresh frame, with no loop around it
-        return frozenset()
-    control = graph.lines[edge.source].line.control
-    if edge.kind == CALL and isinstance(control, Each):
-        return available[edge.source] | {control.var}
-    return available[edge.source]
-
-
 def _commits(line: BoundLine) -> bool:
-    """A step line commits its outputs; an `Each` line commits results and failed; a named
-    `Run` line commits `value` when its scenario returns one."""
-    return line.line.control is None or isinstance(line.line.control, Each | Run)
+    """A step line commits its outputs; a `RUN` line commits `value` when its scenario
+    returns one, or the outputs of an outline."""
+    return line.line.control is None or isinstance(line.line.control, Run)
 
 
 def _producers(graph: Graph) -> dict[str, int]:
     if "producers" not in graph.cache:
         found: dict[str, int] = {}
         for node, line in enumerate(graph.lines):
-            if line.ref_name and _commits(line):
-                found.setdefault(line.ref_name, node)
+            if line.key and _commits(line):
+                found.setdefault(line.key, node)
         graph.cache["producers"] = found
     producers: dict[str, int] = graph.cache["producers"]
     return producers
@@ -150,21 +115,25 @@ def _producers(graph: Graph) -> dict[str, int]:
 def _produces(graph: Graph, node: int, summarise: Summarise) -> State:
     line = graph.lines[node]
     control = line.line.control
+    if isinstance(control, Run) and control.target in graph.outlines:
+        # A pass runs on a branch of the context: only the line's own outputs are committed.
+        name = frozenset({line.key}) if line.key else frozenset()
+        return name, name
     if isinstance(control, Run):  # a call shares the context: its commits stay
         definite, possible = summarise(control.target)
-        if line.ref_name:
+        if line.key:
             returns = [
                 isinstance(graph.lines[exit].line.control, Return)
                 for exit in graph.frame_exits(control.target)
             ]
-            name = frozenset({line.ref_name})
+            name = frozenset({line.key})
             if returns and all(returns):
                 definite |= name
             if any(returns):
                 possible |= name
         return definite, possible
-    if _commits(line) and line.ref_name:
-        name = frozenset({line.ref_name})
+    if _commits(line) and line.key:
+        name = frozenset({line.key})
         return name, name
     return frozenset(), frozenset()
 
@@ -257,21 +226,30 @@ def _pairs(
 ) -> Iterator[tuple[Reference, ParamDef | None]]:
     for name, binding in bound.params.items():
         if isinstance(binding, Reference):
-            yield binding, params.get(name)
+            yield (
+                binding,
+                PER_SOURCE if name == "source" and bound.step_id is None else params.get(name),
+            )
         elif isinstance(binding, Template):
             for part in binding.parts:
                 if isinstance(part, Reference):
                     yield part, None
-    control = bound.line.control
-    if isinstance(control, Each):
-        yield control.source, EACH_SOURCE
-    elif isinstance(control, Return):
-        yield control.value, None
+        elif isinstance(binding, Table):
+            for row in binding.rows:
+                for cell in row:
+                    if isinstance(cell, Reference):
+                        yield cell, None
+                    elif isinstance(cell, Template):
+                        for part in cell.parts:
+                            if isinstance(part, Reference):
+                                yield part, None
 
 
 def _text(reference: Reference) -> str:
     parts = (
-        reference.path if reference.namespace == "ref" else (reference.namespace, *reference.path)
+        reference.path
+        if reference.namespace in ("ref", "unresolved", "each")
+        else (reference.namespace, *reference.path)
     )
     return "{" + ".".join(parts) + ("?" if reference.optional else "") + "}"
 
@@ -286,21 +264,11 @@ def _check(
     producers: dict[str, int],
     definite: frozenset[str],
     possible: frozenset[str],
-    variables: frozenset[str],
     in_handler: bool,
 ) -> list[Problem]:
     text = _text(reference)
     if reference.namespace == "each":
-        if reference.path[0] in variables:
-            return []
-        return [
-            Problem(
-                UNKNOWN_LOOP_VARIABLE,
-                f"{text} is not a loop variable here",
-                location,
-                "Use the variable of an Each line that runs this scenario.",
-            )
-        ]
+        return []  # resolved by planner/scopes.py, which checks that the variable is visible
     if reference.namespace == "run":
         return _run_fact(reference, text, location)
     if reference.namespace == "config":
@@ -325,7 +293,7 @@ def _check(
                 NO_PRODUCER,
                 f"no line produces {name}",
                 location,
-                "Read an output of a step or Each line, named by As: or by the step name.",
+                "Read an output of a step or RUN line, named by AS or by the step name.",
             )
         ]
     if in_handler:
@@ -428,7 +396,7 @@ def _fits(value: Any, type_name: str) -> bool:
             return True
         return isinstance(value, list)
     if type_name in ("rows", "slice", "chunk"):
-        return False  # made by a step or by Each, never given as text
+        return False  # made by a step or by a PER line, never given as text
     if type_name == "file":
         return isinstance(value, str)
     if type_name == "files":
@@ -466,10 +434,11 @@ def _output(
     location: Location,
 ) -> list[Problem]:
     bound = graph.lines[node]
-    if isinstance(bound.line.control, Each):
-        outputs = dict(EACH_OUTPUTS)
-    elif isinstance(bound.line.control, Run):
-        outputs = {"value": "any"}
+    if isinstance(bound.line.control, Run):
+        called = next(
+            (s for s in plan.feature.scenarios if s.name == bound.line.control.target), None
+        )
+        outputs = dict(OUTLINE_OUTPUTS) if called and called.outline else {"value": "any"}
     else:
         step = plan.steps.get(bound.step_id or "")
         if step is None:  # the line matched no step; that problem is reported already
@@ -504,7 +473,7 @@ def _output(
     python_type = PYTHON_TYPES.get(outputs[output].split("[", 1)[0])
     if python_type is None or accepts(param.type, python_type):
         return []
-    if param is EACH_SOURCE and python_type in (Rows, File):
+    if param is PER_SOURCE and python_type in (Rows, File, str):
         return []
     return [
         Problem(

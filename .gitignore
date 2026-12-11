@@ -10,3 +10,4 @@ dist/
 .DS_Store
 .import_linter_cache/
 logs/
+examples/skein_sample/uv.lock

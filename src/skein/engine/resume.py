@@ -11,7 +11,6 @@ from skein.engine.each import from_record
 from skein.engine.frames import Decision, Frame, PendingCall, RunState
 from skein.model.context import RunContext
 from skein.model.events import RUN_RESUMED
-from skein.model.feature import Each
 from skein.model.plan import BoundLine, Plan
 from skein.model.result import Failure, Outcome, Result, WaitState
 from skein.model.serialize import from_json
@@ -139,7 +138,7 @@ def _replay(
         pending = top.pending
         if (
             pending is not None
-            and pending.each
+            and pending.outline
             and pending.source is not None
             and len(pending.results) == pending.source.count()
         ):
@@ -182,15 +181,17 @@ def _replay(
         out.returned = {
             "line": pending.line,
             "record": record,
-            "each": pending.each,
+            "outline": pending.outline,
             "pass": len(pending.results) + 1,
             "commit": None,
         }
-        if pending.each:
+        if pending.outline:
             frames._add_pass_metrics(pending, frame)
             if not record["failed"]:
                 pending.results.append(record["value"])
-            elif pending.keep_going:
+            elif not pending.stop_on_failure:
+                if record.get("rejected") is not None:
+                    pending.rejected.append(record["rejected"])
                 pending.results.append(None)
                 pending.failed += 1
             else:
@@ -223,18 +224,20 @@ def _call(plan: Plan, record: dict[str, Any], caller: Frame, state: RunState, rt
         state.stack.append(frame)
         return
     if caller.pending is None:
-        control = line.line.control
-        assert isinstance(control, Each)
-        # From the first call record and the context, never from the current file.
-        value = rt.resolve(control.source, caller)
+        per = rt.outline(record["scenario"])
+        assert per is not None, "a pass belongs to an outline"
+        # From the first call record and the context, never from the current file: the Rows
+        # an indexing job committed under the line's key, else the value of the source.
+        committed = caller.ctx.outputs.get(line.key or "", {}).get("rows")
+        value = committed if committed is not None else rt.resolve(line.params["source"], caller)
         caller.pending = PendingCall(
             line,
             record["scenario"],
             position,
-            each=True,
-            var=control.var,
+            outline=True,
+            var=per.var,
             source=from_record(record, value),
-            keep_going=line.line.sublines.keep_going,
+            stop_on_failure=per.stop_on_failure,
         )
     pending = caller.pending
     assert pending.source is not None
@@ -242,6 +245,7 @@ def _call(plan: Plan, record: dict[str, Any], caller: Frame, state: RunState, rt
     ctx = caller.ctx.branch(record["frame"], {pending.var: item})
     frame = frames.enter(plan, record["scenario"], ctx, record["frame"])
     frame.called, frame.base_metrics = True, dict(ctx.metrics)
+    frame.path_start = len(state.path)
     state.stack.append(frame)
 
 
@@ -281,7 +285,7 @@ def resume_run(
         and not state.in_handler
     ):
         if rebuilt.started is None or not rebuilt.committed:
-            raise ResumeError("the run stopped before its When line finished; start a new run")
+            raise ResumeError("the run stopped before its START line finished; start a new run")
         top.index, rebuilt.started = 1, None
     rt.journal.append("run.resumed")
     rt.emit(RUN_RESUMED, at=top)
@@ -311,7 +315,7 @@ def _returned(returned: dict[str, Any], state: RunState, rt: EngineRuntime) -> D
     if commit is not None:
         result = Result(0, outputs=commit["outputs"], metrics=commit["metrics"])
         return line, Outcome.ok(result), caller
-    if returned["each"] and caller.pending is not None:
+    if returned["outline"] and caller.pending is not None:
         return frames.next_pass(state, rt)
     if record["failed"]:
         saved = record.get("failure")
@@ -320,15 +324,16 @@ def _returned(returned: dict[str, Any], state: RunState, rt: EngineRuntime) -> D
             if saved is not None
             else Failure("error", "the called scenario failed")
         )
-        if returned["each"]:
+        if returned["outline"]:
             number = returned["pass"]
+            item = (record.get("rejected") or {}).get("item", number - 1)
             failure = dataclasses.replace(
-                failure, message=f"pass {number}, item index {number - 1}: {failure.message}"
+                failure, message=f"pass {number}, item index {item}: {failure.message}"
             )
         return line, Outcome.failed(failure), caller
     value = record["value"]
     if not record.get("returned", value is not None):
         return line, Outcome.ok(Result(0)), caller
     outputs = {"value": value}
-    rt.commit_outputs(caller, line.ref_name, outputs, {}, count=False)
+    rt.commit_outputs(caller, line.key, outputs, {}, count=False)
     return line, Outcome.ok(Result(0, outputs=outputs)), caller

@@ -12,7 +12,7 @@ from skein.sdk.patterns import compile_pattern
 
 def match_line(line: Line, sources: StepSources) -> StepDef | Problem:
     patterns: list[str] = []
-    for source, candidates in sources.candidates(line.keyword):
+    for source, candidates in sources.candidates(line.kind):
         matches = [
             step
             for step in candidates
@@ -24,7 +24,8 @@ def match_line(line: Line, sources: StepSources) -> StepDef | Problem:
         if len(matches) > 1:
             return Problem(
                 "P001",
-                f"{line.keyword} {line.text!r} matches two or more steps in source {source!r}",
+                f"{line.written_keyword} {line.text!r} matches two or more steps "
+                f"in source {source!r}",
                 line.location,
                 "Make these patterns distinct: " + ", ".join(step.pattern for step in matches),
             )
@@ -32,6 +33,8 @@ def match_line(line: Line, sources: StepSources) -> StepDef | Problem:
     hint = (
         "Closest patterns: " + "; ".join(closest)
         if closest
-        else f"Add a {line.keyword} step to a configured source."
+        else f"Add a {line.written_keyword} step to a configured source."
     )
-    return Problem("P002", f"no {line.keyword} step matches {line.text!r}", line.location, hint)
+    return Problem(
+        "P002", f"no {line.written_keyword} step matches {line.text!r}", line.location, hint
+    )

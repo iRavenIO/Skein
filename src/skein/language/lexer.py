@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -9,6 +10,7 @@ from skein.language.errors import (
     DOC_UNTERMINATED,
     INDENT_ODD,
     INDENT_TAB,
+    TABLE_BAD,
     TAG_BAD,
     SyntaxProblem,
     syntax,
@@ -16,6 +18,8 @@ from skein.language.errors import (
 from skein.model.feature import Location
 
 DOC_FENCE = '"""'
+_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+_ROW_END = re.compile(r"(?<!\\)\|$")
 
 
 @dataclass(frozen=True)
@@ -25,8 +29,9 @@ class RawLine:
     indent: int  # levels of two spaces
     text: str
     location: Location
-    kind: Literal["line", "doc", "tags"] = "line"
+    kind: Literal["line", "doc", "tags", "table"] = "line"
     tags: tuple[str, ...] = ()
+    cells: tuple[str, ...] = ()  # the cells of a table row; () for the other kinds
 
 
 def lex(text: str, path: str = "<string>") -> tuple[list[RawLine], list[SyntaxProblem]]:
@@ -76,6 +81,20 @@ def lex(text: str, path: str = "<string>") -> tuple[list[RawLine], list[SyntaxPr
                 )
                 continue
             lines.append(RawLine(indent, stripped, loc, "tags", tuple(t[1:] for t in tags)))
+        elif stripped.startswith("|"):
+            if not _ROW_END.search(stripped[1:]):
+                problems.append(
+                    syntax(
+                        TABLE_BAD,
+                        "a table row does not end with |",
+                        loc,
+                        "End every table row with |.",
+                    )
+                )
+                continue
+            parts = _CELL_SPLIT.split(stripped)[1:-1]
+            cells = tuple(part.strip().replace("\\|", "|") for part in parts)
+            lines.append(RawLine(indent, stripped, loc, "table", cells=cells))
         else:
             lines.append(RawLine(indent, stripped, loc))
     return lines, problems

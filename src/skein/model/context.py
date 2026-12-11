@@ -36,7 +36,7 @@ class RunContext:
         )
 
     def branch(self, frame: str, each: dict[str, Any]) -> RunContext:
-        """A copy for one pass of `Each`, with its loop items added."""
+        """A copy for one pass of an outline, with its loop variable added."""
         return dataclasses.replace(
             self,
             frame=frame,

@@ -1,11 +1,11 @@
-"""Route conditions: a code of the step, or one of its outputs against a literal."""
+"""Route conditions: a code of the step, a bool output, or an output against a value."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from skein.model.definitions import StepDef
-from skein.model.feature import CodeCondition, OutputCondition
+from skein.model.feature import Condition
 from skein.model.result import Result
 
 NUMERIC = frozenset({"<", "<=", ">", ">="})
@@ -28,25 +28,33 @@ def convert(literal: Any, type_name: str) -> Any:
     return literal
 
 
-def matches(condition: CodeCondition | OutputCondition, result: Result, step: StepDef) -> bool:
-    if isinstance(condition, CodeCondition):
-        if isinstance(condition.code, int):
-            return result.code == condition.code
-        return step.codes.get(result.code) == condition.code
-    if condition.output not in result.outputs:
+def matches(condition: Condition, result: Result, step: StepDef) -> bool:
+    """Whether the result of the line meets the condition of a route (docs/20 · Conditions).
+    `[failed]` is never met by a result: it is the handler of a failed line."""
+    kind = condition.kind
+    if kind == "failed":
         return False
-    value = result.outputs[condition.output]
-    type_name = step.outputs.get(condition.output, "")
+    if kind == "code":
+        return result.code == int(condition.name)
+    if kind in ("true", "false"):
+        if step.outputs.get(condition.name) == "bool":
+            return result.outputs.get(condition.name) is (kind == "true")
+        return kind == "true" and step.codes.get(result.code) == condition.name
+    if condition.name not in result.outputs:
+        return False
+    value = result.outputs[condition.name]
+    type_name = step.outputs.get(condition.name, "")
     literal = condition.value
-    if condition.op in ("is", "is not"):
+    if condition.op in ("=", "!="):
         try:
             equal = bool(value == convert(literal, type_name))
         except ValueError:
             equal = False
-        return equal if condition.op == "is" else not equal
+        return equal if condition.op == "=" else not equal
     if condition.op in NUMERIC:
         if not (_number(value) and _number(literal)):
             return False
+        assert literal is not None
         return bool(
             {
                 "<": value < literal,
@@ -62,19 +70,29 @@ def matches(condition: CodeCondition | OutputCondition, result: Result, step: St
     return False
 
 
-def problem(condition: CodeCondition | OutputCondition, step: StepDef) -> str | None:
+def problem(condition: Condition, step: StepDef) -> str | None:
     """Why a route condition cannot work for this step, or None."""
-    if isinstance(condition, CodeCondition):
-        code = condition.code
-        if isinstance(code, int):
-            if code != 0 and code not in step.codes:
-                return f"code {code} is not 0 or a code this step declares"
-        elif code not in step.codes.values():
-            return f"{code!r} is not a code this step declares"
+    kind, name = condition.kind, condition.name
+    if kind == "failed":
         return None
-    type_name = step.outputs.get(condition.output)
+    if kind == "code":
+        code = int(name)
+        if code != 0 and code not in step.codes:
+            return f"code {code} is not 0 or a code this step declares"
+        return None
+    if kind in ("true", "false"):
+        is_bool = step.outputs.get(name) == "bool"
+        is_code = name in step.codes.values()
+        if is_bool and is_code and kind == "true":
+            return f"{name!r} is both a bool output and a code name of this step"
+        if kind == "false" and not is_bool:
+            return f"{name!r} is not a bool output of this step"
+        if not is_bool and not is_code:
+            return f"{name!r} is not a bool output or a code this step declares"
+        return None
+    type_name = step.outputs.get(name)
     if type_name is None:
-        return f"{condition.output!r} is not an output of this step"
+        return f"{name!r} is not an output of this step"
     if condition.op in NUMERIC:
         if type_name not in ("int", "float") or not _number(condition.value):
             return f"{condition.op} needs a number output and a number"
@@ -85,5 +103,5 @@ def problem(condition: CodeCondition | OutputCondition, step: StepDef) -> str | 
         try:
             convert(condition.value, type_name)
         except ValueError as error:
-            return f"cannot compare {condition.output} ({type_name}) with it: {error}"
+            return f"cannot compare {name} ({type_name}) with it: {error}"
     return None

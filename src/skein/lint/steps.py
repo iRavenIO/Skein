@@ -13,7 +13,7 @@ from skein.sdk.patterns import compile_pattern
 from skein.worker.values import matches_type
 
 OUTPUT_TYPES = {"str", "int", "float", "bool", "list", "dict", "File", "Rows"}
-KEYWORDS = ("When", "Then", "Wait", "Watch")
+KEYWORDS = ("START", "GIVEN", "WHEN", "THEN", "WAIT", "WATCH")
 
 
 def where(item: LoadedStep) -> tuple[str, int]:
@@ -23,7 +23,7 @@ def where(item: LoadedStep) -> tuple[str, int]:
             item.cls
         )[1]
     except (OSError, TypeError):
-        return item.module.__file__ or item.module.__name__, 1
+        return getattr(item.module, "__file__", None) or item.module.__name__, 1
 
 
 def _problem(item: LoadedStep, code: str, message: str, hint: str) -> Problem:
@@ -77,13 +77,13 @@ def l012(item: LoadedStep) -> list[Problem]:
     pattern = compile_pattern(step.pattern)
     for example in step.examples:
         keyword, _, text = example.strip().partition(" ")
-        if keyword not in KEYWORDS or keyword != step.keyword:
+        if keyword not in KEYWORDS or keyword != step.keyword.upper():
             found.append(
                 _problem(
                     item,
                     "L012",
-                    f"the example {example!r} does not start with {step.keyword}",
-                    f"Start each example with {step.keyword}.",
+                    f"the example {example!r} does not start with {step.keyword.upper()}",
+                    f"Start each example with {step.keyword.upper()}, in capitals (S069).",
                 )
             )
         elif pattern.match(text.strip()) is None:

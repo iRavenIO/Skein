@@ -118,7 +118,7 @@ class Chunk:
     source: str
     start: int
     stop: int
-    size: int  # of the whole file, when the Each line started
+    size: int  # of the whole file, when the RUN line started
     mtime_ns: int
     snapshot: bool  # source is a clone in the run store
 
@@ -166,13 +166,15 @@ def is_uri(source: str) -> bool:
     return "://" in source
 
 
-# The source of an Each line (docs/19): a list, a Rows value or a file.
+# The source of an outline (docs/20 · Sources): a list, a Rows value or a file.
 SOURCE_SUBLINE_BAD = "S038"  # a batch or chunk sub-line that does not fit the source
-SOURCE_SUBLINE_MISSING = "S039"  # a Rows or file source without its sub-line
+SOURCE_NOT_A_LIST_FILE = "S039"  # a path that is no list file, and no IN CHUNKS OF
+
+LIST_FILE_EXTENSIONS = (".csv", ".tsv", ".jsonl", ".json", ".yaml", ".yml", ".txt")
 
 
 def source_kind(value: object) -> str | None:
-    """`list`, `rows` or `file` for a run-time Each source; None for anything else. A
+    """`list`, `rows` or `file` for a run-time source of `PER`; None for anything else. A
     file is a `File` (`{"$file": …}`) or a path given as text, as for `file` parameters."""
     if isinstance(value, list | tuple):
         return "list"
@@ -183,21 +185,26 @@ def source_kind(value: object) -> str | None:
     return None
 
 
-def source_problem(kind: str, batch: int | None, chunk: int | None) -> tuple[str, str] | None:
-    """The problem code and message when the sub-lines of an Each line do not fit the kind of
-    its source (`list`, `rows` or `file`), or None."""
+def source_problem(
+    kind: str, batch: int | None, chunk: int | None, path: str | None = None
+) -> tuple[str, str] | None:
+    """The problem code and message when the sub-lines of a `PER` line do not fit the kind of
+    its source (`list`, `rows` or `file`), or None. `path` is the file's path when it is
+    known."""
     if kind == "list" and (batch is not None or chunk is not None):
-        word = "In batches of" if batch is not None else "In chunks of"
-        return SOURCE_SUBLINE_BAD, f"{word} does not apply to an Each over a list; remove it"
+        word = "IN BATCHES OF" if batch is not None else "IN CHUNKS OF"
+        return SOURCE_SUBLINE_BAD, f"{word} does not apply to a PER over a list; remove it"
     if kind == "rows" and chunk is not None:
-        return SOURCE_SUBLINE_BAD, "an Each over Rows takes In batches of <n>, not In chunks of"
-    if kind == "file" and batch is not None:
+        return SOURCE_SUBLINE_BAD, "a PER over Rows takes IN BATCHES OF <n>, not IN CHUNKS OF"
+    if (
+        kind == "file"
+        and chunk is None
+        and path is not None
+        and not path.lower().endswith(LIST_FILE_EXTENSIONS)
+    ):
         return (
-            SOURCE_SUBLINE_BAD,
-            "an Each over a File takes In chunks of <size>, not In batches of",
+            SOURCE_NOT_A_LIST_FILE,
+            f"{path} is not a list file ({', '.join(LIST_FILE_EXTENSIONS)}); "
+            "a PER over other files needs IN CHUNKS OF <size>",
         )
-    if kind == "rows" and batch is None:
-        return SOURCE_SUBLINE_MISSING, "an Each over Rows needs 'In batches of <n>' under it"
-    if kind == "file" and chunk is None:
-        return SOURCE_SUBLINE_MISSING, "an Each over a File needs 'In chunks of <size>' under it"
     return None

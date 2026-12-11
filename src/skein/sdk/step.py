@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 
 from skein.language.keywords import parse_duration
 from skein.model.definitions import ParamDef, RetryPolicy, StepDef
+from skein.sdk import rules as rules_module
 
 
 @dataclass(frozen=True, init=False)
@@ -92,6 +93,8 @@ class Step:
     drivers: ClassVar[dict[str, list[str]]] = {}
     env: ClassVar[list[str]] = []
     outputs: ClassVar[dict[str, object]] = {}
+    rules: ClassVar[dict[str, str]] = {}
+    cache: ClassVar[bool] = False
     dry_outputs: ClassVar[dict[str, Any] | None] = None
     codes: ClassVar[dict[int, str]] = {}
     retry: ClassVar[Retry | None] = None
@@ -126,6 +129,37 @@ class Step:
                     f"{cls.__name__} must define {cls.required_method or 'a main method'}"
                 )
             cls._parameters()
+            cls._rules()
+
+    @classmethod
+    def _rules(cls) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+        """The parameter rules, the output rules and the type name of every output. A rule
+        string that does not parse is a `TypeError` naming the step, the field and the rule."""
+        from skein.sdk.patterns import compile_pattern, output_type_name
+
+        known = {p.name for p in compile_pattern(cls.pattern).params} | {"text", "table"}
+        known |= set(cls._parameters()[1])
+        parameter_rules: dict[str, str] = {}
+        for name, text in cls.rules.items():
+            if name not in known:
+                raise TypeError(f"{cls.__name__}: rules for unknown parameter {name!r}")
+            try:
+                rules_module.parse(text)
+            except ValueError as error:
+                raise TypeError(f"{cls.__name__}: rules[{name!r}]: {error}") from None
+            parameter_rules[name] = text
+        output_rules: dict[str, str] = {}
+        types: dict[str, str] = {}
+        for name, value in cls.outputs.items():
+            if isinstance(value, str) and rules_module.is_rule_text(value):
+                try:
+                    types[name] = rules_module.type_name(rules_module.parse(value))
+                except ValueError as error:
+                    raise TypeError(f"{cls.__name__}: outputs[{name!r}]: {error}") from None
+                output_rules[name] = value
+            else:
+                types[name] = output_type_name(value)
+        return parameter_rules, output_rules, types
 
     @classmethod
     def _parameters(cls) -> tuple[tuple[ParamDef, ...], tuple[str, ...]]:
@@ -146,11 +180,11 @@ class Step:
             if parameter.kind not in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY):
                 raise TypeError("step parameters must accept keyword arguments")
             found.add(parameter.name)
-            if parameter.name in names or parameter.name == "text":
+            if parameter.name in names or parameter.name in ("text", "table"):
                 continue
             if cls.keyword == "Watch" and parameter.name == "event":
                 continue
-            if cls.keyword != "When" or parameter.default is parameter.empty:
+            if cls.keyword != "Start" or parameter.default is parameter.empty:
                 raise TypeError(f"parameter {parameter.name} is not in the pattern")
             extra.append(parameter.name)
         if missing := names - found:
@@ -164,10 +198,9 @@ class Step:
 
     @classmethod
     def to_def(cls) -> StepDef:
-        from skein.sdk.patterns import output_type_name
-
         if not cls.pattern or not cls.keyword:
             raise TypeError("a step must have a pattern and keyword")
+        parameter_rules, output_rules, types = cls._rules()
         params, extra = cls._parameters()
         if unknown := cls.params.keys() - {p.name for p in params}:
             raise TypeError(f"descriptions for unknown parameters: {', '.join(sorted(unknown))}")
@@ -190,7 +223,10 @@ class Step:
             examples=tuple(cls.examples),
             drivers={name: tuple(caps) for name, caps in cls.drivers.items()},
             env=tuple(cls.env),
-            outputs={name: output_type_name(value) for name, value in cls.outputs.items()},
+            outputs=types,
+            rules=parameter_rules,
+            output_rules=output_rules,
+            cache=bool(cls.cache),
             dry_outputs=dict(cls.dry_outputs) if cls.dry_outputs is not None else None,
             codes=dict(cls.codes),
             retry=cls.retry.to_policy() if cls.retry else None,
@@ -206,11 +242,18 @@ class Step:
             blocking=cls.blocking if issubclass(cls, Watch) else False,
             only=tuple(cls.only) if issubclass(cls, Watch) else (),
             source_file=inspect.getsourcefile(cls) or "",
+            table=cls._takes("table"),
         )
 
+    @classmethod
+    def _takes(cls, name: str) -> bool:
+        """Whether the main method has a parameter of this name."""
+        method = inspect.unwrap(getattr(cls, cls.required_method))
+        return name in inspect.signature(method).parameters
 
-class When(Step):
-    keyword = "When"
+
+class Start(Step):
+    keyword = "Start"
     kind_name = "start"
     allowed_methods = frozenset({"run"})
     required_method = "run"
@@ -222,6 +265,18 @@ class Then(Step):
     allowed_methods = frozenset({"run", "on_failure", "cleanup"})
     required_method = "run"
     timeout = "5min"
+
+
+class Given(Then):
+    """A task step that reads best after GIVEN; it matches GIVEN, WHEN and THEN lines."""
+
+    keyword = "Given"
+
+
+class When(Then):
+    """A task step that reads best after WHEN; it matches GIVEN, WHEN and THEN lines."""
+
+    keyword = "When"
 
 
 class Wait(Step):
@@ -241,7 +296,7 @@ class Watch(Step):
     required_method = "run"
     events: ClassVar[list[str]] = []
     blocking: ClassVar[bool] = False
-    only: ClassVar[list[str]] = ["Then", "Wait"]
+    only: ClassVar[list[str]] = ["Then", "Wait"]  # step keywords; a task keyword means all three
 
 
 def _decorate(
@@ -269,6 +324,14 @@ def _decorate(
         return type(fn.__name__, (base,), attrs)
 
     return decorate
+
+
+def start(pattern: str, **fields: Any) -> Callable[[Callable[..., Any]], type[Step]]:
+    return _decorate(Start, pattern, fields)
+
+
+def given(pattern: str, **fields: Any) -> Callable[[Callable[..., Any]], type[Step]]:
+    return _decorate(Given, pattern, fields)
 
 
 def when(pattern: str, **fields: Any) -> Callable[[Callable[..., Any]], type[Step]]:

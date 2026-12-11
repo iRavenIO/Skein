@@ -10,9 +10,9 @@ from skein.model.definitions import StepDef
 class StepSources:
     sources: list[tuple[str, list[StepDef]]] = field(default_factory=list)
 
-    def candidates(self, keyword: str) -> Iterator[tuple[str, list[StepDef]]]:
+    def candidates(self, kind: str) -> Iterator[tuple[str, list[StepDef]]]:
         for name, steps in self.sources:
-            yield name, [step for step in steps if step.keyword == keyword]
+            yield name, [step for step in steps if step.kind == kind]
 
     def all(self) -> list[StepDef]:
         return [step for _, steps in self.sources for step in steps]

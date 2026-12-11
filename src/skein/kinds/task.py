@@ -1,4 +1,4 @@
-"""The task kind: Then lines."""
+"""The task kind: GIVEN, WHEN and THEN lines."""
 
 from skein.kinds.attempts import (
     effective_retry,
@@ -16,7 +16,7 @@ from skein.model.result import Failure, Outcome
 
 class TaskKind(BaseKind):
     name = "task"
-    keywords = ("Then",)
+    keywords = ("GIVEN", "WHEN", "THEN")
 
     def execute(self, line: BoundLine, frame: FrameView, rt: Runtime) -> Outcome:
         if not rt.emit(STEP_BEFORE, step=line.ref_name, line=line, at=frame):

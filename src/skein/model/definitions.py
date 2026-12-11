@@ -73,3 +73,7 @@ class StepDef:
     only: tuple[str, ...] = ()
     source_file: str = ""
     default_needs: bool = True
+    table: bool = False  # the main method takes a data table (docs/20 · Data tables)
+    rules: dict[str, str] = field(default_factory=dict)  # parameter -> rule string
+    output_rules: dict[str, str] = field(default_factory=dict)  # output -> rule string
+    cache: bool = False  # the result of a safe line is reused (docs/20 · The result cache)

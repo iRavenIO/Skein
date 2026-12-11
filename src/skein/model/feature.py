@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from skein.model.binding import Reference
+from skein.model.binding import Reference, Table
+
+ROOT = "(root)"
 
 
 @dataclass(frozen=True)
@@ -22,20 +24,18 @@ class RetrySpec:
 
 
 @dataclass(frozen=True)
-class CodeCondition:
-    code: int | str
+class Condition:
+    """The text of `ON [...]` (docs/20 · Conditions)."""
 
-
-@dataclass(frozen=True)
-class OutputCondition:
-    output: str
-    op: str
-    value: str | int | float | bool
+    kind: str  # failed | true | false | code | compare
+    name: str = ""  # an output, a code name, or the code number as text
+    op: str = ""  # "", "=", "!=", "<", "<=", ">", ">=" or "contains"
+    value: str | int | float | bool | None = None
 
 
 @dataclass(frozen=True)
 class Route:
-    condition: CodeCondition | OutputCondition
+    condition: Condition
     target: str
     cap: int | None
     location: Location
@@ -44,17 +44,11 @@ class Route:
 @dataclass(frozen=True)
 class GoTo:
     target: str
+    cap: int | None = None
 
 
 @dataclass(frozen=True)
 class Run:
-    target: str
-
-
-@dataclass(frozen=True)
-class Each:
-    var: str
-    source: Reference
     target: str
 
 
@@ -68,7 +62,20 @@ class Fail:
     reason: str
 
 
-Control = GoTo | Run | Each | Return | Fail
+Control = GoTo | Run | Return | Fail
+
+
+@dataclass(frozen=True)
+class Per:
+    """The `PER [x] IN {source}` line of an outline and its sub-lines."""
+
+    var: str
+    source: Reference
+    batch: int | None = None  # IN BATCHES OF <n>
+    chunk: int | None = None  # IN CHUNKS OF <size>, in bytes
+    sample: int | None = None  # SAMPLE <n>
+    stop_on_failure: bool = False
+    location: Location | None = None
 
 
 @dataclass(frozen=True)
@@ -77,12 +84,9 @@ class SubLines:
     retry: RetrySpec | None = None
     timeout: timedelta | None = None
     with_drivers: dict[str, str] = field(default_factory=dict)
-    routes: tuple[Route, ...] = ()
-    on_fail: str | None = None
-    keep_going: bool = False
+    routes: tuple[Route, ...] = ()  # a route whose condition is `failed` is the local handler
     doc_string: str | None = None
-    batch: int | None = None  # In batches of <n>: rows per pass of an Each over Rows
-    chunk: int | None = None  # In chunks of <size>: bytes per pass of an Each over a File
+    table: Table | None = None
 
 
 @dataclass(frozen=True)
@@ -103,12 +107,14 @@ class Scenario:
     tags: tuple[str, ...]
     lines: tuple[Line, ...]
     location: Location
+    outline: bool = False
+    per: Per | None = None
 
 
 @dataclass(frozen=True)
 class Background:
     watch_lines: tuple[Line, ...] = ()
-    on_fail: str | None = None
+    handler: str | None = None  # the target of its `ON [failed]`
     location: Location | None = None
 
 
@@ -120,3 +126,10 @@ class Feature:
     background: Background
     scenarios: tuple[Scenario, ...]
     location: Location
+    root: Scenario | None = None  # the root lines, as a scenario named ROOT
+
+
+def scenarios_of(feature: Feature) -> tuple[Scenario, ...]:
+    """The root lines (as the scenario ROOT), then the scenarios, in written order. The
+    planner binds the lines of the scenarios in this order, then those of the Background."""
+    return ((feature.root,) if feature.root else ()) + feature.scenarios

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from skein.engine.frames import (
     Action,
     Call,
-    CallEach,
+    CallOutline,
     End,
     Frame,
     Handler,
@@ -19,7 +19,7 @@ from skein.engine.frames import (
     Unwind,
 )
 from skein.model.definitions import StepDef
-from skein.model.feature import Route
+from skein.model.feature import GoTo, Route
 from skein.model.plan import BoundLine
 from skein.model.result import Failure, FrameRequest, Outcome, Result
 from skein.sdk.routes import matches
@@ -33,7 +33,7 @@ def next(
 ) -> Action:
     if outcome.is_ok:
         if isinstance(outcome.action, FrameRequest):
-            return _request(outcome.action, line)
+            return _request(outcome.action, line, frame, state, rt)
         if outcome.result is None or line.step_id is None:
             return Next()
         step = rt.definition(line)
@@ -87,15 +87,15 @@ def _failed(
     failure = failure or Failure("error", "the line failed without a reason")
     if failure.step is None:
         failure = dataclasses.replace(failure, step=line.ref_name or line.line.text)
-    local = line.line.sublines.on_fail
-    if local is not None:
-        return Jump(local, failure)
+    for route in line.line.sublines.routes:
+        if route.condition.kind == "failed":
+            return Jump(route.target, failure)
     if frame.called:
         return Unwind(failure)
     if state.in_handler:
         rt.log(f"the handler scenario failed: {failure.reason}: {failure.message}")
         return End(True)
-    handler = rt.plan.feature.background.on_fail
+    handler = rt.plan.feature.background.handler
     if handler is not None:
         return Handler(handler, failure)
     return End(True, failure)
@@ -110,12 +110,26 @@ def next_route(line: BoundLine, outcome: Outcome, step: StepDef) -> Route | None
     return None
 
 
-def _request(request: FrameRequest, line: BoundLine) -> Action:
+def _request(
+    request: FrameRequest, line: BoundLine, frame: Frame, state: RunState, rt: EngineRuntime
+) -> Action:
     if request.kind == "jump":
+        control = line.line.control
+        cap = control.cap if isinstance(control, GoTo) else None
+        if cap is None:
+            return Jump(request.scenario)
+        key = f"{frame.activation}@{line.line.location.line}:{line.line.location.column}"
+        taken = state.counters.get(key, 0)
+        if taken >= cap:
+            failure = Failure(
+                "loop_cap", f"GO to {request.scenario!r} was already taken {cap} times"
+            )
+            return _failed(line, failure, frame, state, rt)
+        state.counters[key] = taken + 1
         return Jump(request.scenario)
     if request.kind == "call":
         return Call(request.scenario, line)
     if request.kind == "each":
         assert request.source is not None, "an each request carries its source"
-        return CallEach(request.scenario, line, request.source, request.var)
+        return CallOutline(request.scenario, line, request.source, request.var)
     return ReturnValue(request.value)
