@@ -4,14 +4,36 @@ from __future__ import annotations
 
 import copy
 import inspect
+import types
 from collections.abc import Callable
 from dataclasses import is_dataclass
 from pathlib import Path
-from typing import Any, get_type_hints
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 import yaml
 
 from skein.sdk.driver import Driver, DriverError
+
+
+def build_value(value: Any, hint: Any) -> Any:
+    """`value` as the declared type `hint` wants it: a mapping becomes the dataclass, also
+    inside a list, a dict, an optional and another dataclass. Anything else is
+    returned as it is."""
+    origin = get_origin(hint)
+    if isinstance(hint, type) and is_dataclass(hint) and isinstance(value, dict):
+        fields = get_type_hints(hint)
+        return hint(**{key: build_value(item, fields.get(key)) for key, item in value.items()})
+    if origin is list and isinstance(value, list) and get_args(hint):
+        return [build_value(item, get_args(hint)[0]) for item in value]
+    if origin is dict and isinstance(value, dict) and len(get_args(hint)) == 2:
+        return {key: build_value(item, get_args(hint)[1]) for key, item in value.items()}
+    if origin in (Union, types.UnionType):
+        for arg in get_args(hint):
+            if arg is not type(None):
+                built = build_value(value, arg)
+                if built is not value:
+                    return built
+    return value
 
 
 def fake(
@@ -65,9 +87,7 @@ def fake(
                 value = sequence[min(index, len(sequence) - 1)]
             if isinstance(value, dict) and "$raise" in value:
                 raise DriverError(str(value["$raise"]))
-            if isinstance(returns, type) and is_dataclass(returns) and isinstance(value, dict):
-                return returns(**copy.deepcopy(value))
-            return copy.deepcopy(value)
+            return build_value(copy.deepcopy(value), returns)
 
         return answer
 
