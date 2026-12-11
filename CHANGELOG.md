@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.1
+
+The language of 0.2.1 ([docs/20](docs/20-language-0.2.1.md), now held by
+[docs/04](docs/04-feature-language.md)). Not published to PyPI; the reports are
+`tasks/reports/T13.*.md`. The interface stays 0 (see `docs/DECISIONS.md`).
+
+### Added
+
+- `skein.rows`: `index(path, out_dir, format="")` and `read(rows, start, stop)` for CSV, TSV, JSONL, JSON, YAML and text list files, `FORMATS`, `format_of`. (T13.1)
+- Data tables under a step line (`| … |` rows; `S077`, `S078`); the step receives `table: list[dict]`; `P030`. (T13.2, T13.11)
+- Root lines (the main flow under `FEATURE:`, the scenario `(root)`), continuation lines, marked places (`{…}` values, `[…]` names), `SCENARIO OUTLINE` with `PER [x] IN {source}` and its sub-lines `IN BATCHES OF`, `IN CHUNKS OF`, `SAMPLE`, `STOP ON FAILURE`; conditions `[failed]`, `[name]`, `[!name]`, `[<n>]`, `[output <op> value]`; caps written in the `GO` line (`AT MOST N TIMES`). Codes `S069` to `S078`. (T13.3, T13.4)
+- `@start`/`Start`, `@given`/`Given`; `GIVEN`, `WHEN` and `THEN` all match task steps. (T13.5)
+- Scopes and keys: line names are local to their scenario, the root scope is visible everywhere, `{scenario.name.output}` reads another scenario; `D011`, `D012`, `K009`, `K010`. `Run.outputs(key)`. (T13.7)
+- An outline over a list, a `Rows` value, a list file (indexed by a job of the built-in step `IndexRows`) or bytes; a failed pass is recorded and the next pass runs; `rejected.jsonl`, written by a job of `WriteRejected`; the outputs `results`, `failed`, `rejected`, `rows`; the run-log record `pass.finished`. The engine writes no data. (T13.8, T13.9)
+- `{x}` and `{x.field}` of rows, read by the worker of the step (`$row`); `D013`, `D014`. (T13.9)
+- `SAMPLE <n>`, `skein run --sample <n>`, `Skein.run(..., sample=)`, `run_feature(..., sample=)`. (T13.10)
+- Validation rules: `rules=` and rule strings in `outputs=`, checked and converted by the worker; `skein.sdk.rules`; `P031`. (T13.12)
+- The result cache: `cache=True` on a step, `<runs>/.cache/`, `[skein] cache`, `skein run --no-cache`, `skein cache clear`, `Result.cached`; `P032`. (T13.13)
+- `scripts/migrate_features.py`: rewrites features (and the feature text of Python tests and the examples of Markdown docs) from the syntax of 0.2.0. (T13.6)
+- Matrix rows 66 to 75. (T13.14)
+
+### Changed
+
+- **The feature language.** Keywords are written in capitals (`FEATURE:`, `SCENARIO:`, `START`, `GIVEN`, `WHEN`, `THEN`, `AND`, `RUN`, `GO`, `AS`, `ON`, …); a keyword in other letters is `S069`. Control lines and sub-lines read only their marks. **Migration:** run `uv run python scripts/migrate_features.py <folders>`; it prints each place it could not convert (a scenario run by an `Each` line and also elsewhere, feature text inside an f-string). A reference from one scenario to a line of another that is not the root scope now needs the scenario's name (`D012`), and step classes made with `@when` as triggers become `@start`.
+- A failed pass no longer fails the `RUN` line unless the outline says `STOP ON FAILURE`; `IN BATCHES OF` is optional (1 by default).
+- The catalog and the wiki group steps by kind and show keywords in capitals; the run log's `keyword` is in capitals.
+- The plan hash of 0.2.1 differs from that of 0.2.0: a run started on 0.2.0 cannot be resumed on 0.2.1.
+
+### Removed
+
+- `Each`, `Keep going`, `On fail go to:`, `On … go to:`, `Go to:`, `Run "…"`, `As:`, `Fail with`, `, at most N times`, `{each.x}` and every keyword of 0.2.0 in other letters (`When`, `Then`, `Feature:`, …). `CodeCondition` and `OutputCondition` (one `Condition` now). The codes `S020` and `S033`.
+
 ## 0.2.0
 
 Driver settings, core services and the run log: the first part of phase 2

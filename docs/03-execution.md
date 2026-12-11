@@ -20,12 +20,12 @@ Problems are collected before execution. The CLI prints their locations and hint
 
 ## 2. The run loop
 
-The engine keeps a **stack of frames**. A frame is one activation of a scenario with its own position and context. The journal's `run.started` record comes before the `When` job, so a skipped run still has a journal. The watcher event of that name comes only after a match. `run.json` initially records `running` with no exit status; `skein runs --status running` lists runs the engine has not finished.
+The engine keeps a **stack of frames**. A frame is one activation of a scenario with its own position and context. The journal's `run.started` record comes before the `START` job, so a skipped run still has a journal. The watcher event of that name comes only after a match. `run.json` initially records `running` with no exit status; `skein runs --status running` lists runs the engine has not finished.
 
 ```mermaid
 flowchart TB
-    S0{"When line present?"} -- no --> RS["run.started"]
-    S0 -- yes --> S1["Run the When step"]
+    S0{"START line present?"} -- no --> RS["run.started"]
+    S0 -- yes --> S1["Run the START step"]
     S1 --> S2{"Matched?"}
     S1 -- "job failed" --> SF(["failed, exit 1; no handler"])
     S2 -- no --> SK(["skipped, exit 0"])
@@ -34,9 +34,9 @@ flowchart TB
     N -- yes --> EX["Execute the line<br/>section 3"]
     EX --> DEC["Decide what is next<br/>section 4"]
     DEC --> N
-    N -- no --> POP["End the frame<br/>keep its Return value"]
+    N -- no --> POP["End the frame<br/>keep its RETURN value"]
     POP --> ST{"Stack empty?"}
-    ST -- no --> CD["Decide the finished Run or Each line"] --> N
+    ST -- no --> CD["Decide the finished RUN line"] --> N
     ST -- yes --> FIN["Emit run.finished to watchers<br/>wait for async watchers<br/>write run.json"]
     FIN --> EXIT(["passed: exit 0 · failed: exit 1"])
 ```
@@ -45,25 +45,25 @@ flowchart TB
 
 | Line | Effect on the stack | Context |
 |---|---|---|
-| `Go to: S`, or a route | The current frame continues at the first line of S. No frame is added. | unchanged |
-| `Run "S"` | Push a frame for S. When S ends, pop and decide the `Run` line. | starts with the caller's frame id and context; hands its updated context back on success |
-| `Each x in {list} run "S"` | For each item in order, push a frame, run it to its end, pop. Passes run one after another. | each pass gets a branch: a copy with `{each.x}` set |
-| `Return {ref}` | Ends the frame and sets its value. | — |
-| `Fail with "reason"` | Fails the line. No retries, no hooks. | — |
+| `GO to [S]`, or a route | The current frame continues at the first line of S. No frame is added. A `GO` with `AT MOST N TIMES` counts per activation of the frame. | unchanged |
+| `RUN [S]` | Push a frame for S. When S ends, pop and decide the `RUN` line. | starts with the caller's frame id and context; hands its updated context back on success |
+| `RUN [S]` where S is an outline | Resolve the `PER` source in the caller's frame; for a list file, one job of `IndexRows` first. For each item in order, push a frame, run it to its end, pop. Passes run one after another. | each pass gets a branch: a copy with the loop variable `{x}` set |
+| `RETURN {ref}` | Ends the frame and sets its value. | — |
+| `FAIL "reason"` | Fails the line. No retries, no hooks. | — |
 
-An `Each` line may also iterate over the rows of an indexed list file (`Rows`, `In batches of <n>`) or over the bytes of any file (`File`, `In chunks of <size>`). The engine never reads that data: it computes each pass's `Slice` or `Chunk` from a count or a size, clones a file source into the run store where that is free, and records the source in the line's first `call` record so resume rebuilds it. The `results` of every `Each` are capped at `max_output_bytes`. See [19](19-large-sources.md).
+An outline may iterate over a list, over the rows of an indexed list file (`Rows`, `IN BATCHES OF <n>`, one row by default) or over the bytes of any file (`IN CHUNKS OF <size>`). **The engine writes no data and reads none**: it computes each pass's `Slice` or `Chunk` from a count or a size, clones a file source into the run store where that is free, and records the source in the line's first `call` record so resume rebuilds it. Indexing a list file and writing `rejected.jsonl` are jobs of the built-in steps `IndexRows` and `WriteRejected`; each has an execution number of its own. A failed pass is recorded (`{"pass", "item", "reason", "message", "step"}`, journaled with the pass's `return` record) and the next pass runs, unless the outline says `STOP ON FAILURE`; when the last pass ends and a pass failed, one `WriteRejected` job writes the records, and a failure of that job fails the `RUN` line. `SAMPLE <n>` (or `skein run --sample`) runs a fixed subset: the first `call` record carries `sample`, and the `item` of a pass is its index in the whole source. The `results` of every outline are capped at `max_output_bytes`. The run log has a `pass.finished` record per pass. See [19](19-large-sources.md).
 
-**A jump never leaves the current call.** If a scenario reached through `Run` jumps to another scenario, the frame is still the same frame; when that scenario ends, control returns to the caller. This holds for every pass of an `Each` line.
+**A jump never leaves the current call.** If a scenario reached through `RUN` jumps to another scenario, the frame is still the same frame; when that scenario ends, control returns to the caller. This holds for every pass of an outline.
 
 When the entry frame ends, the run ends.
 
-A `Run` line stores the value of a `Return` as `{ref.value}`, a null value included; a scenario with no `Return` stores nothing. An entry-frame `Return` ends the run without committing that value. Each `Each` branch starts at context version 1; only its returned value and metric growth are merged into the caller. A failed pass reports its pass number and zero-based item index.
+A `RUN` line stores the value of a `RETURN` as `{ref.value}`, a null value included; a scenario with no `RETURN` stores nothing. An entry-frame `RETURN` ends the run without committing that value. Each pass starts at context version 1; only its returned value and metric growth are merged into the caller. A failed pass reports its pass number and zero-based item index. Outputs are committed under the line's key (`<scenario>.<name>` outside the root scope).
 
-A `When` line runs one job with no retries or hooks. A `Result.skip` ends the run as skipped; its explanation is in `Run.reason`, `run.json` and the summary. Any nonzero code fails the run before handlers or watchers start.
+A `START` line runs one job with no retries or hooks. A `Result.skip` ends the run as skipped; its explanation is in `Run.reason`, `run.json` and the summary. Any nonzero code fails the run before handlers or watchers start.
 
 ## 3. Executing one step line
 
-This is the task kind (`Then`). The wait kind shares gates, hooks and commits; its polling rules are in section 6.
+This is the task kind (`GIVEN`, `WHEN`, `THEN`). The wait kind shares gates, hooks and commits; its polling rules are in section 6.
 
 ```mermaid
 flowchart TB
@@ -108,11 +108,11 @@ flowchart TB
     BK -- yes --> FL["Line failed, reason loop_cap<br/>nothing of the line is committed"]
     O -- "failed" --> FL2["Failure"]
     FL --> FL2
-    FL2 --> LH{"On fail go to under this line,<br/>or under a Run or Each line that called it?"}
+    FL2 --> LH{"ON [failed] under this line,<br/>or under a RUN line that called it?"}
     LH -- yes --> REC["Jump to it<br/>the run is not marked failed"]
     LH -- no --> INH{"Already inside the global handler?"}
     INH -- yes --> END(["End the run: failed"])
-    INH -- no --> GH{"Background has On fail go to?"}
+    INH -- no --> GH{"Background has ON [failed]?"}
     GH -- no --> END
     GH -- yes --> HAND["Mark the run failed<br/>drop all frames<br/>run the handler scenario"]
     HAND --> END2(["then end the run: failed"])
@@ -122,10 +122,10 @@ The two handlers mean different things:
 
 | Handler | Where | Meaning | Run status afterwards |
 |---|---|---|---|
-| **Local** | `On fail go to: S` under a line | Recovery. The author chose what happens when this line fails. | not affected; the run can still pass |
-| **Global** | `On fail go to: S` in Background | Reporting. The run has failed; S runs once as the last thing. | always `failed` |
+| **Local** | `ON [failed]` with `GO to [S]` under a line | Recovery. The author chose what happens when this line fails. | not affected; the run can still pass |
+| **Global** | `ON [failed]` with `GO to [S]` in Background | Reporting. The run has failed; S runs once as the last thing. | always `failed` |
 
-A failure in a called scenario that has no local handler on the failing line ends that frame and becomes the failure of the calling `Run` or `Each` line, which may have its own `On fail go to:`. This repeats outward, frame by frame; the global handler is asked last. Inside a pass of `Each` with `Keep going`, an unhandled failure ends only that pass.
+A failure in a called scenario that has no local handler on the failing line ends that frame and becomes the failure of the calling `RUN` line, which may have its own `ON [failed]`. This repeats outward, frame by frame; the global handler is asked last. Inside a pass of `Each` with `Keep going`, an unhandled failure ends only that pass.
 
 An unhandled failure inside the global handler ends the run instead of starting the global handler again. Local handlers and called frames are checked first, even inside the global handler. A failure inside a local recovery scenario follows the same chart again. To fail the run on purpose from a recovery scenario, use `Fail with "reason"`.
 
@@ -138,8 +138,8 @@ stateDiagram-v2
     [*] --> planning
     planning --> invalid: plan problem
     planning --> running: plan ok
-    running --> skipped: When step did not match
-    running --> paused: a Wait step is not done, mode exit
+    running --> skipped: START step did not match
+    running --> paused: a WAIT step is not done, mode exit
     paused --> running: skein resume
     running --> passed: entry frame ended, not marked failed
     running --> failed: unhandled failure, or global handler ran
@@ -161,11 +161,11 @@ Ctrl-C cancels the active job, journals its interrupted result and exits 1 with 
 
 ## 6. Waiting
 
-A `Wait` step has `begin()` (optional, runs once) and `check()` (polled).
+A `WAIT` step has `begin()` (optional, runs once) and `check()` (polled).
 
-- `Timeout` on a `Wait` line is the **total deadline**, not a per-attempt limit. It starts when the line starts, so the time `begin` takes counts, and it is journaled before `begin` runs; resume uses the journaled deadline. The default in the `Wait` base class is 1 h.
+- `TIMEOUT` on a `WAIT` line is the **total deadline**, not a per-attempt limit. It starts when the line starts, so the time `begin` takes counts, and it is journaled before `begin` runs; resume uses the journaled deadline. The default in the `Wait` base class is 1 h.
 - `poll` is the interval between checks (default 30 s). Each check is its own short job with `check_timeout` (default 60 s).
-- A `Wait` step may declare only capabilities that are read-only or idempotent. The planner enforces it, so `begin` and `check` are always safe to repeat.
+- A `WAIT` step may declare only capabilities that are read-only or idempotent. The planner enforces it, so `begin` and `check` are always safe to repeat.
 - A check still pending at or after the deadline fails the line with reason `timeout`.
 
 `begin` uses the retry policy and `check_timeout`. If it fails after its attempts, hooks run and no check runs. Jobs live in `steps/<NNNN>-<ref>/begin-<n>/` and `check-<n>/`; a check's `ctx.attempt` is its poll number.
@@ -185,7 +185,7 @@ Resume uses exit mode unless `--wait block` is given; `[skein] wait` applies onl
 
 ## 7. Resume
 
-`skein resume <run-id>` continues a run that is `paused` or was interrupted. Unknown, finished or locked runs are refused as `invalid`, exit 2. A run stopped in its `When` line can resume only if that line committed; otherwise start a new run. The engine takes the run's lock, rebuilds the frame stack and the context from the journal and looks at the last record:
+`skein resume <run-id>` continues a run that is `paused` or was interrupted. Unknown, finished or locked runs are refused as `invalid`, exit 2. A run stopped in its `START` line can resume only if that line committed; otherwise start a new run. The engine takes the run's lock, rebuilds the frame stack and the context from the journal and looks at the last record:
 
 | Last record | Action |
 |---|---|
@@ -202,10 +202,10 @@ Resume reads inputs from `run.started` and configuration again from `skein.toml`
 
 `skein run --dry-run` answers "which path would this take, and what would it touch?"
 
-- Steps other than `Wait` whose declared capabilities are all read-only (or that declare none) run normally.
+- Steps other than `WAIT` whose declared capabilities are all read-only (or that declare none) run normally.
 - Every other step is not executed. Its result is code `0` with the step's declared `dry_outputs`.
 - A step that will not execute and has outputs needs `dry_outputs` for every output with its declared type. The planner reports `P028` for each such line with missing or wrong values and exits 2 before anything runs.
-- `Wait` lines are treated as done at once.
+- `WAIT` lines are treated as done at once.
 - The run is recorded with `dry_run: true`, and the summary lists every skipped capability call.
 
 A skipped line writes one `attempt.finished` with `skipped: "dry-run"` and capability names, but no `attempt.started` or hooks. Only read-only watchers run. Resume reads `dry_run` from `run.json` and keeps the run dry.

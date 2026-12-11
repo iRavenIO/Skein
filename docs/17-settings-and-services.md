@@ -147,12 +147,12 @@ Every record is one JSON object on one line. Base fields are always present (`nu
 | `level` | `debug`, `info`, `warning`, `error`. |
 | `message` | The text, masked. |
 | `source` | `core`, `step` or `driver`. |
-| `event` | Core records only: `run.started`, `run.resumed`, `step.started`, `step.finished`, `run.paused`, `run.finished`, `log` for any other core message. |
+| `event` | Core records only: `run.started`, `run.resumed`, `step.started`, `step.finished`, `pass.finished`, `run.paused`, `run.finished`, `log` for any other core message. |
 | `feature` | The feature path relative to the features folder, without `.feature`. |
 | `run_id` | The run. |
 | `scenario`, `frame` | Where the line runs. |
 | `line` | The line number in the feature file. |
-| `keyword` | `When`, `Then`, `Wait`, `Watch`. |
+| `keyword` | `START`, `GIVEN`, `WHEN`, `THEN`, `WAIT`, `WATCH` (the keyword of the line, in capitals; for `AND` and `BUT` the keyword they repeat). |
 | `step` | The line's reference name. |
 | `step_id` | The step's id (`package.module:Name`). |
 | `execution`, `attempt`, `phase` | As in the job id. |
@@ -162,7 +162,7 @@ Every record is one JSON object on one line. Base fields are always present (`nu
 
 A job writes `step.started` when it is submitted and `step.finished` when its result is read, one pair per attempt, hook and watcher job. A dry run that skips a line writes only `step.finished` (status `skipped`, reason `dry-run`). `run.paused` carries `status` and `exit_status` like `run.finished`.
 
-`step.finished` adds `fields.status` (`ok`, `failed`, `pending`, `skipped`), `fields.reason` and `fields.duration_ms`. `run.finished` adds `fields.status` and `fields.exit_status`.
+`step.finished` adds `fields.status` (`ok`, `failed`, `pending`, `skipped`), `fields.reason` and `fields.duration_ms`, and `fields.cached: true` when the result came from the result cache ([05](05-steps.md#the-result-cache)). `pass.finished` is written when a pass of an outline ends: `fields.line` (the `RUN` line), `fields.pass` (from 1), `fields.item` (the index in the source), `fields.status` (`passed` or `failed`) and `fields.path` (the scenarios the pass went through, in order). `run.finished` adds `fields.status` and `fields.exit_status`.
 
 ### The API: `StepLog`
 

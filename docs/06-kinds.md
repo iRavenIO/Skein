@@ -1,6 +1,6 @@
 # 06 · Kinds
 
-A kind decides **when and how** a line runs. Verbs are not kinds: collect, classify, judge and assign are all `Then` steps of the task kind. A new kind is only for a new way of running, and only the core adds one.
+A kind decides **when and how** a line runs. Verbs are not kinds: collect, classify, judge and assign are all task steps (`THEN`, `GIVEN` or `WHEN`). A new kind is only for a new way of running, and only the core adds one.
 
 ## Keyword, base class, kind
 
@@ -9,7 +9,7 @@ Three things carry the same idea on three levels, and each lives in one place.
 ```mermaid
 flowchart LR
     subgraph FEATURE["Feature file"]
-        L["Wait for approval from {config.owners.lead}"]
+        L["WAIT for approval from {config.owners.lead}"]
     end
     subgraph SDK["skein.sdk · what authors import"]
         B["class Wait<br/>allows begin, check, on_failure, cleanup<br/>defaults: poll, timeout"]
@@ -17,7 +17,7 @@ flowchart LR
         B --> S
     end
     subgraph KINDS["skein.kinds · the core"]
-        K["WaitKind<br/>keywords: Wait<br/>check at plan time<br/>execute at run time"]
+        K["WaitKind<br/>keywords: WAIT<br/>check at plan time<br/>execute at run time"]
     end
     subgraph EXEC["Executor"]
         J["step jobs<br/>phase begin, then check, check, ..."]
@@ -31,7 +31,7 @@ flowchart LR
 | Level | What | Where | Who writes it |
 |---|---|---|---|
 | **Keyword** | the first word of a line | declared by the kind (`Kind.keywords`) | the core |
-| **Decorator and base class** | what a step of this keyword may define | `sdk/step.py`: `@when`/`When`, `@then`/`Then`, `@wait`/`Wait`, `@watch`/`Watch` | the core |
+| **Decorator and base class** | what a step of this keyword may define | `sdk/step.py`: `@start`/`Start`, `@given`/`Given`, `@when`/`When`, `@then`/`Then`, `@wait`/`Wait`, `@watch`/`Watch` | the core |
 | **Step** | one sentence and its code: a decorated function, or a class when it has several methods | one file in `steps/` or a package | anyone |
 | **Kind** | plan-time checks and run-time behaviour | `kinds/<kind>.py` | the core |
 
@@ -41,25 +41,25 @@ A step uses the decorator (or inherits from the base class) of its keyword and n
 
 | Kind | Keywords | Base class | Where it may appear | How it runs | Outcome |
 |---|---|---|---|---|---|
-| start | `When` | `When` | first line of the first scenario; optional | one `run` job before the `run.started` event; read-only capabilities only | match, or `Result.skip`: the run is skipped |
-| task | `Then` | `Then` | any scenario | `run` jobs with retries, then hook jobs | code 0, 1, or a declared 2–99 |
-| wait | `Wait` | `Wait` | any scenario | `begin` once, then a `check` job every `poll` until done or the deadline; read-only or idempotent capabilities only | code 0 or declared 2–99 done; code 1 failed; deadline failure has reason `timeout` |
-| watch | `Watch` | `Watch` | Background only | one `run` job per lifecycle event it lists | gate: allow or stop · others: logged only |
-| scenario | `Go to:`, `Run`, `Each`, `Return`, `Fail with` | — | any scenario | in the engine, by moving frames; no job | jump, call, return or failure |
+| start | `START` | `Start` | the first root line, or the first line of the first scenario when there are no root lines (`K002`); optional | one `run` job before the `run.started` event; read-only capabilities only | match, or `Result.skip`: the run is skipped |
+| task | `GIVEN`, `WHEN`, `THEN` | `Given`, `When`, `Then` | any scenario | `run` jobs with retries, then hook jobs | code 0, 1, or a declared 2–99 |
+| wait | `WAIT` | `Wait` | any scenario | `begin` once, then a `check` job every `poll` until done or the deadline; read-only or idempotent capabilities only | code 0 or declared 2–99 done; code 1 failed; deadline failure has reason `timeout` |
+| watch | `WATCH` | `Watch` | Background only | one `run` job per lifecycle event it lists | gate: allow or stop · others: logged only |
+| scenario | `RUN`, `GO`, `RETURN`, `FAIL` | — | any scenario | in the engine, by moving frames; no job (an outline adds the jobs of two built-in steps) | jump, call, return or failure |
 
-`And` and `But` are not keywords of a kind: the parser replaces them with the keyword of the line above.
+`AND` and `BUT` are not keywords of a kind: the parser replaces them with the keyword of the line above. `GIVEN`, `WHEN` and `THEN` mean the same to the engine, and any of them matches a step made with any of `@given`, `@when` and `@then`.
 
 The scenario kind has no base class and no step definitions; packages cannot add control lines.
 
-## When steps
+## Start steps
 
-A `When` step decides whether this invocation is meant for this feature. It is a pure filter over the run inputs:
+A `Start` step decides whether this invocation is meant for this feature. It is a pure filter over the run inputs:
 
 ```python
-from skein import when, Result
+from skein import start, Result
 
 
-@when("a merge request is opened in {repo}",
+@start("a merge request is opened in {repo}",
       params={"repo": "the project path the event must belong to"})
 def merge_request_opened(ctx, repo, event: str = "", project: str = ""):
     """Match a pipeline that runs for a newly opened merge request."""
@@ -68,9 +68,9 @@ def merge_request_opened(ctx, repo, event: str = "", project: str = ""):
     return Result(0)
 ```
 
-Parameters that are not in the pattern (`event`, `project`) are filled from run inputs of the same name. Inputs come from `--input` or from the `[inputs.env]` mapping of non-secret CI variables in `skein.toml`. In V1 nothing listens for events: CI starts `skein run`, and the `When` step filters.
+Parameters that are not in the pattern (`event`, `project`) are filled from run inputs of the same name. Inputs come from `--input` or from the `[inputs.env]` mapping of non-secret CI variables in `skein.toml`. In V1 nothing listens for events: CI starts `skein run`, and the `START` step filters.
 
-Extra parameters must have defaults. The planner lists them in `required_inputs`, but only a missing non-optional `{input.x}` reference is a problem. `When` runs once, without retries; any nonzero code fails the run. Its match commits outputs. The `run.started` journal record comes before the job, even for a skipped run; the watcher event follows only a match. A skipped run's explanation appears in `run.json` as `reason` and in `Run.reason`.
+Extra parameters must have defaults. The planner lists them in `required_inputs`, but only a missing non-optional `{input.x}` reference is a problem. `START` runs once, without retries; any nonzero code fails the run. Its match commits outputs. The `run.started` journal record comes before the job, even for a skipped run; the watcher event follows only a match. A skipped run's explanation appears in `run.json` as `reason` and in `Run.reason`.
 
 ## Wait steps
 
@@ -127,7 +127,7 @@ def watch_budget(ctx, event):
 |---|---|---|
 | `events` | The lifecycle events the watcher runs on. | required |
 | `blocking` | Wait for it and let it stop the step. Allowed only with `step.before`. | `False` |
-| `only` | Limit line events (`step.*`) to these keywords. Run events and `scenario.started` are not filtered. | `Then`, `Wait` |
+| `only` | Limit line events (`step.*`) to these step keywords (`Then` stands for `GIVEN`, `WHEN` and `THEN`). Run events and `scenario.started` are not filtered. | `Then`, `Wait` |
 
 - A **gate** (`blocking = True`) runs before each step, in Background order. Code 0 allows; anything else fails the line with reason `vetoed`. A gate that errors, hangs or is killed is retried like any safe step; if it still gives no answer the line is vetoed (fail closed).
 - Every other watcher runs beside the work. Its result is logged and never enters the context. If it fails, hangs or is killed, that is logged and the run is not affected. Before the run ends the engine waits for running watchers up to their timeout, then kills them.

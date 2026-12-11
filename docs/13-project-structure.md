@@ -19,14 +19,14 @@ skein/
 ├── docs/                            # these documents
 │
 ├── src/skein/
-│   ├── __init__.py                  # public names: Skein, When, Then, Wait, Watch, when, then, wait, watch, Result, Retry, File, Driver, capability, Settings, setting, StepLog, Rows, Slice, Chunk, INTERFACE
+│   ├── __init__.py                  # public names: Skein, Start, Given, When, Then, Wait, Watch, start, given, when, then, wait, watch, Result, Retry, File, Driver, capability, Settings, setting, StepLog, Rows, Slice, Chunk, INTERFACE
 │   ├── api.py                       # Skein, PlanResult, Run, Description
 │   ├── cli.py                       # argument parsing only
 │   │
 │   ├── model/                       # layer 0: data and protocols, no I/O
 │   │   ├── __init__.py
-│   │   ├── feature.py               # Feature, Scenario, Line, SubLines, Route
-│   │   ├── binding.py               # Reference, Literal, Template, Binding
+│   │   ├── feature.py               # Feature, Scenario, Per, Line, SubLines, Route, Condition, ROOT
+│   │   ├── binding.py               # Reference, Literal, Template, Table, Binding
 │   │   ├── definitions.py           # StepDef, DriverDef, CapabilityDef
 │   │   ├── plan.py                  # Plan, BoundLine, Binding, Problem
 │   │   ├── result.py                # Result, Outcome, Failure, WaitState, FrameRequest
@@ -65,7 +65,7 @@ skein/
 │   │
 │   ├── sdk/                         # layer 2: what authors import
 │   │   ├── __init__.py
-│   │   ├── step.py                  # the decorators when, then, wait, watch and their base classes; Retry, File
+│   │   ├── step.py                  # the decorators start, given, when, then, wait, watch and their base classes; Retry, File
 │   │   ├── result.py                # Result helpers
 │   │   ├── driver.py                # Driver, capability, the driver store
 │   │   ├── patterns.py              # compile a pattern, parameter types
@@ -73,6 +73,7 @@ skein/
 │   │   ├── contract.py              # shared step contract hash
 │   │   ├── routes.py                # route matching and validation
 │   │   ├── settings.py              # Settings, setting, settings_defs (docs/17)
+│   │   ├── rules.py                 # validation rules of parameters and outputs (docs/05)
 │   │   ├── values.py                # Rows, Slice, Chunk (docs/19)
 │   │   └── loading.py               # import the step files of a folder; used by registry and worker
 │   │
@@ -82,7 +83,7 @@ skein/
 │   │   ├── attempts.py              # the shared attempt loop and hook jobs
 │   │   ├── start.py
 │   │   ├── task.py
-│   │   ├── scenario.py              # Go to, Run, Each, Return, Fail with
+│   │   ├── scenario.py              # RUN, GO, RETURN, FAIL; an outline's source, its index job and its rejected job
 │   │   ├── wait.py
 │   │   └── watch.py
 │   │
@@ -97,7 +98,9 @@ skein/
 │   │   ├── __main__.py              # python -m skein.worker <job-id> --project <dir> --store <url>
 │   │   ├── log.py                   # StepLog, step.jsonl
 │   │   ├── execute.py               # execute(job, project_root, store, …) -> Result
-│   │   ├── values.py                # parameter conversion and output validation
+│   │   ├── values.py                # parameter conversion and output validation; `$row`
+│   │   ├── cache.py                 # the result cache of safe steps
+
 │   │   └── context.py               # the ctx object given to a step
 │   │
 │   ├── registry/                    # layer 5
@@ -116,7 +119,8 @@ skein/
 │   │   ├── bind.py                  # parameters: literals and references
 │   │   ├── graph.py                 # the scenario graph: lines, jumps, calls
 │   │   ├── dataflow.py              # is every reference produced on every path
-│   │   ├── each.py                  # Each sources and their sub-lines (S038, S039)
+│   │   ├── scopes.py                # scopes, keys and the resolution of references (D001, D006, D011, D012)
+│   │   ├── outline.py               # a PER line against its source (S038, S039), slice and chunk parameters, row fields (D013, D014)
 │   │   ├── checks.py                # names, loops, handlers, drivers, env, tags, retry, dry run
 │   │   ├── validation.py            # strict import scanning and root-aware file checks
 │   │   ├── lock.py                  # skein.lock
@@ -126,11 +130,21 @@ skein/
 │   │   ├── __init__.py
 │   │   ├── controller.py            # the run loop
 │   │   ├── frames.py                # the frame stack and its actions
-│   │   ├── each.py                  # EachSource: list, rows, bytes; snapshots
+│   │   ├── each.py                  # sources of a PER line: list, rows, bytes, sampled; snapshots
 │   │   ├── decide.py                # routes, loop caps, handlers: the only place
 │   │   ├── runtime.py               # implements the Runtime protocol
 │   │   ├── events.py                # the bus, gates, async watchers
 │   │   └── resume.py                # rebuild state from the journal
+│   │
+│   ├── rows/                        # reads list files: `index`, `read`, `FORMATS`, `format_of`; above sdk/
+│   │   ├── __init__.py
+│   │   ├── formats.py
+│   │   ├── index.py                 # one read: a copy and an offsets file
+│   │   └── read.py                  # rows `start` to `stop - 1`, by seeking
+│   │
+│   ├── builtin/                     # layer 3, beside worker/: the steps the engine runs as jobs
+│   │   ├── __init__.py
+│   │   └── rows.py                  # IndexRows and WriteRejected; never matched by a feature line
 │   │
 │   ├── services/                    # layer 3, beside worker/
 │   │   ├── __init__.py

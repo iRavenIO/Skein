@@ -8,6 +8,7 @@ features = "features/"
 log_level = "info"
 wait = "block"                     # block | exit
 max_output_bytes = 1048576         # the outputs of one step, as JSON
+cache = true                       # the result cache of steps that ask for it (05)
 config = "config/"                 # settings of drivers and services: config/drivers/<binding>.yaml
 
 [use]
@@ -88,7 +89,7 @@ Explicit inputs (`--input` in the CLI or `inputs=` in the API) override `[inputs
 ```console
 skein run <feature|folder> [--input k=v] [--input k=@file] [--env .env]
                            [--driver name=fake:fixtures.yaml] [--wait block|exit]
-                           [--dry-run] [--all]
+                           [--dry-run] [--sample N] [--no-cache] [--all]
 skein resume <run-id> [--rerun-interrupted] [--force] [--env .env] [--wait block|exit]
 skein resume --paused [--env .env] [--wait block|exit] # check every paused run once by default
 skein plan <feature> [--input k=v] [--env .env] [--lock] # print the plan; runs nothing
@@ -97,6 +98,7 @@ skein step "<line>" [--input k=v] [--input k=@file] [--env .env] # run one step 
 skein list steps|drivers|kinds|executors [--json]   # drivers: the bound ones and the installed contracts (skein.drivers)
 skein describe "<line or step name>"
 skein catalog [--format md|json]   # every step in use, for people and AI agents
+skein cache clear                  # remove <runs>/.cache/, the result cache
 skein runs [--status paused]       # list runs in the run store
 skein runs --status running        # find runs whose engine has not finished
 skein config [address] [--env .env] [--json]   # every setting of a binding or service, its value and its source
@@ -113,7 +115,7 @@ The CLI finds the nearest ancestor containing `skein.toml`, starting from the fe
 
 `skein.lock` is TOML with a table per feature path and a key per line number: `{ step = "<id>", hash = "<pattern hash>" }`. The hash covers the keyword and pattern. Writing one feature keeps the other entries. The API uses project-relative feature paths when possible.
 
-`run --dry-run` executes only read-only steps, skips Wait lines and uses `dry_outputs` for skipped lines. Problem `P028` reports missing or mistyped dry outputs, one per line. Only read-only watchers run; skipped lines run no hooks. Resume keeps the run's dry-run mode.
+`run --sample N` applies `SAMPLE N` to every `PER` line that has no `SAMPLE` of its own ([04](04-feature-language.md#outlines)); the plan records it, so a sampled run has its own plan hash and `resume` keeps the sample. `run --no-cache` turns the result cache off for one run ([05](05-steps.md#the-result-cache)); `skein cache clear` removes `<runs>/.cache/`, which `skein runs` never lists. `run --dry-run` executes only read-only steps, skips `WAIT` lines and uses `dry_outputs` for skipped lines. Problem `P028` reports missing or mistyped dry outputs, one per line. Only read-only watchers run; skipped lines run no hooks. Resume keeps the run's dry-run mode.
 
 `step` reads only `input` and `config`; each other reference gives `P029`. It writes its one-line feature to `<runs>/.steps/step-<hash of the line>.feature`, so the run can be inspected and resumed.
 
@@ -121,10 +123,10 @@ The CLI finds the nearest ancestor containing `skein.toml`, starting from the fe
 
 | Status | Meaning |
 |---|---|
-| 0 | passed, or skipped by the `When` step |
+| 0 | passed, or skipped by the `START` step |
 | 1 | failed |
 | 2 | invalid: a syntax error or a plan problem; nothing ran |
-| 3 | paused on a `Wait` line; resume later |
+| 3 | paused on a `WAIT` line; resume later |
 | 4 | internal error in Skein itself |
 
 With `--all`, the status is the highest of the features' statuses. In GitLab CI, a job that may pause uses `allow_failure: { exit_codes: 3 }`.
@@ -144,7 +146,7 @@ With `--all`, the status is the highest of the features' statuses. In GitLab CI,
 
 For each step: keyword, pattern, description, parameters with types and descriptions, outputs with types, codes with names, drivers and capabilities, whether it is safe, examples. `skein catalog --format md > STEPS.md` gives an AI agent everything it needs to write a feature, and an unknown line in `skein check` prints the three closest patterns.
 
-The catalog orders steps by keyword (`When`, `Then`, `Wait`, `Watch`), then by name. In Markdown, a step without examples shows its keyword and pattern. `describe` accepts a step name, id or line. For a line it shows references as written, literals as `the value <json>` and templates as `the text "<text>"`. It plans the line in a temporary folder.
+The catalog groups steps by kind (start, task, wait, watch), then by name. In Markdown, a step without examples shows its keyword, in capitals, and pattern; a step that takes a data table says so, and the rules of its parameters and outputs are shown. `describe` accepts a step name, id or line. For a line it shows references as written, literals as `the value <json>` and templates as `the text "<text>"`. It plans the line in a temporary folder.
 
 ## Python API
 
@@ -161,21 +163,21 @@ run = sk.run("features/route-new-mr.feature", inputs={"repo": "pet-shop", "mr_ii
 run.status               # "passed" | "failed" | "skipped" | "paused" | "invalid"
 run.exit_status          # 0..4
 run.path                 # ("Main", "Ask for approval", "Assign reviewers"), for high risk
-run.outputs("classify")  # {"risk": "high", "reason": "..."}
+run.outputs("classify")  # {"risk": "high", "reason": "..."}; the argument is a key (04)
 run.executions           # line executions; attempts and hooks are separate lists
 run.dir                  # absolute Path to .runs/<run-id>, or None for an invalid plan
 run.failure              # Failure, or None
-run.reason               # why the When step skipped the run, or None
+run.reason               # why the START step skipped the run, or None
 run.explain()            # status, path, failure and the failing attempt's log
 
 sk.resume(run.id)
 sk.catalog()             # the same data as `skein catalog --format json`
 sk.describe("classify")  # Description with step, bindings, problems and markdown()
-sk.step("Then score the check tests")
+sk.step("THEN score the check tests")
 sk.list_runs(status="running")
 ```
 
-`Skein(..., runs=...)` replaces the configured runs folder. `run(..., executor=...)` accepts an executor object or type name and replaces every configured instance for that run. `driver_objects=` supplies objects by binding name and selects `inline` when no executor is given. `run(..., dry_run=True)` starts a dry run.
+`Skein(..., runs=...)` replaces the configured runs folder. `run(..., executor=...)` accepts an executor object or type name and replaces every configured instance for that run. `driver_objects=` supplies objects by binding name and selects `inline` when no executor is given. `run(..., dry_run=True)` starts a dry run; `run(..., sample=n)` samples every `PER` that has no `SAMPLE` of its own; `run(..., cache=False)` turns the result cache off (`None`, the default, takes `[skein] cache`; `skein.testing.run_feature` passes `cache=False` unless asked); `sk.clear_cache()` removes the cache.
 
 The API prints nothing by default. Pass `console=Console()` from `skein.storage.logs` to `run`, `resume` or `step` for logs and the summary. `resume(..., force=True, rerun_interrupted=True)` exposes the CLI overrides; set `Skein(..., wait="block")` to block on resume.
 
@@ -206,7 +208,7 @@ Resume reads inputs from `run.started` in the journal. CLI resume reloads `skein
     └── model/
 ```
 
-Wait jobs use `begin-<n>/` and `check-<n>/` instead of `attempt-<n>/`. Watchers store their frozen context in `steps/<NNNN>-<watcher>/run_view.json`; they do not appear in `Run.executions`. A resumed attempt runs in `<folder>-r<n>` beside its first folder, with the same job id.
+`WAIT` jobs use `begin-<n>/` and `check-<n>/` instead of `attempt-<n>/`. Watchers store their frozen context in `steps/<NNNN>-<watcher>/run_view.json`; they do not appear in `Run.executions`. A resumed attempt runs in `<folder>-r<n>` beside its first folder, with the same job id.
 
 `run.json` starts with status `running` and `exit_status: null`; the final write replaces it. A skipped run adds `reason`. A paused run adds `waiting` (line, step, text, deadline, next_check) and ends with `run.paused`, not `run.finished`. Outputs live in context snapshots, not in `run.json`. Driver-store keys are hashed into file names.
 

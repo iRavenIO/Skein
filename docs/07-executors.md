@@ -106,7 +106,7 @@ Two different questions are kept apart: **where a job runs** (an executor instan
 
 ### Everything is a job
 
-A `Then` line with `on_failure` and `cleanup` is up to three jobs; a gate adds one job before every step; a `Wait` line adds one job per poll. On the local type a job is a subprocess; on a container backend it is a container or a pod. Placement handles this without a special case: lines without tags stay on the first instance, next to the engine, and only lines that ask for a container, isolation or a GPU leave it.
+A `THEN` line with `on_failure` and `cleanup` is up to three jobs; a gate adds one job before every step; a `WAIT` line adds one job per poll. On the local type a job is a subprocess; on a container backend it is a container or a pod. Placement handles this without a special case: lines without tags stay on the first instance, next to the engine, and only lines that ask for a container, isolation or a GPU leave it.
 
 ### Handing over the driving
 

@@ -18,7 +18,7 @@ flowchart TB
     D --> D1(["Exit 4. The journal is intact.<br/>skein resume continues."])
 ```
 
-1. **The planner** rejects what can be known before running, including recursion: a scenario that can call itself through `Run` or `Each`, directly or through others, is a plan problem.
+1. **The planner** rejects what can be known before running, including recursion: a scenario that can call itself through `RUN`, directly or through others, is a plan problem.
 2. **The process boundary.** Step and driver code never runs in the engine's process (except with the `inline` executor, which is for tests).
 3. **The controller's guard.** `Kind.execute` must not raise, and the controller does not rely on it: any exception from a kind becomes a failed line with reason `error` and the traceback in `skein.log`.
 4. **The journal.** Write-ahead: the engine journals an intention before acting on it and a result before using it.
@@ -61,7 +61,11 @@ flowchart TB
 | The journal cannot be written (disk full, permissions) | The engine stops at once with exit 4. It never runs a job it could not journal first. |
 | Two engines on one run (a second `resume` while the first is alive) | Each run folder has a lock file with the engine's process id. The second engine refuses with exit 2. `skein resume` takes the lock before it reads `run.json` and the journal. A lock that nobody holds is taken over, whatever the file contains. |
 | The engine dies while a job is running | The job may still be running, or may have finished. Resume looks before it decides; see below. |
-| The feature or a step changed between pause and resume | The plan hash differs: resume refuses without `--force`. |
+| The feature or a step changed between pause and resume | The plan hash differs: resume refuses without `--force`. A run started on 0.2.0 cannot be resumed on 0.2.1: its plan hash no longer matches. |
+| A pass of an outline fails | It is recorded (`pass`, `item`, `reason`, `message`, `step`) and the next pass runs, unless the outline says `STOP ON FAILURE`. When the last pass ends, one `WriteRejected` job writes `rejected.jsonl`; if that job fails, the `RUN` line fails with its failure. |
+| A column the feature reads is not in the list file | The `IndexRows` job fails the `RUN` line before any pass, naming the column and the line that reads it. A CSV or TSV record over two lines fails the same way, naming its line. |
+| A step's output breaks its rules | The line fails with reason `error`; nothing is committed; a safe step is retried. A parameter that breaks its rules fails with reason `failed`, before the step runs. |
+| A folder of the result cache is broken (not JSON, files missing, a half-written entry) | The entry is a miss: the step runs and the entry is written again. A cache that cannot be written never fails a line. Two jobs that write one key at once keep the first. `skein cache clear` removes the cache. |
 
 ## What resume does with an unfinished attempt
 
