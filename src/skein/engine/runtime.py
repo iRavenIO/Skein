@@ -30,6 +30,7 @@ from skein.registry import Registry
 from skein.sdk.contract import step_hash
 from skein.sdk.driver import map_strings
 from skein.sdk.patterns import convert_literal
+from skein.sdk.step import File
 from skein.sdk.values import PARAM_TYPES, is_value
 from skein.services.log import LogSettings, sink_class
 from skein.storage.journal import Journal
@@ -754,7 +755,21 @@ class EngineRuntime:
     def skip_dry(self, line: BoundLine, capabilities: list[str]) -> Result:
         """The result of a line a dry run does not execute: code 0 with its dry_outputs."""
         step = self.definition(line)
-        result = Result(0, outputs=dict(step.dry_outputs or {}))
+        name = line.ref_name or step.name
+        folder = self.layout.files_dir(self.line_execution, name)
+
+        def reference(value: Any) -> Any:
+            """A `File` in `dry_outputs` is the file the step would have made: a reference to
+            its place in the step's folder, which a dry run does not create."""
+            if isinstance(value, File):
+                return {"$file": f"{folder}/{value.path.name}", "root": "run"}
+            if isinstance(value, list):
+                return [reference(item) for item in value]
+            if isinstance(value, dict):
+                return {key: reference(item) for key, item in value.items()}
+            return value
+
+        result = Result(0, outputs={k: reference(v) for k, v in (step.dry_outputs or {}).items()})
         self.journal.append(
             "attempt.finished",
             job_id=f"{self.layout.run_id}/{self.line_execution}/run/1",
@@ -762,7 +777,6 @@ class EngineRuntime:
             skipped="dry-run",
             capabilities=capabilities,
         )
-        name = line.ref_name or step.name
         frame = self.current[1] if self.current else None
         self.record(
             "step.finished",

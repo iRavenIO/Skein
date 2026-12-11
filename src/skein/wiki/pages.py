@@ -11,6 +11,14 @@ from skein.model.definitions import CapabilityDef, DriverDef, StepDef
 from skein.model.interface import INTERFACE
 from skein.model.settings import SettingDef, leaves
 from skein.registry.package import LoadedDriver, Package, implementations
+from skein.sdk.step import File
+
+
+def _plain(value: Any) -> Any:
+    """A `File` in `dry_outputs` is shown as its path."""
+    if isinstance(value, File):
+        return {"$file": str(value.path)}
+    raise TypeError(f"cannot show {type(value).__name__}")
 
 
 def _cell(text: object) -> str:
@@ -192,7 +200,7 @@ def step_page(package: Package, step: StepDef, contracts: Mapping[str, DriverDef
     if step.dry_outputs is None:
         lines.append("None.")
     else:
-        lines += ["```json", json.dumps(step.dry_outputs, sort_keys=True), "```"]
+        lines += ["```json", json.dumps(step.dry_outputs, sort_keys=True, default=_plain), "```"]
     lines += ["", "## Examples", ""]
     if step.examples:
         lines += ["```gherkin", *step.examples, "```"]
