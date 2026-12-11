@@ -109,3 +109,56 @@ def test_format_of() -> None:
     for name, kind in expected.items():
         assert format_of(name) == kind
     assert format_of("a.bin") is None and format_of("noext") is None
+
+
+def _legacy_index(raw: bytes, kind: str) -> tuple[bytes, bytes, str]:
+    """The output of the loading `index` of 0.2.1, kept to prove the streaming one is the same."""
+    from skein.rows.formats import split_lines
+
+    lines = [part.encode() for part in split_lines(raw.decode("utf-8-sig"))]
+    lines = [line for line in lines if line.strip()]
+    if kind in ("csv", "tsv"):
+        lines = lines[1:]
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    import hashlib
+
+    return (
+        b"".join(lines),
+        struct.pack(f"<{len(offsets)}Q", *offsets),
+        hashlib.sha256(raw).hexdigest(),
+    )
+
+
+def test_indexing_a_large_csv_streams(tmp_path: Path) -> None:
+    import tracemalloc
+
+    source = tmp_path / "in" / "big.csv"
+    source.parent.mkdir()
+    with source.open("w", encoding="utf-8", newline="") as handle:
+        handle.write("id,text\n")
+        for k in range(1_000_000):
+            handle.write(f'{k},"row {k}, some text"\n')
+    tracemalloc.start()
+    try:
+        rows = index(source, tmp_path / "out")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert rows["count"] == 1_000_000
+    assert peak < 32 * 1024 * 1024, f"peak {peak / 1e6:.0f} MB"
+    data, offsets, digest = _legacy_index(source.read_bytes(), "csv")
+    assert Path(rows["source"]).read_bytes() == data
+    assert Path(rows["index"]).read_bytes() == offsets
+    assert rows["sha256"] == digest
+    assert rows["header"] == ["id", "text"]
+
+
+def test_streaming_matches_loading_for_odd_line_endings(tmp_path: Path) -> None:
+    raw = b"\xef\xbb\xbfa,b\r\n1,2\r\n\r\n3,4\r5,6\n  \n7,8"
+    rows = make(tmp_path, "o.csv", raw)
+    data, offsets, digest = _legacy_index(raw, "csv")
+    assert Path(rows["source"]).read_bytes() == data
+    assert Path(rows["index"]).read_bytes() == offsets
+    assert rows["sha256"] == digest

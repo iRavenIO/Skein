@@ -5,44 +5,55 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 import struct
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from skein.rows.formats import FORMATS, format_of, split_lines, split_record
+from skein.rows.formats import FORMATS, format_of, split_record
+
+_BLOCK = 1 << 20  # bytes read at a time
+_OFFSETS_BLOCK = 1 << 16  # offsets held before they are written
+_LINE = re.compile(rb"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 
 
 def index(path: str | Path, out_dir: str | Path, format: str = "") -> dict[str, Any]:
     """Write `out_dir/<name>` (JSON and YAML as JSONL, extension `.jsonl`) and
-    `out_dir/<name>.offsets`; return the fields of `Rows`."""
+    `out_dir/<name>.offsets`; return the fields of `Rows`.
+
+    A CSV, TSV, JSONL or text file is read once, in binary, line by line: hashed as it is
+    read, copied and checked as it goes, its offsets written in blocks. JSON and YAML are
+    loaded whole (they are for small files)."""
     source = Path(path)
     kind = format or format_of(source) or ""
     if kind not in FORMATS:
         raise ValueError(
             f"{source}: cannot tell the format of this file; use one of {', '.join(FORMATS)}"
         )
-    raw = source.read_bytes()
     stat = source.stat()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     stored = "jsonl" if kind in ("json", "yaml") else kind
     name = source.name if stored == kind else source.stem + ".jsonl"
+    digest = hashlib.sha256()
     header: list[str] = []
-    if kind in ("json", "yaml"):
-        lines = _structured_lines(source, raw, kind)
-    else:
-        lines = _lines(source, raw, kind)
-        if kind in ("csv", "tsv"):
-            header, lines = _header(source, lines, kind)
-    offsets = [0]
-    with (out / name).open("wb") as data:
-        for line in lines:
+    with (
+        (out / name).open("wb") as data,
+        (out / (name + ".offsets")).open("wb") as index_file,
+    ):
+        pending = [0]
+        count = 0
+        for line in _source_lines(source, kind, digest, header):
             data.write(line)
-            offsets.append(data.tell())
-    (out / (name + ".offsets")).write_bytes(struct.pack(f"<{len(offsets)}Q", *offsets))
-    count = len(offsets) - 1
+            pending.append(data.tell())
+            count += 1
+            if len(pending) >= _OFFSETS_BLOCK:
+                index_file.write(struct.pack(f"<{len(pending)}Q", *pending))
+                pending = []
+        index_file.write(struct.pack(f"<{len(pending)}Q", *pending))
     return {
         "source": str(out / name),
         "index": str(out / (name + ".offsets")),
@@ -50,34 +61,60 @@ def index(path: str | Path, out_dir: str | Path, format: str = "") -> dict[str, 
         "format": stored,
         "size": stat.st_size,
         "mtime_ns": stat.st_mtime_ns,
-        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sha256": digest.hexdigest(),
         "header": header,
         "snapshot": True,
     }
 
 
-def _lines(source: Path, raw: bytes, kind: str) -> list[bytes]:
-    """The physical lines of the file, each with its line ending, as UTF-8 bytes."""
-    text = raw.decode("utf-8-sig")
-    lines = [part.encode() for part in split_lines(text)]
-    if kind != "text":
-        lines = [line for line in lines if line.strip()]
-    return lines
+def _source_lines(source: Path, kind: str, digest: Any, header: list[str]) -> Iterator[bytes]:
+    """The lines to store, each with its line ending. For CSV and TSV the first record goes
+    into `header` and is not yielded; every record is checked as it is read."""
+    if kind in ("json", "yaml"):
+        raw = source.read_bytes()
+        digest.update(raw)
+        yield from _structured_lines(source, raw, kind)
+        return
+    number = 0
+    for line in _physical_lines(source, digest):
+        if kind != "text" and not line.strip():
+            continue
+        if kind in ("csv", "tsv"):
+            number += 1
+            try:
+                cells = split_record(line.decode(), kind)
+            except csv.Error:
+                raise ValueError(
+                    f"{source}, line {number}: a record spans more than one line; "
+                    "put each record on one line"
+                ) from None
+            if number == 1:
+                header.extend(cells)
+                continue
+        yield line
 
 
-def _header(source: Path, lines: list[bytes], kind: str) -> tuple[list[str], list[bytes]]:
-    """Check every record is on one line (counting lines while reading)."""
-    for number, line in enumerate(lines, start=1):
-        try:
-            cells = split_record(line.decode(), kind)
-        except csv.Error:
-            raise ValueError(
-                f"{source}, line {number}: a record spans more than one line; "
-                "put each record on one line"
-            ) from None
-        if number == 1:
-            header = cells
-    return (header, lines[1:]) if lines else ([], [])
+def _physical_lines(source: Path, digest: Any) -> Iterator[bytes]:
+    """The lines of the file as bytes with their endings (`\\n`, `\\r\\n` or `\\r`), after
+    a UTF-8 BOM; the bytes read go into `digest`. Text is validated as UTF-8 line by line."""
+    carry = b""
+    first = True
+    with source.open("rb") as handle:
+        while block := handle.read(_BLOCK):
+            digest.update(block)
+            if first:
+                first = False
+                block = block.removeprefix(b"\xef\xbb\xbf") if len(block) >= 3 or True else block
+            carry += block
+            lines = _LINE.findall(carry)
+            # The last piece may be unfinished: no ending yet, or a `\r` that a `\n` may follow.
+            carry = lines.pop() if lines and not lines[-1].endswith(b"\n") else b""
+            for line in lines:
+                line.decode("utf-8")
+                yield line
+    if carry:
+        carry.decode("utf-8")
+        yield carry
 
 
 def _structured_lines(source: Path, raw: bytes, kind: str) -> list[bytes]:

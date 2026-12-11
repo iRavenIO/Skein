@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -101,9 +102,33 @@ def _portable_slice(value: dict[str, Any], project: Path, store: RunStore) -> di
     return {**value, "rows": rows}
 
 
-def cache_key(job: StepJob, step: StepDef, project: Path, store: RunStore) -> str:
-    """The SHA-256 of the canonical JSON of the step hash, the parameters (files by content)
-    and, for each driver, its binding name, `use` and non-secret settings."""
+def _env_values(job: StepJob, environ: Mapping[str, str] | None) -> dict[str, str | None]:
+    """The values of the non-secret variables the job reads (None when unset). The value of
+    a secret never enters the key, nor does the value of a secret setting of a driver."""
+    source = os.environ if environ is None else environ
+    secret = set(job.secret_names)
+    hidden = {
+        variable
+        for binding in job.drivers.values()
+        for variable in binding.get("secret_settings", {}).values()
+    }
+    return {
+        name: source.get(mapped)
+        for name, mapped in sorted(job.env.items())
+        if name not in secret and name not in hidden and mapped not in hidden
+    }
+
+
+def cache_key(
+    job: StepJob,
+    step: StepDef,
+    project: Path,
+    store: RunStore,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """The SHA-256 of the canonical JSON of the step hash, the parameters (files by content),
+    for each driver its binding name, `use` and non-secret settings, and the values of the
+    non-secret environment variables the step reads."""
     drivers = {
         name: {
             "binding": binding.get("binding", name),
@@ -116,6 +141,7 @@ def cache_key(job: StepJob, step: StepDef, project: Path, store: RunStore) -> st
         "step": job.step_hash,
         "params": _normal(job.params, project, store),
         "drivers": drivers,
+        "env": _env_values(job, environ),
     }
     text = json.dumps(material, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()

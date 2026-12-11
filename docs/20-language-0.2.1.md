@@ -366,7 +366,7 @@ For an outline this means:
 
 When the source of an outline is a list file, the `RUN` line first runs one job of the built-in step `skein.builtin.rows:IndexRows` (pattern `index the rows of {data:file} with the fields {fields:list}`). The job:
 
-1. reads the file once with `skein.rows.index` and writes a copy of it (JSON and YAML as JSONL) and the offsets file into its workdir;
+1. reads the file once with `skein.rows.index` (a CSV, TSV, JSONL or text file is streamed line by line, so its memory does not grow with its size) and writes a copy of it (JSON and YAML as JSONL) and the offsets file into its workdir;
 2. checks that every column read as `{x.field}` anywhere in the feature is in the header (CSV and TSV) or in the first record (JSONL, JSON, YAML); text rows have no fields;
 3. returns `rows: Rows`, committed under the `RUN` line's key before the first pass.
 
@@ -434,7 +434,7 @@ A step that is safe to repeat and whose answer depends only on its parameters (a
 ```
 
 - `cache=True` on a step that is not safe on a line is `P032`.
-- **Key**: the SHA-256 of the canonical JSON of: the step hash; the job's parameters, where every file-like value is replaced by a hash of its content (a `File` by the SHA-256 of its bytes, a `Rows` by its `sha256`, `count`, `format` and `header`, a `Slice` by those and `start` and `stop`, a `Chunk` by the SHA-256 of its bytes, a `$row` by the row's JSON); and for each driver its binding name, `use` and non-secret settings. Secrets are never part of the key.
+- **Key**: the SHA-256 of the canonical JSON of: the step hash; the job's parameters, where every file-like value is replaced by a hash of its content (a `File` by the SHA-256 of its bytes, a `Rows` by its `sha256`, `count`, `format` and `header`, a `Slice` by those and `start` and `stop`, a `Chunk` by the SHA-256 of its bytes, a `$row` by the row's JSON); for each driver its binding name, `use` and non-secret settings; and the value of each non-secret environment variable the step reads (`env`, an unset one as null). Secrets are never part of the key.
 - **Store**: `<runs>/.cache/<key[:2]>/<key>/` holds `result.json` and `files/`, written by the worker after a successful attempt (code 0, not a dry run). Writing is atomic: a temporary folder, then a rename.
 - **Hit**: the worker finds the key before running the step, copies the files into the job's workdir, rewrites `File` outputs to them, and returns the stored result with `cached: true`. The step does not run, no driver is built, and the result has no metrics. `result.json` of the attempt and the run log's `step.finished` record carry `cached: true`.
 - It is computed by the worker, which may read data; the engine passes `options["cache"]`.
