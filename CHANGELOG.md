@@ -9,6 +9,10 @@
 - After `skein rerun --from`, the console printed `line <n>: resumed …` for the line before the cut, which did not run again; it now prints `line <n>: kept from run <old id>`, and `skein show` marks the copied executions `kept`.
 - `skein rerun --from` copied the context snapshots byte for byte, so they kept the old run's `run_id`; they now carry the new run's id.
 
+### Changed
+
+- `skein.cli` and `skein.api` are packages; the run-control code is in `skein/cli/controls.py` and `skein/api/controls.py`. No name changes; behaviour is the same.
+
 ## 0.3.0
 
 Run controls and command packages ([docs/21](docs/21-run-controls.md)). Not published to PyPI; the reports are `tasks/reports/T14.*.md`. The feature language, the step contract, the drivers' contract and the interface number (0) do not change; runs made by 0.2.x resume as before.

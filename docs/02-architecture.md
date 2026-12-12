@@ -59,10 +59,10 @@ flowchart LR
 | `builtin/` | The steps the core runs as jobs: `IndexRows` and `WriteRejected` ([20](20-language-0.2.1.md)). Beside `worker/`. | be matched by a feature line |
 | `services/` | The settings of the core services: `LogSettings` ([17](17-settings-and-services.md)). Beside `worker/`. | import `worker` or `engine` |
 | `testing/` | `run_feature`, `plan_feature`, `driver_for_test`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
-| `lint/` | `skein lint`: the rules `L001` to `L027` for step and driver packages ([18](18-interface-and-packages.md)). | be imported by anything but `cli.py` |
-| `wiki/` | `skein docs`: the wiki pages of a package. | be imported by anything but `cli.py` |
-| `api.py` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`. | parse arguments |
-| `cli.py` | Parse arguments, call the API, map run status to exit status. | contain logic |
+| `lint/` | `skein lint`: the rules `L001` to `L027` for step and driver packages ([18](18-interface-and-packages.md)). | be imported by anything but `cli/` |
+| `wiki/` | `skein docs`: the wiki pages of a package. | be imported by anything but `cli/` |
+| `api/` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`; `results.py` holds what it answers, `controls.py` the run controls (`rerun`, `show`). | parse arguments |
+| `cli/` | Parse arguments, call the API, map run status to exit status; `controls.py` holds the `--pause` prompt and the commands `resume`, `rerun`, `show`. | contain logic |
 
 `model/serialize.py` supplies `to_json` and `from_json`. It stores durations as seconds and datetimes as ISO text. A `type` key distinguishes values declared as a union of two or more data classes, such as control lines or bindings.
 
@@ -72,10 +72,10 @@ Static imports point down only. Modules on the same layer do not import each oth
 
 ```mermaid
 flowchart TB
-    L10["10 · cli.py"]
+    L10["10 · cli/"]
     L9["9 · lint/, wiki/"]
     L8["8 · testing/"]
-    L7["7 · api.py"]
+    L7["7 · api/"]
     L6["6 · planner/, engine/"]
     L5["5 · registry/"]
     L4["4 · kinds/, executors/"]
@@ -96,7 +96,7 @@ Four places look like they break the rule and do not:
 
 `worker/` sits low because it is a second entry point: it imports `rows`, `sdk`, `env`, `storage`, `model` and loads the step by its id. It never imports the planner, the engine, the kinds or the registry, so a worker image stays small. The `inline` executor imports the worker to call it in-process; the `local` executor starts it as a subprocess.
 
-The rule is enforced in CI with an import-linter contract (`tasks/00-setup.md`, T0.3). A second contract keeps the data out of the engine: `engine/`, `kinds/`, `planner/` and `api.py` never import `skein.rows` directly; only the worker and the built-in steps read rows. A function lives in the lowest layer that has all the data it needs. Tests mirror the tree: `tests/unit/<module>/`.
+The rule is enforced in CI with an import-linter contract (`tasks/00-setup.md`, T0.3). A second contract keeps the data out of the engine: `engine/`, `kinds/`, `planner/` and `api/` never import `skein.rows` directly; only the worker and the built-in steps read rows. A function lives in the lowest layer that has all the data it needs. Tests mirror the tree: `tests/unit/<module>/`.
 
 ## Who talks to whom at run time
 

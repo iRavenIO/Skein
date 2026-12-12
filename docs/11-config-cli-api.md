@@ -197,7 +197,7 @@ The API prints nothing by default. Pass `console=Console()` from `skein.storage.
 
 Resume reads inputs from `run.started` in the journal. CLI resume reloads `skein.toml`; the API uses the configuration loaded when the `Skein` instance was created.
 
-`cli.py` only parses arguments, calls this API and maps `run.exit_status` to the process exit.
+`skein.cli` only parses arguments, calls this API and maps `run.exit_status` to the process exit.
 
 ### Command packages
 

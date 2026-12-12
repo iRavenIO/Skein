@@ -20,8 +20,14 @@ skein/
 │
 ├── src/skein/
 │   ├── __init__.py                  # public names: Skein, Start, Given, When, Then, Wait, Watch, start, given, when, then, wait, watch, Result, Retry, File, Driver, capability, Settings, setting, StepLog, Rows, Slice, Chunk, INTERFACE
-│   ├── api.py                       # Skein, PlanResult, Run, Description; run, resume, rerun, show
-│   ├── cli.py                       # argument parsing, the --pause prompt, command packages (skein.commands)
+│   ├── api/                         # the Python API
+│   │   ├── __init__.py              # Skein: plan, run, resume, check, describe, step
+│   │   ├── results.py               # PlanResult, Run, ConfigReport, Description
+│   │   └── controls.py              # rerun, show, last_run, resolve_stop (Skein's methods call them)
+│   ├── cli/                         # the command line
+│   │   ├── __init__.py              # main: argument parsing, command packages (skein.commands)
+│   │   ├── common.py                # helpers of every command
+│   │   └── controls.py              # the --pause prompt, stop messages, resume, rerun, show
 │   │
 │   ├── model/                       # layer 0: data and protocols, no I/O
 │   │   ├── __init__.py

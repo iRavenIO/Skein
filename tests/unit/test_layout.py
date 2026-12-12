@@ -6,7 +6,11 @@ import pytest
 MODULES = [
     "skein",
     "skein.cli",
+    "skein.cli.common",
+    "skein.cli.controls",
     "skein.api",
+    "skein.api.results",
+    "skein.api.controls",
     "skein.model",
     "skein.model.feature",
     "skein.model.definitions",
