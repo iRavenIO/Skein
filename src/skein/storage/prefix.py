@@ -16,9 +16,9 @@ def copy_prefix(
     source: RunStore, target: RunStore, records: list[dict[str, Any]], cut: int
 ) -> None:
     """Write `records` (the journal before the cut) into `target`'s journal, with job ids
-    in the new run's id, and copy what
-    they refer to: the context snapshots of their frames and the `steps/<NNNN>-*/` folders
-    of the executions before `cut` (hard links where the store allows, copies otherwise).
+    in the new run's id, and copy what they refer to: the context snapshots of their frames
+    (with the new run's id) and the `steps/<NNNN>-*/` folders of the executions before
+    `cut` (hard links where the store allows, copies otherwise).
     `driver-state/` is not copied. The old run is only read."""
     old_root, new_root = source.local_path(""), target.local_path("")
     if old_root is None or new_root is None:
@@ -33,12 +33,23 @@ def copy_prefix(
     for frame in sorted(frames):
         path = old_layout.context_snapshot(frame)
         if source.exists(path):
-            target.write_bytes(new_layout.context_snapshot(frame), source.read_bytes(path))
+            target.write_bytes(
+                new_layout.context_snapshot(frame), _renamed(source.read_bytes(path), new_root.name)
+            )
     steps = old_root / "steps"
     for folder in sorted(steps.iterdir()) if steps.is_dir() else []:
         number = folder.name.split("-", 1)[0]
         if folder.is_dir() and number.isdigit() and int(number) < cut:
             _link_tree(folder, new_root / "steps" / folder.name)
+
+
+def _renamed(snapshot: bytes, run_id: str) -> bytes:
+    """A context snapshot with the new run's id; nothing else changes."""
+    data = json.loads(snapshot)
+    if not isinstance(data, dict) or "run_id" not in data:
+        return snapshot
+    data["run_id"] = run_id
+    return (json.dumps(data, ensure_ascii=False) + "\n").encode()
 
 
 def _link_tree(source: Path, target: Path) -> None:
