@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from skein.engine import frames
+from skein.engine.controls import ran_lines
 from skein.engine.each import from_record
 from skein.engine.frames import Decision, Frame, PendingCall, RunState
 from skein.model.context import RunContext
@@ -287,6 +288,12 @@ def resume_run(
         if rebuilt.started is None or not rebuilt.committed:
             raise ResumeError("the run stopped before its START line finished; start a new run")
         top.index, rebuilt.started = 1, None
+    last = records[-1]
+    # A run that stopped after a line decides that line first; it does not stop again.
+    # After START, resume moves on without deciding it, so nothing is skipped.
+    replays = rebuilt.started is not None or rebuilt.returned is not None
+    rt.stop_skip = replays and last.get("type") == "run.paused" and last.get("stop") is not None
+    rt.ran = ran_lines(records, rebuilt.started)
     rt.journal.append("run.resumed")
     rt.emit(RUN_RESUMED, at=top)
     if rebuilt.started is not None:

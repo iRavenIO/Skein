@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,3 +42,22 @@ class Table:
 
 
 Binding = Literal | Reference | Template | Table
+
+
+def binding_text(binding: Binding) -> str:
+    """A bound parameter as the feature line writes it."""
+    if isinstance(binding, Literal):
+        return f"the value {json.dumps(binding.value, ensure_ascii=False)}"
+    if isinstance(binding, Reference):
+        mark = "?" if binding.optional else ""
+        # A reference to a line's outputs is written without its namespace.
+        parts = (
+            binding.path
+            if binding.namespace in ("ref", "unresolved")
+            else (binding.namespace, *binding.path)
+        )
+        return "{" + ".".join(parts) + mark + "}"
+    if isinstance(binding, Table):
+        return f"a table of {len(binding.rows)} rows with the columns {', '.join(binding.header)}"
+    text = "".join(part if isinstance(part, str) else binding_text(part) for part in binding.parts)
+    return f"the text {json.dumps(text, ensure_ascii=False)}"

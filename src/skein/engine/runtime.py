@@ -19,6 +19,7 @@ from skein.engine.frames import Frame, RunState
 from skein.env.masking import OUTPUT_MASKED
 from skein.env.settings import Resolved
 from skein.model.binding import Binding, Cell, Literal, Reference, Table, Template
+from skein.model.controls import Stop
 from skein.model.definitions import StepDef
 from skein.model.feature import Per
 from skein.model.job import HOOK_PHASES, RunInfo, StepJob
@@ -98,6 +99,13 @@ class EngineRuntime:
         self.rerun_interrupted = False
         self.dry_skipped: list[str] = []  # each line a dry run did not execute
         self.state: RunState | None = None  # set by the controller
+        # Run controls (docs/21): the stop of this session, whether the first decision is
+        # the line a stopped run paused after, what stopped the run, and the lines that ran.
+        self.stop: Stop | None = None
+        self.stop_skip = False
+        self.stopped: dict[str, Any] | None = None
+        self.ran: set[int] = set()
+        self.rerun_of: dict[str, Any] | None = None  # run.json `rerun_of` (docs/21)
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")

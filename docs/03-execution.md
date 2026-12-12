@@ -32,7 +32,9 @@ flowchart TB
     S2 -- yes --> RS
     RS --> N{"Top frame has a next line?"}
     N -- yes --> EX["Execute the line<br/>section 3"]
-    EX --> DEC["Decide what is next<br/>section 4"]
+    EX --> STOP{"A stop matches?<br/>(--to, --pause)"}
+    STOP -- yes --> PAUSE(["paused, exit 3<br/>run.paused with stop"])
+    STOP -- no --> DEC["Decide what is next<br/>section 4"]
     DEC --> N
     N -- no --> POP["End the frame<br/>keep its RETURN value"]
     POP --> ST{"Stack empty?"}
@@ -40,6 +42,10 @@ flowchart TB
     ST -- yes --> FIN["Emit run.finished to watchers<br/>wait for async watchers<br/>write run.json"]
     FIN --> EXIT(["passed: exit 0 · failed: exit 1"])
 ```
+
+### Stops
+
+A run control ([21](21-run-controls.md)) can pause the run after a line has run: `--to <stop>` the first time its line runs, `--pause` after every line (inside an outline, only during the first pass of each `RUN` line). A line has run when its outcome is committed and the engine is about to decide what comes next: the controller asks before every decision, also after `START` and when a called frame returns to its `RUN` line (a `RUN` line that only starts its call has not run). On a match the engine waits for async watchers, appends `run.paused` with `stop` (line, key, `by`), writes `run.json` with `stopped` and exits 3. The decision is left to resume (section 7). Every `run.json` records the session's `controls`: `{"to": <line or null>, "pause": <bool>}`.
 
 ### Jumps and calls
 
@@ -140,6 +146,7 @@ stateDiagram-v2
     planning --> running: plan ok
     running --> skipped: START step did not match
     running --> paused: a WAIT step is not done, mode exit
+    running --> paused: a stop matched (--to, --pause)
     paused --> running: skein resume
     running --> passed: entry frame ended, not marked failed
     running --> failed: unhandled failure, or global handler ran
@@ -181,7 +188,7 @@ How the engine waits depends on `--wait`:
 
 V1 has no server, so nothing calls `resume` by itself. In CI a scheduled job runs `skein resume --paused`, which checks every paused run once: done, then continue; still pending at or after the deadline, then follow the failure path; otherwise exit 3 again. The run store must survive between jobs (`[store] url` on a cache or a shared volume). Durable waits without this come with the server in phase 4.
 
-Resume uses exit mode unless `--wait block` is given; `[skein] wait` applies only to `run`. Before pausing, the engine waits for async watchers. Its last record is `run.paused`; it emits no `run.finished`. `run.json` includes `waiting`: line, step, text, deadline and next check.
+Resume uses exit mode unless `--wait block` is given; `[skein] wait` applies only to `run`. Before pausing, the engine waits for async watchers. Its last record is `run.paused`; it emits no `run.finished`. `run.json` includes `waiting`: line, step, text, deadline and next check. A run paused by a stop has `stopped` (line, key, `by`) instead of `waiting`, and its `run.paused` has `stop` instead of `waiting`; `skein runs --status paused` and `skein resume --paused` treat it like any paused run.
 
 ## 7. Resume
 
@@ -193,6 +200,10 @@ Resume uses exit mode unless `--wait block` is given; `[skein] wait` applies onl
 | `attempt.started` with no `attempt.finished` | in this order: (1) if `result.json` of that attempt exists, use it; (2) if the executor finds the job still running, wait for it; (3) if the step is **safe**, run the attempt again; (4) otherwise the line fails with reason `interrupted` and follows the failure path |
 | a hook job that did not finish | use its saved result or wait for its running job; otherwise run the hook again |
 | an unfinished watcher job | do not resume it; a gate runs again when its line starts again |
+
+A run that stopped after a line (section 2) resumes like a run that stopped after a commit: resume finishes deciding the stopped line and does not stop on it again. The old stop is not applied again; `skein resume <run-id> --to <stop>` or `--pause` sets a new one for the rest of the run. A line that already ran in the run does not stop `--to` again.
+
+`skein rerun <run> --from <stop>` makes a **new run** that reuses an old run up to the first time the stop line started ([21](21-run-controls.md#skein-rerun-run---from-stop)). It replans the feature as it is now with the old run's inputs, checks that every line started before the cut has the same line number and `line_hash` in the new plan (`P035` otherwise), copies the journal records before the cut (job ids and the plan hash of `run.started` rewritten for the new run), the context snapshots and the step folders they refer to, appends `run.resumed` and continues exactly as resume does. The old run is not changed.
 
 So safe steps run at least once, steps that are not safe at most once, and a step is declared `interrupted` only when the engine cannot know whether it ran. `--rerun-interrupted` overrides case (4) when the operator knows the effect did not happen. Every other way a run can break is in [15](15-failure-modes.md).
 
@@ -234,9 +245,14 @@ def run(plan, state, rt):
         state.stack = [root]
         rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
 
-    decision = state.decision
+        if plan.start is not None and stops((plan.start, outcome, root), state, rt):
+            return stopped(state, rt)
+
+    decision = state.decision  # set by resume for a line it must finish deciding
     state.decision = None
     while decision is not None:
+        if stops(decision, state, rt):
+            return stopped(state, rt)
         decision = frames.apply(decide.next(*decision, state, rt), state, rt)
 
     while state.stack:
@@ -252,6 +268,8 @@ def run(plan, state, rt):
                 return finish(state, "paused", rt)
             decision = line, outcome, frame
         while decision is not None:
+            if stops(decision, state, rt):  # a run control (docs/21)
+                return stopped(state, rt)
             action = decide.next(*decision, state, rt)
             decision = frames.apply(action, state, rt)
 
@@ -261,4 +279,4 @@ def run(plan, state, rt):
     return finish(state, status, rt)
 ```
 
-This pseudocode omits path bookkeeping and failure-message defaults. `guarded` is the controller's own safety net: a kind must not raise, and if one does, the line fails with reason `error` instead of the engine dying. Journal write failures escape this guard and stop the engine. `kind.execute` covers section 3 and commits on success. `decide.next` covers section 4. Nothing else in the engine reads routes or handlers. `finish` writes `context/root.json` for every run that is not paused; `run.json` has status and failure data, not outputs.
+This pseudocode omits path bookkeeping and failure-message defaults. `guarded` is the controller's own safety net: a kind must not raise, and if one does, the line fails with reason `error` instead of the engine dying. Journal write failures escape this guard and stop the engine. `kind.execute` covers section 3 and commits on success. `decide.next` covers section 4. Nothing else in the engine reads routes or handlers. `stops` (in `engine/controls.py`) is the check of section 2; `stopped` waits for async watchers and finishes as `paused`, leaving the decision to resume. `finish` writes `context/root.json` for every run that is not paused; `run.json` has status and failure data, not outputs.

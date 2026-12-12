@@ -20,15 +20,16 @@ skein/
 │
 ├── src/skein/
 │   ├── __init__.py                  # public names: Skein, Start, Given, When, Then, Wait, Watch, start, given, when, then, wait, watch, Result, Retry, File, Driver, capability, Settings, setting, StepLog, Rows, Slice, Chunk, INTERFACE
-│   ├── api.py                       # Skein, PlanResult, Run, Description
-│   ├── cli.py                       # argument parsing only
+│   ├── api.py                       # Skein, PlanResult, Run, Description; run, resume, rerun, show
+│   ├── cli.py                       # argument parsing, the --pause prompt, command packages (skein.commands)
 │   │
 │   ├── model/                       # layer 0: data and protocols, no I/O
 │   │   ├── __init__.py
 │   │   ├── feature.py               # Feature, Scenario, Per, Line, SubLines, Route, Condition, ROOT
 │   │   ├── binding.py               # Reference, Literal, Template, Table, Binding
 │   │   ├── definitions.py           # StepDef, DriverDef, CapabilityDef
-│   │   ├── plan.py                  # Plan, BoundLine, Binding, Problem
+│   │   ├── plan.py                  # Plan, BoundLine (line_hash), Binding, Problem, executes
+│   │   ├── controls.py              # Stop: --to and --pause (docs/21)
 │   │   ├── result.py                # Result, Outcome, Failure, WaitState, FrameRequest
 │   │   ├── job.py                   # StepJob, RunInfo
 │   │   ├── context.py               # RunContext
@@ -60,6 +61,8 @@ skein/
 │   │   ├── journal.py               # append, replay
 │   │   ├── lock.py                  # one engine per run
 │   │   ├── snapshots.py             # context/<frame>.json
+│   │   ├── prefix.py                # copy the start of a run for rerun --from
+│   │   ├── show.py                  # skein show: read a run, Shown
 │   │   ├── runlog.py                # JsonlSink, RunLog: the run log
 │   │   └── logs.py                  # skein.log, step.log, console prefixing
 │   │
@@ -68,6 +71,7 @@ skein/
 │   │   ├── step.py                  # the decorators start, given, when, then, wait, watch and their base classes; Retry, File
 │   │   ├── result.py                # Result helpers
 │   │   ├── driver.py                # Driver, capability, the driver store
+│   │   ├── command.py               # Command: the protocol of skein.commands
 │   │   ├── patterns.py              # compile a pattern, parameter types
 │   │   ├── fakes.py                 # fake(Contract, …): the generic fake builder
 │   │   ├── contract.py              # shared step contract hash
@@ -124,6 +128,7 @@ skein/
 │   │   ├── checks.py                # names, loops, handlers, drivers, env, tags, retry, dry run
 │   │   ├── validation.py            # strict import scanning and root-aware file checks
 │   │   ├── lock.py                  # skein.lock
+│   │   ├── stops.py                 # stops (P033, P034) and line hashes
 │   │   └── plan.py                  # plan(feature, registry, inputs, env, …) -> (Plan | None, problems)
 │   │
 │   ├── engine/                      # layer 6
@@ -134,6 +139,8 @@ skein/
 │   │   ├── decide.py                # routes, loop caps, handlers: the only place
 │   │   ├── runtime.py               # implements the Runtime protocol
 │   │   ├── events.py                # the bus, gates, async watchers
+│   │   ├── controls.py              # stops in the run loop (--to, --pause)
+│   │   ├── rerun.py                 # rerun --from: the cut and P035
 │   │   └── resume.py                # rebuild state from the journal
 │   │
 │   ├── rows/                        # reads list files: `index`, `read`, `FORMATS`, `format_of`; above sdk/
@@ -221,7 +228,12 @@ inline = "skein.executors.inline:InlineExecutor"
 skein = "skein.testing.plugin"
 ```
 
-A step package registers its modules under `skein.steps`; a driver package registers its contracts under `skein.drivers`.
+A step package registers its modules under `skein.steps`; a driver package registers its contracts under `skein.drivers`. A command package (such as `skein-tools`) registers commands under `skein.commands`; the entry point's name is the command's name and its object follows `skein.sdk.Command` ([21](21-run-controls.md#command-packages-skeincommands)):
+
+```toml
+[project.entry-points."skein.commands"]
+init = "skein_tools.init:command"
+```
 
 ## A project that uses Skein
 

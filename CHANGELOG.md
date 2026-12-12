@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+Run controls and command packages ([docs/21](docs/21-run-controls.md)). Not published to PyPI; the reports are `tasks/reports/T14.*.md`. The feature language, the step contract, the drivers' contract and the interface number (0) do not change; runs made by 0.2.x resume as before.
+
+### Added
+
+- Stops: a line number or a key names a step or `RUN` line; `P033` (no such line, the hint lists the keys) and `P034` (a line the engine does not execute). `line_hash` for every line in `plan.json`, not part of the plan hash. (T14.1)
+- `skein run --to <stop>` and `skein resume --to <stop>`: pause after the line has run for the first time (exit 3, `run.paused` with `stop`, `run.json` `stopped`); `controls` in every `run.json`; `Skein.run(..., stop=)`, `Skein.resume(..., stop=)`, `Run.stopped`, `Skein.resolve_stop`, `skein.model.controls.Stop`. (T14.2)
+- `skein run --pause` and `skein resume --pause`: one line at a time; in a terminal, Enter, `c`, `s` and `q`; without one, exit 3 after each line; inside an outline, only in pass 1. (T14.3)
+- `skein rerun <run|last> --from <stop>`: a new run that reuses an old run up to the first time a line started; `P035` for a line before the cut that changed; `rerun_of` in `run.json`; `Skein.rerun`. (T14.4)
+- `skein show [<run|last>] [<stop>] [--pass N] [--log] [--json]`: what a run did, or one line in full; `Skein.show`, `Shown`; `skein resume last`. (T14.5)
+- Command packages: the entry point group `skein.commands` and `skein.sdk.Command`; `skein --help` lists the added commands. (T14.6)
+
 ## 0.2.2
 
 Not published to PyPI. The interface stays 0 (see `docs/DECISIONS.md`).
