@@ -53,6 +53,7 @@ from skein.registry.settings import (
     used_bindings,
 )
 from skein.sdk.driver import Driver
+from skein.sdk.loading import project_step_files
 from skein.sdk.settings import settings_defs
 from skein.services.log import ADDRESS as LOG_ADDRESS
 from skein.services.log import LogSettings
@@ -528,9 +529,18 @@ class Skein:
                 if isinstance(resolved, Problem):
                     raise ValueError(f"{resolved.code} {resolved.message}")
                 line = resolved[0]
-            return read_run(folder, line, pass_)
+            return read_run(folder, line, pass_, self._step_files())
         except (OSError, KeyError) as error:
             raise ValueError(f"run {run_id} cannot be read: {error}") from None
+
+    def _step_files(self) -> dict[str, str]:
+        """The project's step files by the module name their steps' ids carry."""
+        root = Path(self.root)
+        found: dict[str, str] = {}
+        for entry in self.config.step_sources:
+            if entry.endswith("/") or (root / entry).is_dir():
+                found.update(project_step_files(root / entry, root))
+        return found
 
     def last_run(self) -> str | None:
         """The newest run in the run store, by id (`last`)."""

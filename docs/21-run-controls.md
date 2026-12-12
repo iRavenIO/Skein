@@ -106,7 +106,7 @@ inputs: tickets · rerun of 20261212-094400-77c2 from line 14 · stopped after l
 
 One row per execution, in order; inside an outline, the rows of pass 1 only, and the `RUN` row counts the passes. Status is one of `passed`, `failed`, `skipped` (dry run), `cached` (from the result cache) or `running`. Each output value is cut at 60 characters; a `File` shows its path; `Rows` shows its count.
 
-With a stop, `show` prints everything about that line: for each execution of it (every pass, with its pass number and item; `--pass <n>` picks one), the step id and bindings, every attempt (time, code, reason, message), the outputs in full (pretty JSON, each value cut at 64 KiB with a note), the files with their sizes and paths, and the last 40 lines of each attempt's `step.log` (`--log` prints all of it). Secrets are already masked in the run store.
+With a stop, `show` prints everything about that line: for each execution of it (every pass, with its pass number and item; `--pass <n>` picks one), the step (a project step as its file and name, `steps/s.py:double`; a package step by its id; `--json` has the full `step_id` of every execution) and bindings, every attempt (time, code, reason, message), the outputs in full (pretty JSON, each value cut at 64 KiB with a note), the files with their sizes and paths, and the last 40 lines of each attempt's `step.log` (`--log` prints all of it). Secrets are already masked in the run store.
 
 `skein resume` also accepts `last`.
 

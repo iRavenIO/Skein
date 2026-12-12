@@ -21,7 +21,7 @@ from skein.sdk import rules as rules_module
 from skein.sdk.contract import step_hash
 from skein.sdk.driver import Driver, DriverError, DriverStore, map_strings
 from skein.sdk.fakes import fake
-from skein.sdk.loading import load_folder, load_symbol
+from skein.sdk.loading import PROJECT_MODULE, load_folder, load_symbol
 from skein.sdk.settings import Settings, build_settings
 from skein.sdk.step import Step
 from skein.storage.store import RunStore
@@ -80,7 +80,7 @@ def cache_key_of(
 
 def _step(identifier: str, project: Path, job: StepJob) -> type[Step]:
     value: object
-    if identifier.startswith("_skein_project_"):
+    if identifier.startswith(PROJECT_MODULE):
         # Folder steps use private module ids; load their source folder before lookup.
         source = project / job.options.get("step_source", "steps/")
         classes, problems = load_folder(source, project)

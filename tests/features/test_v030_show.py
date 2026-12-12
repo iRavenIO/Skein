@@ -193,3 +193,29 @@ def test_show_on_the_command_line(
     assert cli(root, monkeypatch, "show", "last", "99") == 2
     assert "P033" in capsys.readouterr().out
     assert cli(root, monkeypatch, "resume", "last") == 0
+
+
+def test_the_line_view_names_a_project_step_by_its_file(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    sk = skein(root)
+    run = sk.run(write(root, THREE), {"a": "x"}, executor="inline")
+    shown = sk.show(str(run.id), "4")
+    text = shown.text()
+    assert "step: steps/steps.py:work\n" in text
+    assert "_skein_project_" not in text
+    full = shown.json()["executions"][0]["step_id"]
+    assert full.startswith("_skein_project_") and full.endswith(":work")
+
+
+def test_the_line_view_keeps_the_id_of_a_package_step(tmp_path: Path) -> None:
+    root = copy_sample(tmp_path)  # its steps come from the package skein_sample
+    sk = skein(root)
+    path = root / "features/dry.feature"
+    path.write_text("FEATURE: Dry\n  SCENARIO: Main\n    THEN comment hello on 42\n")
+    run = sk.run(path, dry_run=True)
+    assert run.status == "passed", run.explain()
+    bound = next(b for b in sk.show(str(run.id)).plan.lines if b.step_id)
+    assert not bound.step_id.startswith("_skein_project_")  # type: ignore[union-attr]
+    shown = sk.show(str(run.id), "3")
+    assert f"step: {bound.step_id}\n" in shown.text()
+    assert shown.json()["executions"][0]["step_id"] == bound.step_id

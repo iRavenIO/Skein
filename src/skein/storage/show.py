@@ -92,6 +92,14 @@ class Shown:
     executions: list[Execution]
     line: int | None = None  # with a stop: the line shown in full
     pass_: int | None = None
+    step_files: dict[str, str] = field(default_factory=dict)  # project module -> file
+
+    def step_text(self, step_id: str | None) -> str:
+        """A project step as `<file>:<name>` (`steps/s.py:double`); any other id as it is."""
+        if step_id is None:
+            return "RUN"
+        module, _, name = step_id.rpartition(":")
+        return f"{self.step_files[module]}:{name}" if module in self.step_files else step_id
 
     @property
     def rows(self) -> list[Execution]:
@@ -169,7 +177,7 @@ class Shown:
                 where += f" · pass {execution.passes[-1]}, item {_short(execution.item, 60)}"
             lines.append(f"{where} · {execution.state} · {execution.seconds:.1f} s")
             if bound is not None:
-                lines.append(f"step: {bound.step_id or 'RUN'}")
+                lines.append(f"step: {self.step_text(bound.step_id)}")
                 for name, value in bound.params.items():
                     lines.append(f"  {name}: {binding_text(value)}")
             for attempt in execution.attempts:
@@ -210,6 +218,7 @@ class Shown:
                     "line": e.line,
                     "key": e.key,
                     "step": e.step,
+                    "step_id": getattr(_bound(self.plan, e.line), "step_id", None),
                     "status": e.state,
                     "tries": e.tries,
                     "seconds": e.seconds,
@@ -234,13 +243,19 @@ class Shown:
         }
 
 
-def read_run(folder: Path, line: int | None = None, pass_: int | None = None) -> Shown:
-    """Build `Shown` from a run folder. Raises `OSError` or `ValueError` when the run's
-    files cannot be read."""
+def read_run(
+    folder: Path,
+    line: int | None = None,
+    pass_: int | None = None,
+    step_files: dict[str, str] | None = None,
+) -> Shown:
+    """Build `Shown` from a run folder. `step_files` names the files of project steps by
+    their module. Raises `OSError` or `ValueError` when the run's files cannot be read."""
     data = json.loads((folder / "run.json").read_text())
     plan = from_json(Plan, json.loads((folder / "plan.json").read_text()))
     records = list(Journal(folder / "journal.jsonl").read())
-    return Shown(folder.name, folder, data, plan, _executions(plan, records), line, pass_)
+    executions = _executions(plan, records)
+    return Shown(folder.name, folder, data, plan, executions, line, pass_, step_files or {})
 
 
 def plan_of(folder: Path) -> Plan:

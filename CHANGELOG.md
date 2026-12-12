@@ -5,6 +5,7 @@
 ### Fixed
 
 - `skein show` of a rerun counted its time from the old run's start; the copied `run.started` now has the rerun's own start time.
+- `skein show <run> <line>` named a project step by its private module id (`_skein_project_<hash>:double`); it now shows `steps/s.py:double`. `--json` has the full `step_id`.
 
 ## 0.3.0
 
