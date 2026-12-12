@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+Not published to PyPI. The interface stays 0 (see `docs/DECISIONS.md`).
+
+### Added
+
+- Drivers declare their optional features: `Driver.features`, read by a step as `ctx.drivers.<name>.features`, and lint rule `L027` that checks them. `skein-drivers-model` 0.2.0 needs it. (T8.1 of skein-drivers)
+
 ## 0.2.1
 
 The language of 0.2.1 ([docs/20](docs/20-language-0.2.1.md), now held by
