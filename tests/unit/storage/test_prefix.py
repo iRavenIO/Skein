@@ -58,3 +58,44 @@ def test_job_ids_in_the_copied_journal_name_the_new_run(tmp_path: Path) -> None:
     (copied,) = Journal(new / "journal.jsonl").read()
     assert copied["job_id"] == f"{new.name}/1/run/1"
     assert copied["job"] == {"job_id": f"{new.name}/1/run/1", "run_id": new.name}
+
+
+def test_copied_context_snapshots_name_the_new_run(tmp_path: Path) -> None:
+    old, new = tmp_path / "20261212-100000-aaaa", tmp_path / "20261212-110000-bbbb"
+    (old / "context").mkdir(parents=True)
+    snapshot = {
+        "run_id": old.name,
+        "frame": "root",
+        "version": 2,
+        "outputs": {"one": {"value": f"{old.name} stays in a value"}},
+    }
+    (old / "context/root.json").write_text(json.dumps(snapshot))
+    records = [{"seq": 1, "ts": "t", "type": "run.started", "plan_hash": "h", "inputs": {}}]
+    copy_prefix(DirectoryStore(old), DirectoryStore(new), records, cut=1)
+    copied = json.loads((new / "context/root.json").read_text())
+    assert copied == {**snapshot, "run_id": new.name}
+    assert json.loads((old / "context/root.json").read_text()) == snapshot  # not changed
+
+
+def test_a_rerun_leaves_no_snapshot_of_the_old_run(tmp_path: Path) -> None:
+    from skein import Skein
+    from tests.support.v021 import project, write
+
+    root = project(tmp_path)
+    sk = Skein(root, runs=root / "runs")
+    feature = write(
+        root,
+        "  RUN [Each item]\n    AS [passes]\n"  # line 2: its passes have frames of their own
+        "  THEN work {input.a}\n    AS [after]\n"  # line 4
+        "\n  SCENARIO OUTLINE: Each item\n    THEN work {item}\n      AS [echoed]\n"
+        "    RETURN {echoed.value}\n\n    PER [item] IN {input.items}\n",
+    )
+    old = sk.run(feature, {"a": "x", "items": ["p", "q"]}, executor="inline")
+    assert old.status == "passed", old.explain()
+    new = sk.rerun(str(old.id), "4", executor="inline")
+    assert new.status == "passed", new.explain()
+    assert new.dir is not None
+    snapshots = sorted((new.dir / "context").glob("*.json"))
+    assert len(snapshots) > 1
+    for path in snapshots:
+        assert json.loads(path.read_text())["run_id"] == new.id, path.name

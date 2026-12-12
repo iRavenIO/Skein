@@ -16,9 +16,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from skein.api import controls
+from skein.api.controls import _Rerun
+from skein.api.results import ConfigEntry as ConfigEntry
+from skein.api.results import ConfigReport as ConfigReport
+from skein.api.results import Description as Description
+from skein.api.results import PlanResult as PlanResult
+from skein.api.results import Run as Run
+from skein.api.results import _config_entries
 from skein.engine import controller
 from skein.engine.frames import RunState
-from skein.engine.rerun import check_prefix, cut_index, old_line_hashes
 from skein.engine.resume import ResumeError, resume_run
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
@@ -31,20 +38,16 @@ from skein.model.context import RunContext
 from skein.model.controls import Stop
 from skein.model.definitions import StepDef
 from skein.model.feature import Location
-from skein.model.job import HOOK_PHASES
-from skein.model.plan import BoundLine, Plan, Problem
+from skein.model.plan import Plan, Problem
 from skein.model.protocols import Executor
 from skein.model.result import Failure
 from skein.model.serialize import from_json, to_json
-from skein.model.settings import leaves
 from skein.planner.dataflow import line_references
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_feature
 from skein.planner.plan import steps_of
-from skein.planner.stops import resolve_stop
 from skein.planner.validation import check_step_imports
 from skein.registry import Registry
-from skein.registry.catalog import step_markdown
 from skein.registry.settings import (
     resolve_binding,
     resolve_bindings,
@@ -59,174 +62,8 @@ from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.lock import RunLock, RunLocked
 from skein.storage.logs import Console, append_log, summary_lines
-from skein.storage.prefix import copy_prefix
-from skein.storage.show import Shown, plan_of, read_run
+from skein.storage.show import Shown
 from skein.storage.store import DirectoryStore, open_store
-
-
-@dataclass(frozen=True)
-class PlanResult:
-    """What `Skein.plan` answers: the plan, and why it is or is not usable."""
-
-    path: Path
-    plan: Plan | None
-    problems: tuple[Problem, ...] = ()
-
-    @property
-    def ok(self) -> bool:
-        return not self.problems
-
-    @property
-    def lines(self) -> tuple[BoundLine, ...]:
-        return self.plan.lines if self.plan else ()
-
-    @property
-    def required_inputs(self) -> tuple[str, ...]:
-        return self.plan.required_inputs if self.plan else ()
-
-
-@dataclass(frozen=True)
-class ConfigEntry:
-    """One setting: its address, the value (`***` for a secret) and where it came from."""
-
-    address: str
-    type: str
-    value: Any
-    source: str  # file, env, default or missing
-    secret: bool
-    doc: str
-
-
-@dataclass(frozen=True)
-class ConfigReport:
-    entries: tuple[ConfigEntry, ...]
-    problems: tuple[Problem, ...]
-
-
-def _config_entries(
-    where: str, defs: tuple[Any, ...], found: Any, environment: Mapping[str, str]
-) -> list[ConfigEntry]:
-    entries: list[ConfigEntry] = []
-    for path, item in leaves(defs):
-        dotted = ".".join(path)
-        value: Any = found.values
-        for part in path:
-            value = value.get(part) if isinstance(value, dict) else None
-        source = found.sources.get(dotted, "missing")
-        if item.secret:
-            variable = found.secret_env.get(dotted)
-            value = "***" if variable and environment.get(variable) else None
-        entries.append(
-            ConfigEntry(f"{where}.{dotted}", item.type, value, source, item.secret, item.doc)
-        )
-    return entries
-
-
-@dataclass(frozen=True)
-class Run:
-    """A finished, paused or refused run."""
-
-    id: str | None
-    dir: Path | None
-    status: str
-    exit_status: int
-    path: tuple[str, ...] = ()
-    problems: tuple[Problem, ...] = ()
-    failure: Failure | None = None
-    context: RunContext | None = field(default=None, repr=False)
-    reason: str | None = None  # why the START step skipped the run
-    log_file: Path | None = field(default=None, repr=False)  # the run log (docs/17)
-    # docs/21: the line a stop paused the run after: `line`, `key`, `by` ("to" or "pause"),
-    # and `passes` and `failed` after the RUN line of an outline. None otherwise.
-    stopped: dict[str, Any] | None = None
-
-    @property
-    def log(self) -> list[dict[str, Any]]:
-        """The records of the run log, in order. Empty when the run wrote none."""
-        if self.log_file is None or not self.log_file.is_file():
-            return []
-        records: list[dict[str, Any]] = []
-        for line in self.log_file.read_text(encoding="utf-8").splitlines():
-            with suppress(ValueError):
-                records.append(json.loads(line))
-        return records
-
-    def outputs(self, ref: str) -> dict[str, Any]:
-        """The committed outputs of one key: the name of a line of the root scope, or
-        `<scenario>.<name>` for a line of any other scenario (docs/20 · Context keys)."""
-        if self.context is None or ref not in self.context.outputs:
-            raise KeyError(f"no outputs for {ref!r}")
-        return dict(self.context.outputs[ref])
-
-    @property
-    def executions(self) -> list[dict[str, Any]]:
-        """Every line execution, with its attempts and results, from the journal."""
-        if self.dir is None or not (self.dir / "journal.jsonl").exists():
-            return []
-        found: dict[int, dict[str, Any]] = {}
-        for record in Journal(self.dir / "journal.jsonl").read():
-            if record["type"] == "line.started":
-                found[record["execution"]] = {
-                    "execution": record["execution"],
-                    "frame": record["frame"],
-                    "line": record["line"],
-                    "attempts": [],
-                    "hooks": [],
-                    "outputs": None,
-                    "started": record.get("ts"),
-                    "ended": record.get("ts"),
-                }
-            elif record["type"] in ("attempt.started", "attempt.finished", "hook.finished"):
-                _, execution, phase, attempt = record["job_id"].rsplit("/", 3)
-                if int(execution) not in found:
-                    continue  # a watcher job: its own execution, not a line
-                group = "hooks" if phase in HOOK_PHASES else "attempts"
-                attempts = found[int(execution)][group]
-                entry = next((a for a in attempts if a["job_id"] == record["job_id"]), None)
-                if entry is None:
-                    entry = {
-                        "job_id": record["job_id"],
-                        "phase": phase,
-                        "attempt": int(attempt),
-                        "result": None,
-                    }
-                    attempts.append(entry)
-                if record["type"] != "attempt.started":
-                    entry["result"] = record["result"]
-                    found[int(execution)]["ended"] = record.get("ts")
-            elif record["type"] == "commit" and found:
-                found[max(found)]["outputs"] = record["outputs"]
-                found[max(found)]["ended"] = record.get("ts")
-        return list(found.values())
-
-    def explain(self) -> str:
-        """A readable account of the run: where it went and the failing step's log."""
-        lines = [f"run {self.id}: {self.status} (exit status {self.exit_status})"]
-        lines += [f"  {problem.code} {problem.message}" for problem in self.problems]
-        if self.dir is not None:
-            lines.append(f"folder: {self.dir}")
-        if self.path:
-            lines.append("path: " + " > ".join(self.path))
-        if self.failure is not None:
-            lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
-        if self.reason is not None:
-            lines.append(f"skipped: {self.reason}")
-        failing = next(
-            (
-                execution
-                for execution in reversed(self.executions)
-                if execution["attempts"]
-                and (execution["attempts"][-1]["result"] or {}).get("code", 1) == 1
-            ),
-            None,
-        )
-        if failing is not None and self.dir is not None:
-            attempt = failing["attempts"][-1]
-            for log in sorted(self.dir.glob(f"steps/{failing['execution']:04d}-*/*/step.log")):
-                if log.parent.name == f"attempt-{attempt['attempt']}":
-                    lines.append(f"log of {log.parent.parent.name}:")
-                    lines += ["  " + text for text in log.read_text().splitlines()]
-        return "\n".join(lines)
 
 
 @dataclass
@@ -512,30 +349,15 @@ class Skein:
         `skein show`). Reads the run store only and takes no lock. The stop is resolved
         against the run's own `plan.json`. Raises `ValueError` for an unknown run or an
         empty run store, and for a stop that names no line of the run."""
-        if run_id == "last":
-            found = self.last_run()
-            if found is None:
-                raise ValueError(f"no runs in {self.runs_dir()}")
-            run_id = found
-        folder = self.runs_dir() / run_id
-        if not (folder / "run.json").is_file():
-            raise ValueError(f"no run {run_id!r} in {self.runs_dir()}")
-        line: int | None = None
-        try:
-            if stop is not None:
-                resolved = resolve_stop(plan_of(folder), stop)
-                if isinstance(resolved, Problem):
-                    raise ValueError(f"{resolved.code} {resolved.message}")
-                line = resolved[0]
-            return read_run(folder, line, pass_)
-        except (OSError, KeyError) as error:
-            raise ValueError(f"run {run_id} cannot be read: {error}") from None
+        return controls.show(self, run_id, stop, pass_)
+
+    def _step_files(self) -> dict[str, str]:
+        """The project's step files by the module name their steps' ids carry."""
+        return controls.step_files(self)
 
     def last_run(self) -> str | None:
         """The newest run in the run store, by id (`last`)."""
-        folder = self.runs_dir()
-        found = sorted(p.parent.name for p in folder.glob("*/run.json")) if folder.is_dir() else []
-        return found[-1] if found else None
+        return controls.last_run(self)
 
     def rerun(
         self,
@@ -551,63 +373,16 @@ class Skein:
         """A new run that reuses `run_id` up to the first time the line `frm` started, and
         runs the feature as it is now from that line (docs/21 · `skein rerun`). The old run
         is not changed. `run_id` may be `last`."""
-        if run_id == "last":
-            run_id = self.last_run() or ""
-        old_dir = self.runs_dir() / run_id
-        if not run_id or not (old_dir / "run.json").is_file():
-            problem = Problem("R001", f"no run {run_id!r} in {self.runs_dir()}")
-            return Run(run_id or None, None, "invalid", 2, problems=(problem,))
-        old_store = open_store(f"file://{self.runs_dir()}", run_id)
-        old_lock = RunLock(RunLayout(run_id, old_store))
-        try:
-            old_lock.acquire()
-        except RunLocked:
-            problem = Problem("R002", f"run {run_id} is locked", hint="Wait for it to finish.")
-            return Run(run_id, old_dir, "invalid", 2, problems=(problem,))
-        new_lock: RunLock | None = None
-        try:
-            prepared = self._prepare_rerun(run_id, old_dir, frm, driver_objects)
-            if isinstance(prepared, Run):
-                return prepared
-            built, registry = prepared.plan, prepared.registry
-            new_id = new_run_id()
-            store = open_store(f"file://{self.runs_dir()}", new_id)
-            new_lock = RunLock(RunLayout(new_id, store))
-            new_lock.acquire()
-            # The folder has no run.json until the copy is done: `skein runs` ignores it.
-            copy_prefix(old_store, store, prepared.records, prepared.cut)
-        finally:
-            old_lock.release()
-
-        def setup(rt: EngineRuntime) -> RunState:
-            store.write_bytes(
-                rt.layout.plan_json,
-                (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
-            )
-            # The copied journal, with job ids in the new run's id.
-            copied = list(Journal(rt.layout.journal, store).read())
-            state = resume_run(built, copied, rt)
-            controller.write_run_json(rt, state, "running", None)
-            return state
-
-        try:
-            return self._drive(
-                built,
-                registry,
-                store,
-                executor,
-                driver_objects,
-                console,
-                self.wait or self.config.wait,
-                setup,
-                prepared.dry_run,
-                new_lock,
-                cache=self.config.cache if cache is None else cache,
-                stop=stop,
-                rerun_of=prepared.rerun_of,
-            )
-        finally:
-            new_lock.release()
+        return controls.rerun(
+            self,
+            run_id,
+            frm,
+            stop=stop,
+            cache=cache,
+            console=console,
+            executor=executor,
+            driver_objects=driver_objects,
+        )
 
     def _prepare_rerun(
         self,
@@ -617,61 +392,7 @@ class Skein:
         driver_objects: Mapping[str, Driver] | None,
     ) -> _Rerun | Run:
         """Check the old run and the new plan; the records to copy, with the new plan hash."""
-
-        def refused(code: str, message: str, hint: str | None = None) -> Run:
-            problem = Problem(code, message, hint=hint)
-            return Run(None, None, "invalid", 2, problems=(problem,))
-
-        try:
-            data = json.loads((folder / "run.json").read_text())
-            records = list(Journal(folder / "journal.jsonl").read())
-            old_plan = json.loads((folder / "plan.json").read_text())
-        except (OSError, ValueError) as error:
-            return refused("R006", f"run {run_id} cannot be read: {error}")
-        if data.get("status") not in ("passed", "failed", "skipped", "paused"):
-            return refused("R003", f"run {run_id} is running", "Wait for it, or resume it.")
-        old = old_line_hashes(old_plan)
-        if old is None:
-            return refused(
-                "R003",
-                f"run {run_id} was made by skein before 0.3.0; start a new run",
-                "Its plan.json has no line hashes, so its lines cannot be compared.",
-            )
-        registry = self._registry_with(driver_objects)
-        inputs = records[0].get("inputs", {}) if records else {}
-        planned = self._plan(
-            data["feature"], inputs, registry, bool(data.get("dry_run")), data.get("sample")
-        )
-        if planned.plan is None or planned.problems:
-            return Run(None, None, "invalid", 2, problems=planned.problems)
-        built = planned.plan
-        try:
-            source: str | None = planned.path.read_text()
-        except (OSError, UnicodeError):
-            source = None
-        found = resolve_stop(built, frm, source)
-        if isinstance(found, Problem):
-            return Run(None, None, "invalid", 2, problems=(found,))
-        line, key = found
-        if built.start is not None and built.start.line.location.line == line:
-            return refused("R003", f"line {line} is the START line; start a new run")
-        cut = cut_index(records, line)
-        if cut is None:
-            return refused("R003", f"line {line} did not run in {run_id}")
-        changed = check_prefix(records[:cut], old, built, run_id)
-        if changed is not None:
-            return Run(None, None, "invalid", 2, problems=(changed,))
-        copied = [dict(record) for record in records[:cut]]
-        copied[0]["plan_hash"] = built.hash  # resume of the new run compares with its plan
-        rerun_of = {"run": run_id, "from": {"line": line, "key": key}}
-        return _Rerun(
-            built,
-            registry,
-            copied,
-            int(records[cut]["execution"]),
-            bool(data.get("dry_run")),
-            rerun_of,
-        )
+        return controls.prepare_rerun(self, run_id, folder, frm, driver_objects)
 
     def resolve_stop(
         self,
@@ -682,24 +403,7 @@ class Skein:
     ) -> tuple[int, str | None] | Problem:
         """The line number and key a stop names (docs/21 · Stops), or the problem: against a
         feature file as it is now, or against the feature of a run with that run's inputs."""
-        if run_id is not None:
-            folder = self.runs_dir() / run_id
-            try:
-                data = json.loads((folder / "run.json").read_text())
-                first = next(iter(Journal(folder / "journal.jsonl").read()), {})
-            except (OSError, ValueError) as error:
-                return Problem("R001", f"run {run_id} cannot be read: {error}")
-            feature, inputs = data["feature"], first.get("inputs", {})
-        if feature is None:
-            raise ValueError("give a feature or a run id")
-        planned = self.plan(feature, inputs)
-        if planned.plan is None:
-            return planned.problems[0] if planned.problems else Problem("P005", "no plan")
-        try:
-            source = planned.path.read_text()
-        except (OSError, UnicodeError):
-            source = None
-        return resolve_stop(planned.plan, text, source)
+        return controls.resolve_stop(self, text, feature, run_id, inputs)
 
     def _drive(
         self,
@@ -1024,38 +728,6 @@ class Skein:
 
     def steps_of(self, built: Plan) -> dict[str, StepDef]:
         return steps_of(built, self.registry)
-
-
-@dataclass(frozen=True)
-class _Rerun:
-    """What `Skein.rerun` checked: the new plan, the records to copy and where to cut."""
-
-    plan: Plan
-    registry: Registry
-    records: list[dict[str, Any]]
-    cut: int  # the execution number of the cut line; earlier step folders are copied
-    dry_run: bool
-    rerun_of: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class Description:
-    """What `Skein.describe` answers: the step's catalog entry, and for a line how each
-    parameter is bound."""
-
-    step: dict[str, Any] | None
-    bindings: dict[str, str] = field(default_factory=dict)
-    problems: tuple[Problem, ...] = ()
-
-    def markdown(self) -> str:
-        if self.step is None:
-            return ""
-        lines = step_markdown(self.step)
-        if self.bindings:
-            lines += ["| Parameter | Bound to |", "|---|---|"]
-            lines += [f"| {name} | {value} |" for name, value in self.bindings.items()]
-            lines.append("")
-        return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def _line_feature(text: str, folder: Path) -> Path:

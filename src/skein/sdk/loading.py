@@ -57,6 +57,30 @@ def collect_steps(module: ModuleType) -> list[type[Step]]:
     ]
 
 
+PROJECT_MODULE = "_skein_project_"
+
+
+def project_module(file: Path) -> str:
+    """The private module name a step file of a project folder is loaded as: the same file
+    gives the same name in the planner and in the worker."""
+    return PROJECT_MODULE + hashlib.sha256(str(file.resolve()).encode()).hexdigest()
+
+
+def project_step_files(folder: Path, root: Path) -> dict[str, str]:
+    """module name -> the file's path relative to `root`, for every step file of `folder`."""
+    if not folder.is_dir():
+        return {}
+    found = {}
+    for file in sorted(folder.glob("*.py")):
+        if not file.name.startswith("_"):
+            try:
+                shown = file.resolve().relative_to(root.resolve()).as_posix()
+            except ValueError:
+                shown = str(file)
+            found[project_module(file)] = shown
+    return found
+
+
 def load_folder(folder: str | Path, root: str | Path) -> tuple[list[type[Step]], list[Problem]]:
     steps: list[type[Step]] = []
     problems = []
@@ -74,7 +98,7 @@ def load_folder(folder: str | Path, root: str | Path) -> tuple[list[type[Step]],
         for file in sorted(path.glob("*.py")):
             if file.name.startswith("_"):
                 continue
-            name = "_skein_project_" + hashlib.sha256(str(file.resolve()).encode()).hexdigest()
+            name = project_module(file)
             try:
                 spec = importlib.util.spec_from_file_location(name, file)
                 if spec is None or spec.loader is None:

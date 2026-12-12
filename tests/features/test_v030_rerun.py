@@ -177,3 +177,70 @@ def test_rerun_last_from_the_command_line(
     new_id = next(p.name for p in (root / ".runs").iterdir() if p.name != old_id)
     assert f"stopped after line 6 [three]; continue: skein resume {new_id}" in out
     assert main(["rerun", "nothing", "--from", "6"]) == 2
+
+
+def _shift_journal(folder: Path, hours: int) -> None:
+    """Move every time of a run's journal back, as if the run were made `hours` ago."""
+    from datetime import datetime, timedelta
+
+    path = folder / "journal.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    for record in records:
+        then = datetime.fromisoformat(record["ts"]) - timedelta(hours=hours)
+        record["ts"] = then.isoformat()
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def test_the_duration_of_a_rerun_starts_with_the_rerun(tmp_path: Path) -> None:
+    root, sk, old = first_run(tmp_path)
+    assert old.dir is not None
+    _shift_journal(old.dir, 1)  # the old run was an hour ago
+    old_started = journal(old)[0]["ts"]
+    old_line_2 = next(r["ts"] for r in journal(old) if r["type"] == "line.started")
+    new = sk.rerun(old.id, "6", executor="inline")
+    assert new.status == "passed", new.explain()
+    shown = sk.show(str(new.id))
+    assert shown.json()["seconds"] < 60  # not the hour since the old run began
+    assert "· 3600" not in shown.text() and shown.header()[0].endswith(" s")
+    data = json.loads((new.dir / "run.json").read_text())  # type: ignore[operator]
+    assert data["started"] > old_started
+    # The copied lines keep their own times.
+    assert shown.rows[0].line == 2 and shown.rows[0].started == old_line_2
+
+
+def test_a_line_before_the_cut_is_kept_not_resumed(tmp_path: Path) -> None:
+    import io
+
+    from skein.storage.logs import Console
+
+    root, sk, old = first_run(tmp_path)
+    write(root, THREE.replace("THEN work {two.value}", "THEN work again"))
+    stream = io.StringIO()
+    new = sk.rerun(old.id, "6", executor="inline", console=Console(stream))
+    assert new.status == "passed", new.explain()
+    printed = stream.getvalue()
+    assert "resumed" not in printed
+    assert f"line 4: kept from run {old.id}" in printed
+    assert "line 6: THEN work again" in printed
+    shown = sk.show(str(new.id))
+    assert [row.state for row in shown.rows] == ["kept", "kept", "passed"]
+    assert f"line 4 [two] · kept from run {old.id} ·" in sk.show(str(new.id), "4").text()
+    executions = shown.json()["executions"]
+    assert [e["kept_from"] for e in executions] == [old.id, old.id, None]
+    assert [e["status"] for e in executions] == ["passed", "passed", "passed"]
+
+
+def test_a_plain_resume_still_says_resumed(tmp_path: Path) -> None:
+    import io
+
+    from skein.storage.logs import Console
+
+    root = project(tmp_path)
+    sk = skein(root)
+    run = sk.run(write(root, THREE), {"a": "x"}, executor="inline", stop=Stop.to(4))
+    stream = io.StringIO()
+    done = sk.resume(str(run.id), executor="inline", console=Console(stream))
+    assert done.status == "passed"
+    assert "line 4: resumed THEN work {one.value}" in stream.getvalue()
+    assert "kept from run" not in stream.getvalue()
+    assert all(row.state != "kept" for row in sk.show(str(run.id)).rows)
