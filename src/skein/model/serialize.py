@@ -6,6 +6,7 @@ import dataclasses
 import types
 import typing
 from datetime import datetime, timedelta
+from pathlib import PurePath
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -41,6 +42,8 @@ def from_json(cls: type[T], data: Any) -> T:
 def _dump(value: Any, hint: Any) -> Any:
     if value is None or isinstance(value, bool | int | float | str):
         return value
+    if isinstance(value, PurePath):
+        return str(value)
     if isinstance(value, timedelta):
         return value.total_seconds()
     if isinstance(value, datetime):
