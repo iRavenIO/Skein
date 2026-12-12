@@ -177,3 +177,32 @@ def test_rerun_last_from_the_command_line(
     new_id = next(p.name for p in (root / ".runs").iterdir() if p.name != old_id)
     assert f"stopped after line 6 [three]; continue: skein resume {new_id}" in out
     assert main(["rerun", "nothing", "--from", "6"]) == 2
+
+
+def _shift_journal(folder: Path, hours: int) -> None:
+    """Move every time of a run's journal back, as if the run were made `hours` ago."""
+    from datetime import datetime, timedelta
+
+    path = folder / "journal.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    for record in records:
+        then = datetime.fromisoformat(record["ts"]) - timedelta(hours=hours)
+        record["ts"] = then.isoformat()
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def test_the_duration_of_a_rerun_starts_with_the_rerun(tmp_path: Path) -> None:
+    root, sk, old = first_run(tmp_path)
+    assert old.dir is not None
+    _shift_journal(old.dir, 1)  # the old run was an hour ago
+    old_started = journal(old)[0]["ts"]
+    old_line_2 = next(r["ts"] for r in journal(old) if r["type"] == "line.started")
+    new = sk.rerun(old.id, "6", executor="inline")
+    assert new.status == "passed", new.explain()
+    shown = sk.show(str(new.id))
+    assert shown.json()["seconds"] < 60  # not the hour since the old run began
+    assert "· 3600" not in shown.text() and shown.header()[0].endswith(" s")
+    data = json.loads((new.dir / "run.json").read_text())  # type: ignore[operator]
+    assert data["started"] > old_started
+    # The copied lines keep their own times.
+    assert shown.rows[0].line == 2 and shown.rows[0].started == old_line_2

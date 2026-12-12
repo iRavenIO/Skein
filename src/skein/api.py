@@ -13,6 +13,7 @@ import traceback
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -663,6 +664,8 @@ class Skein:
             return Run(None, None, "invalid", 2, problems=(changed,))
         copied = [dict(record) for record in records[:cut]]
         copied[0]["plan_hash"] = built.hash  # resume of the new run compares with its plan
+        # The new run's time starts now; the copied lines keep their own times.
+        copied[0]["ts"] = datetime.now(UTC).isoformat()
         rerun_of = {"run": run_id, "from": {"line": line, "key": key}}
         return _Rerun(
             built,

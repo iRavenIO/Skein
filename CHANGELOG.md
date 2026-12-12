@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `skein show` of a rerun counted its time from the old run's start; the copied `run.started` now has the rerun's own start time.
+
 ## 0.3.0
 
 Run controls and command packages ([docs/21](docs/21-run-controls.md)). Not published to PyPI; the reports are `tasks/reports/T14.*.md`. The feature language, the step contract, the drivers' contract and the interface number (0) do not change; runs made by 0.2.x resume as before.
