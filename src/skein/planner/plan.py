@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,7 @@ from skein.planner.graph import build_graph
 from skein.planner.match import match_line
 from skein.planner.outline import check_outlines
 from skein.planner.scopes import assign_keys, resolve_all
+from skein.planner.stops import line_hash
 from skein.planner.validation import resolve_files
 from skein.registry import Registry
 from skein.registry.settings import resolve_bindings, resolve_log_service, settings_problems
@@ -139,7 +141,7 @@ def plan(
             problems += check_dry_run(item, step, registry.contracts)
         item, found_problems = resolve_files(item, step, Path(root))
         problems += found_problems
-        checked.append(item)
+        checked.append(dataclasses.replace(item, line_hash=line_hash(item)))
     problems += check_kinds(checked, steps, registry.kinds, view)
     # Settings of every binding the plan uses; they are not part of the plan or its hash.
     used = sorted({name for item in checked for name in item.drivers.values()})

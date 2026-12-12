@@ -51,6 +51,10 @@ class BoundLine:
     settings: dict[str, Any] = field(default_factory=dict)
     not_enforced: tuple[str, ...] = ()
     key: str | None = None  # where the line's outputs are stored in the context
+    # docs/21: whether the line is still the line an old run executed (`rerun --from`).
+    # Not part of the plan hash: it is derived from the line, and runs made before 0.3.0
+    # must keep their plan hash.
+    line_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,9 @@ def plan_hash(plan: Plan) -> str:
     """SHA-256 of the canonical JSON of the plan, without the hash itself."""
     data = to_json(dataclasses.replace(plan, hash=""))
     data.pop("hash", None)
+    for line in [*data["lines"], data["start"]]:
+        if isinstance(line, dict):
+            line.pop("line_hash", None)
     text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()
 

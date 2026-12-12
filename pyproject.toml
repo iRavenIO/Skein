@@ -39,7 +39,7 @@ packages = ["src/skein"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["*.md", "tests/unit/lint/packages"]
+extend-exclude = ["*.md", "tests/unit/lint/packages", "tests/data"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -47,7 +47,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.11"
 files = ["src"]
-exclude = ["tests/unit/lint/packages/"]
+exclude = ["tests/unit/lint/packages/", "tests/data/"]
 
 [[tool.mypy.overrides]]
 module = ["skein", "skein.*"]
