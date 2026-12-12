@@ -106,6 +106,8 @@ class EngineRuntime:
         self.stopped: dict[str, Any] | None = None
         self.ran: set[int] = set()
         self.rerun_of: dict[str, Any] | None = None  # run.json `rerun_of` (docs/21)
+        # `rerun --from`: the old run id, for the line before the cut that is decided, not run.
+        self.kept_from: str | None = None
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")
@@ -200,10 +202,13 @@ class EngineRuntime:
             # The line started before the engine stopped: same execution, no new record.
             self.line_execution, self.resume_execution = self.resume_execution, None
             self.current = line, frame
+            kept, self.kept_from = self.kept_from, None
             if self.console:
                 where = line.line.location.line
                 self.console.engine(
-                    f"line {where}: resumed {line.line.written_keyword} {line.line.text}"
+                    f"line {where}: kept from run {kept}"
+                    if kept
+                    else f"line {where}: resumed {line.line.written_keyword} {line.line.text}"
                 )
             return
         self.execution += 1

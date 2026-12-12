@@ -597,6 +597,7 @@ class Skein:
             )
             # The copied journal, with job ids in the new run's id.
             copied = list(Journal(rt.layout.journal, store).read())
+            rt.kept_from = run_id  # the line before the cut was decided in the old run
             state = resume_run(built, copied, rt)
             controller.write_run_json(rt, state, "running", None)
             return state

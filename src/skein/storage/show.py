@@ -62,9 +62,15 @@ class Execution:
     outputs: dict[str, Any] | None = None
     run_line: bool = False
     status: str = ""  # of a RUN line; step lines take the last attempt's
+    kept_from: str | None = None  # a rerun: the old run this execution was copied from
 
     @property
     def state(self) -> str:
+        """What the table shows: `kept` for an execution a rerun copied, else `result`."""
+        return "kept" if self.kept_from else self.result
+
+    @property
+    def result(self) -> str:
         if self.run_line:
             return self.status or "running"
         tries = [a for a in self.attempts if a.phase not in ("on_failure", "cleanup")]
@@ -175,7 +181,10 @@ class Shown:
             where = f"line {execution.line}" + (f" [{execution.key}]" if execution.key else "")
             if execution.passes:
                 where += f" · pass {execution.passes[-1]}, item {_short(execution.item, 60)}"
-            lines.append(f"{where} · {execution.state} · {execution.seconds:.1f} s")
+            state = (
+                f"kept from run {execution.kept_from}" if execution.kept_from else execution.state
+            )
+            lines.append(f"{where} · {state} · {execution.seconds:.1f} s")
             if bound is not None:
                 lines.append(f"step: {self.step_text(bound.step_id)}")
                 for name, value in bound.params.items():
@@ -219,7 +228,8 @@ class Shown:
                     "key": e.key,
                     "step": e.step,
                     "step_id": getattr(_bound(self.plan, e.line), "step_id", None),
-                    "status": e.state,
+                    "status": e.result,
+                    "kept_from": e.kept_from,
                     "tries": e.tries,
                     "seconds": e.seconds,
                     "passes": list(e.passes),
@@ -255,7 +265,25 @@ def read_run(
     plan = from_json(Plan, json.loads((folder / "plan.json").read_text()))
     records = list(Journal(folder / "journal.jsonl").read())
     executions = _executions(plan, records)
+    _mark_kept(executions, records, data.get("rerun_of"))
     return Shown(folder.name, folder, data, plan, executions, line, pass_, step_files or {})
+
+
+def _mark_kept(executions: list[Execution], records: list[dict[str, Any]], rerun_of: Any) -> None:
+    """In a rerun, the executions before the first start of the `--from` line were copied
+    from the old run: they did not run again."""
+    if not isinstance(rerun_of, dict):
+        return
+    line = rerun_of.get("from", {}).get("line")
+    cut = next(
+        (r["execution"] for r in records if r["type"] == "line.started" and r["line"] == line),
+        None,
+    )
+    if cut is None:
+        return
+    for execution in executions:
+        if execution.number < cut:
+            execution.kept_from = str(rerun_of.get("run"))
 
 
 def plan_of(folder: Path) -> Plan:
