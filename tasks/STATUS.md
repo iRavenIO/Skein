@@ -156,4 +156,4 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T14.4 · `rerun --from`
 - [x] T14.5 · `show`
 - [x] T14.6 · Command packages: `skein.commands`
-- [ ] T14.7 · Docs in sync, version 0.3.0
+- [x] T14.7 · Docs in sync, version 0.3.0

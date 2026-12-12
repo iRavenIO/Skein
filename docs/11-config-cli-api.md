@@ -90,8 +90,13 @@ Explicit inputs (`--input` in the CLI or `inputs=` in the API) override `[inputs
 skein run <feature|folder> [--input k=v] [--input k=@file] [--env .env]
                            [--driver name=fake:fixtures.yaml] [--wait block|exit]
                            [--dry-run] [--sample N] [--no-cache] [--all]
-skein resume <run-id> [--rerun-interrupted] [--force] [--env .env] [--wait block|exit]
+                           [--to <stop>] [--pause]  # stop after a line, or after every line (21)
+skein resume <run-id|last> [--rerun-interrupted] [--force] [--env .env] [--wait block|exit]
+                           [--to <stop>] [--pause]
 skein resume --paused [--env .env] [--wait block|exit] # check every paused run once by default
+skein rerun <run-id|last> --from <stop> [--to <stop>] [--pause] [--no-cache] [--env .env]
+                           [--wait block|exit]  # a new run that reuses an old one up to a line (21)
+skein show [<run-id|last>] [<stop>] [--pass N] [--log] [--json]  # what a run did, or one line (21)
 skein plan <feature> [--input k=v] [--env .env] [--lock] # print the plan; runs nothing
 skein check [folder] [--env .env] [--strict] # parse and plan every feature
 skein step "<line>" [--input k=v] [--input k=@file] [--env .env] # run one step alone
@@ -104,12 +109,15 @@ skein runs --status running        # find runs whose engine has not finished
 skein config [address] [--env .env] [--json]   # every setting of a binding or service, its value and its source
 skein lint <folder>... [--json]          # check a step or driver package against the interface (18)
 skein docs <folder>... --out <dir> [--check]   # write, or check, the wiki pages of a package (18)
-skein --version                          # skein 0.2.0 (interface 0)
+skein --version                          # skein 0.3.0 (interface 0)
+skein <command> ...                      # a command of a command package (skein.commands, 21)
 ```
 
 The CLI finds the nearest ancestor containing `skein.toml`, starting from the feature or folder, or from the current directory for commands without a path. A folder requires `run --all`. `--driver name=use` replaces a configured binding's `use` for that run; an unknown name is an error.
 
 `resume` uses exit mode unless `--wait block` is given. Unknown, finished or locked runs return exit status 2. `--force` permits a changed plan. `--rerun-interrupted` runs an interrupted attempt of a step that is not safe again; without it, that attempt fails with reason `interrupted`. Ctrl-C cancels the active job and returns exit status 1 with reason `interrupted`, without writing `run.finished`.
+
+A **stop** is a line number or a key ([21](21-run-controls.md#stops)); one that names no line is `P033`, one that names a line the engine does not execute is `P034`, both exit 2 before anything runs. `--to` and `--pause` cannot be used with `--all`. `run --pause` in a terminal asks after every line (Enter: the next line, `c`: continue, `s`: `skein show` of the line, `q`: quit, resume later); without a terminal it exits 3 after one line. `rerun --from` refuses a line before the cut that changed since the old run with `P035`. `show` and `resume` take `last`, the newest run in the run store.
 
 `check` does not require run input values. `plan --lock` writes only valid plans; `check` compares existing lock entries. `runs --status` accepts `running`, `passed`, `failed`, `skipped` or `paused`.
 
@@ -126,7 +134,7 @@ The CLI finds the nearest ancestor containing `skein.toml`, starting from the fe
 | 0 | passed, or skipped by the `START` step |
 | 1 | failed |
 | 2 | invalid: a syntax error or a plan problem; nothing ran |
-| 3 | paused on a `WAIT` line; resume later |
+| 3 | paused on a `WAIT` line, or by a stop (`--to`, `--pause`); resume later |
 | 4 | internal error in Skein itself |
 
 With `--all`, the status is the highest of the features' statuses. In GitLab CI, a job that may pause uses `allow_failure: { exit_codes: 3 }`.
@@ -171,6 +179,12 @@ run.reason               # why the START step skipped the run, or None
 run.explain()            # status, path, failure and the failing attempt's log
 
 sk.resume(run.id)
+run = sk.run("features/route-new-mr.feature", stop=Stop.to(8))  # from skein.model.controls
+run.stopped              # {"line": 8, "key": "classify", "by": "to"}, or None
+sk.resume(run.id, stop=Stop.pause())
+sk.rerun(run.id, "14")   # a new run from line 14 (docs/21); also stop=, cache=, console=
+sk.show(run.id, "classify").text()   # Shown; .json() for the same data
+sk.resolve_stop("classify", feature="features/route-new-mr.feature")   # (8, "classify") or a Problem
 sk.catalog()             # the same data as `skein catalog --format json`
 sk.describe("classify")  # Description with step, bindings, problems and markdown()
 sk.step("THEN score the check tests")
@@ -185,12 +199,16 @@ Resume reads inputs from `run.started` in the journal. CLI resume reloads `skein
 
 `cli.py` only parses arguments, calls this API and maps `run.exit_status` to the process exit.
 
+### Command packages
+
+A package adds a command to `skein` by registering an object in the entry point group `skein.commands`; the entry point's name is the command's name, and the object follows `skein.sdk.Command` (`help`, `arguments(parser)`, `run(args) -> int`). The CLI loads the group when it builds the parser for a subcommand or for `--help` (not for `--version`) and lists the added commands after the built-in ones. A built-in name, a name two packages register, an entry point that fails to load and an object that is not a `Command` are not added, with one warning per name on stderr. An exception from `run` is exit 4 with the traceback on stderr. See [21](21-run-controls.md#command-packages-skeincommands).
+
 ## What a run leaves behind
 
 ```text
 .runs/<run-id>/                    run id: 20261205-101502-a3f1
-├── run.json                       id, feature, status, exit_status, path, timings, metrics, dry_run, failure, log
-├── plan.json                      every line with its step id and bindings; the plan hash
+├── run.json                       id, feature, status, exit_status, path, timings, metrics, dry_run, failure, log, controls
+├── plan.json                      every line with its step id, bindings and line_hash; the plan hash
 ├── journal.jsonl                  append-only; the source for resume
 ├── lock                           process id, present while the engine holds the run lock
 ├── skein.log                      the core log
@@ -210,7 +228,7 @@ Resume reads inputs from `run.started` in the journal. CLI resume reloads `skein
 
 `WAIT` jobs use `begin-<n>/` and `check-<n>/` instead of `attempt-<n>/`. Watchers store their frozen context in `steps/<NNNN>-<watcher>/run_view.json`; they do not appear in `Run.executions`. A resumed attempt runs in `<folder>-r<n>` beside its first folder, with the same job id.
 
-`run.json` starts with status `running` and `exit_status: null`; the final write replaces it. A skipped run adds `reason`. A paused run adds `waiting` (line, step, text, deadline, next_check) and ends with `run.paused`, not `run.finished`. Outputs live in context snapshots, not in `run.json`. Driver-store keys are hashed into file names.
+`run.json` starts with status `running` and `exit_status: null`; the final write replaces it. A skipped run adds `reason`. A paused run adds `waiting` (line, step, text, deadline, next_check) and ends with `run.paused`, not `run.finished`; a run paused by a stop adds `stopped` (line, key, `by`) instead. Every run records `controls` (`{"to": <line or null>, "pause": <bool>}`, those of the last engine session). A rerun records `rerun_of` (`{"run": <old id>, "from": {"line": <n>, "key": <key or null>}}`). `plan.json` stores `line_hash` for every line: a hash of the keyword, the text with its continuation lines, the step id and the bindings; the plan hash does not include it. A run made before 0.3.0 has none of these and resumes as before. Outputs live in context snapshots, not in `run.json`. Driver-store keys are hashed into file names.
 
 Each job's `step.jsonl` holds the structured records of its step and drivers. The engine copies them, with its own records, into the **run log**, one JSONL file per run at `<log dir>/<feature>/<run-id>.jsonl` in the project (`logs/` by default, see [17](17-settings-and-services.md#the-log-service)); `run.json` names it in `log`.
 

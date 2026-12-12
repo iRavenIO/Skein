@@ -108,6 +108,21 @@ skein run features/hello.feature --input name=Ada
 ls .runs/*/
 cat .runs/*/steps/0001-greet/attempt-1/result.json
 ```
+## Trying a feature one part at a time
+
+With a paid model behind every line, running the whole feature again after a change to its last line wastes time and money. Four commands help ([docs/21](docs/21-run-controls.md)). A stop is a line number of the feature or a key (`kind`, `triage_ticket.kind`).
+
+```console
+skein run features/triage.feature --to kind     # run until line [kind] has run, then pause (exit 3)
+skein resume last                               # go on from there
+skein run features/triage.feature --pause       # one line at a time: Enter, c(ontinue), s(how), q(uit)
+skein rerun last --from 14                      # a new run: reuse the old one up to line 14, run from there
+skein show last                                 # what the run did, one row per line
+skein show last kind --log                      # everything about one line: attempts, outputs, step.log
+```
+
+`rerun --from` refuses with `P035` when a line before line 14 changed since the old run: its old result would be wrong.
+
 ## Documentation
 
 | File | Contents |
@@ -142,7 +157,7 @@ Every run also writes one structured JSONL log, `logs/<feature>/<run-id>.jsonl`,
 
 ## Status
 
-Version 0.2.0 adds driver settings, the run log, the interface number, `skein lint` and `skein docs`. V1 is implemented: the CLI and Python API, five kinds, local and inline executors, planning, journals, resume, dry run and test helpers. The sample package in [`examples/skein_sample/`](examples/skein_sample/) runs on fake drivers. Real drivers, a server and sandboxing remain outside this local proof of concept. See the [roadmap](docs/14-roadmap.md) and [`tasks/`](tasks/README.md) for scope and progress.
+Version 0.3.0 adds run controls (`run --to`, `run --pause`, `rerun --from`, `show`) and command packages (`skein.commands`); 0.2.0 added driver settings, the run log, the interface number, `skein lint` and `skein docs`. V1 is implemented: the CLI and Python API, five kinds, local and inline executors, planning, journals, resume, dry run and test helpers. The sample package in [`examples/skein_sample/`](examples/skein_sample/) runs on fake drivers. Real drivers, a server and sandboxing remain outside this local proof of concept. See the [roadmap](docs/14-roadmap.md) and [`tasks/`](tasks/README.md) for scope and progress.
 
 ## License
 

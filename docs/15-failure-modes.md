@@ -65,6 +65,8 @@ flowchart TB
 | A pass of an outline fails | It is recorded (`pass`, `item`, `reason`, `message`, `step`) and the next pass runs, unless the outline says `STOP ON FAILURE`. When the last pass ends, one `WriteRejected` job writes `rejected.jsonl`; if that job fails, the `RUN` line fails with its failure. |
 | A column the feature reads is not in the list file | The `IndexRows` job fails the `RUN` line before any pass, naming the column and the line that reads it. A CSV or TSV record over two lines fails the same way, naming its line. |
 | A step's output breaks its rules | The line fails with reason `error`; nothing is committed; a safe step is retried. A parameter that breaks its rules fails with reason `failed`, before the step runs. |
+| The engine dies while `skein rerun` copies the old run | The new run folder is incomplete and has no `run.json` yet: `skein runs`, `skein show last` and `skein rerun last` ignore it. The old run is not changed (it is only read, under its lock). A second `rerun` makes another new run. |
+| The engine dies at a stop (`--to`, `--pause`) after `run.json` says `stopped` but before `run.paused` is journaled | The journal ends with the stopped line's commit, as for an interrupted run: `skein resume` finishes deciding that line and goes on. |
 | A folder of the result cache is broken (not JSON, files missing, a half-written entry) | The entry is a miss: the step runs and the entry is written again. A cache that cannot be written never fails a line. Two jobs that write one key at once keep the first. `skein cache clear` removes the cache. |
 
 ## What resume does with an unfinished attempt
