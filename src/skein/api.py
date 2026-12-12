@@ -170,6 +170,8 @@ class Run:
                     "attempts": [],
                     "hooks": [],
                     "outputs": None,
+                    "started": record.get("ts"),
+                    "ended": record.get("ts"),
                 }
             elif record["type"] in ("attempt.started", "attempt.finished", "hook.finished"):
                 _, execution, phase, attempt = record["job_id"].rsplit("/", 3)
@@ -188,8 +190,10 @@ class Run:
                     attempts.append(entry)
                 if record["type"] != "attempt.started":
                     entry["result"] = record["result"]
+                    found[int(execution)]["ended"] = record.get("ts")
             elif record["type"] == "commit" and found:
                 found[max(found)]["outputs"] = record["outputs"]
+                found[max(found)]["ended"] = record.get("ts")
         return list(found.values())
 
     def explain(self) -> str:

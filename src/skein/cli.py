@@ -4,7 +4,8 @@ import argparse
 import dataclasses
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -214,8 +215,9 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.sample is not None and args.sample < 1:
         print("skein: --sample needs a number of 1 or more")
         return 2
-    if args.to is not None and args.all:
-        print("skein: --to names a line of one feature; it cannot be used with --all")
+    if (args.to is not None or args.pause) and args.all:
+        flag = "--to" if args.to is not None else "--pause"
+        print(f"skein: {flag} works on one feature; it cannot be used with --all")
         return 2
     inputs = _run_inputs(args.input, parser)
     features = sk.features(target) if target.is_dir() else [target]
@@ -229,6 +231,8 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             _problems([found])
             return 2
         stop = Stop.to(found[0])
+    if args.pause:
+        stop = Stop.pause(min(stop.lines) if stop is not None else None)
     worst = 0
     for feature in features:
         try:
@@ -247,9 +251,90 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             continue
         if run.problems:
             _problems(run.problems)
-        _stop_message(run, stop)
-        worst = max(worst, run.exit_status)
+        worst = max(worst, _after_stop(sk, run, stop))
     return worst
+
+
+def _is_terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+PROMPT = "[Enter] next line · c continue to the end · s show the line · q quit (resume later)"
+
+
+def _after_stop(
+    sk: Skein,
+    run: Run,
+    stop: Stop | None,
+    terminal: Callable[[], bool] | None = None,
+    ask: Callable[[str], str] | None = None,
+) -> int:
+    """What follows a run or a resume: with `--pause` in a terminal, ask at every stop and
+    go on in this process (docs/21 · `skein run --pause`); otherwise the stop message. The
+    terminal check and the input are parameters, so tests need no terminal."""
+    is_terminal = terminal or _is_terminal
+    read = ask or input
+    # A session started with --pause asks at every stop, also at the --to line after `c`.
+    asking = stop is not None and stop.every
+    while run.stopped is not None and stop is not None and asking and is_terminal():
+        print(_line_row(run, run.stopped))
+        answer = _answer(read)
+        while answer == "s":
+            print(_line_text(run, run.stopped))
+            answer = _answer(read)
+        if answer == "q":
+            break
+        assert run.id is not None
+        if answer == "c":
+            to = min(stop.lines) if stop.lines else None
+            stop = Stop.to(to) if to is not None and to != run.stopped["line"] else None
+        run = sk.resume(run.id, console=Console(), stop=stop)
+        if run.problems:
+            _problems(run.problems)
+    _stop_message(run, stop)
+    return run.exit_status
+
+
+def _answer(read: Callable[[str], str]) -> str:
+    """Enter is "", then c, s or q; the end of input and Ctrl-C are q."""
+    while True:
+        try:
+            answer = read(PROMPT + " ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return "q"
+        if answer in ("", "c", "s", "q"):
+            return answer
+        print("answer with Enter, c, s or q")
+
+
+def _line_row(run: Run, stopped: dict[str, Any]) -> str:
+    """One line's summary: status, time and outputs, as one row of `skein show`."""
+    line = stopped["line"]
+    key = f" [{stopped['key']}]" if stopped.get("key") else ""
+    execution = next((e for e in reversed(run.executions) if e["line"] == line), None)
+    status, seconds, outputs = "passed", 0.0, ""
+    if execution is not None:
+        result = (execution["attempts"][-1]["result"] or {}) if execution["attempts"] else {}
+        status = "failed" if result.get("code") == 1 else "passed"
+        seconds = _seconds(execution.get("started"), execution.get("ended"))
+        outputs = ", ".join(execution["outputs"] or {})
+    if "passes" in stopped:
+        outputs = f"{stopped['passes']} passes, {stopped['failed']} failed"
+    shown = f" · {outputs}" if outputs else ""
+    return f"line {line}{key} {status} in {seconds:.1f} s{shown}"
+
+
+def _line_text(run: Run, stopped: dict[str, Any]) -> str:
+    """Everything about the stopped line (until `skein show` exists: its executions)."""
+    found = [e for e in run.executions if e["line"] == stopped["line"]]
+    return json.dumps(found, indent=2, ensure_ascii=False)
+
+
+def _seconds(start: str | None, end: str | None) -> float:
+    if not start or not end:
+        return 0.0
+    return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
 
 
 def _stop_message(run: Run, stop: Stop | None) -> None:
@@ -259,7 +344,8 @@ def _stop_message(run: Run, stop: Stop | None) -> None:
         key = f" [{run.stopped['key']}]" if run.stopped.get("key") else ""
         print(f"stopped after line {run.stopped['line']}{key}; continue: skein resume {run.id}")
     elif stop is not None and stop.lines and run.status in ("passed", "failed", "skipped"):
-        for line in sorted(stop.lines):
+        ran = {execution["line"] for execution in run.executions}
+        for line in sorted(stop.lines - ran):
             print(f"line {line} did not run")
 
 
@@ -269,8 +355,8 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     sk = Skein(_root(None), env_file=args.env, wait=args.wait)
     ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
     worst = 0
-    if args.to is not None and len(ids) != 1:
-        print("skein: --to names a line of one run; give its run id")
+    if (args.to is not None or args.pause) and len(ids) != 1:
+        print("skein: --to and --pause work on one run; give its run id")
         return 2
     for run_id in ids:
         stop: Stop | None = None
@@ -280,6 +366,8 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 _problems([found])
                 return 2
             stop = Stop.to(found[0])
+        if args.pause:
+            stop = Stop.pause(min(stop.lines) if stop is not None else None)
         run = sk.resume(
             run_id,
             console=Console(),
@@ -289,8 +377,7 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         )
         if run.problems:
             _problems(run.problems)
-        _stop_message(run, stop)
-        worst = max(worst, run.exit_status)
+        worst = max(worst, _after_stop(sk, run, stop))
     return worst
 
 
@@ -321,6 +408,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--sample", type=int, metavar="N")
     run.add_argument("--no-cache", action="store_true")
     run.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
+    run.add_argument("--pause", action="store_true", help="pause after every line")
     resume = commands.add_parser("resume")
     resume.add_argument("run_id", nargs="?")
     resume.add_argument("--paused", action="store_true")
@@ -329,6 +417,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("--env")
     resume.add_argument("--wait", choices=("block", "exit"))
     resume.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
+    resume.add_argument("--pause", action="store_true", help="pause after every line")
     config = commands.add_parser("config")
     config.add_argument("address", nargs="?")
     config.add_argument("--env")
