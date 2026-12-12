@@ -16,6 +16,7 @@ from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.registry.catalog import catalog_json, catalog_markdown
 from skein.storage.logs import Console
+from skein.storage.show import outputs_cell as _show_cell
 from skein.wiki import DocsError, build_pages, check_pages, write_pages
 
 
@@ -277,10 +278,10 @@ def _after_stop(
     # A session started with --pause asks at every stop, also at the --to line after `c`.
     asking = stop is not None and stop.every
     while run.stopped is not None and stop is not None and asking and is_terminal():
-        print(_line_row(run, run.stopped))
+        print(_line_row(run, run.stopped, sk))
         answer = _answer(read)
         while answer == "s":
-            print(_line_text(run, run.stopped))
+            print(_line_text(run, run.stopped, sk))
             answer = _answer(read)
         if answer == "q":
             break
@@ -308,8 +309,24 @@ def _answer(read: Callable[[str], str]) -> str:
         print("answer with Enter, c, s or q")
 
 
-def _line_row(run: Run, stopped: dict[str, Any]) -> str:
+def _line_row(run: Run, stopped: dict[str, Any], sk: Skein | None = None) -> str:
     """One line's summary: status, time and outputs, as one row of `skein show`."""
+    if sk is not None and run.id is not None:
+        try:
+            shown = sk.show(run.id)
+        except ValueError:
+            shown = None
+        row = (
+            next((r for r in reversed(shown.rows) if r.line == stopped["line"]), None)
+            if shown
+            else None
+        )
+        if row is not None:
+            key = f" [{row.key}]" if row.key else ""
+            cell = _show_cell(row)
+            return f"line {row.line}{key} {row.state} in {row.seconds:.1f} s" + (
+                f" · {cell}" if cell else ""
+            )
     line = stopped["line"]
     key = f" [{stopped['key']}]" if stopped.get("key") else ""
     execution = next((e for e in reversed(run.executions) if e["line"] == line), None)
@@ -321,12 +338,17 @@ def _line_row(run: Run, stopped: dict[str, Any]) -> str:
         outputs = ", ".join(execution["outputs"] or {})
     if "passes" in stopped:
         outputs = f"{stopped['passes']} passes, {stopped['failed']} failed"
-    shown = f" · {outputs}" if outputs else ""
-    return f"line {line}{key} {status} in {seconds:.1f} s{shown}"
+    tail = f" · {outputs}" if outputs else ""
+    return f"line {line}{key} {status} in {seconds:.1f} s{tail}"
 
 
-def _line_text(run: Run, stopped: dict[str, Any]) -> str:
-    """Everything about the stopped line (until `skein show` exists: its executions)."""
+def _line_text(run: Run, stopped: dict[str, Any], sk: Skein | None = None) -> str:
+    """Everything about the stopped line: `skein show <run> <line>`."""
+    if sk is not None and run.id is not None:
+        try:
+            return sk.show(run.id, str(stopped["line"])).text().rstrip("\n")
+        except ValueError:
+            pass
     found = [e for e in run.executions if e["line"] == stopped["line"]]
     return json.dumps(found, indent=2, ensure_ascii=False)
 
@@ -353,6 +375,11 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if bool(args.run_id) == args.paused:
         parser.error("give a run id or --paused")
     sk = Skein(_root(None), env_file=args.env, wait=args.wait)
+    if args.run_id == "last":
+        args.run_id = sk.last_run()
+        if args.run_id is None:
+            print(f"skein: no runs in {sk.runs_dir()}")
+            return 2
     ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
     worst = 0
     if (args.to is not None or args.pause) and len(ids) != 1:
@@ -379,6 +406,21 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             _problems(run.problems)
         worst = max(worst, _after_stop(sk, run, stop))
     return worst
+
+
+def _show(args: argparse.Namespace) -> int:
+    """`skein show [<run|last>] [<stop>] [--pass N] [--log] [--json]` (docs/21)."""
+    sk = Skein(_root(None))
+    try:
+        shown = sk.show(args.run_id, args.stop, args.pass_)
+    except ValueError as error:
+        print(f"skein show: {error}")
+        return 2
+    if args.json:
+        print(json.dumps(shown.json(), indent=2, ensure_ascii=False))
+    else:
+        print(shown.text(0 if args.log else 40), end="")
+    return 0
 
 
 def _rerun(args: argparse.Namespace) -> int:
@@ -456,6 +498,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     rerun.add_argument("--no-cache", action="store_true")
     rerun.add_argument("--env")
     rerun.add_argument("--wait", choices=("block", "exit"))
+    show = commands.add_parser("show")
+    show.add_argument("run_id", metavar="run", nargs="?", default="last")
+    show.add_argument("stop", nargs="?")
+    show.add_argument("--pass", dest="pass_", type=int, metavar="N")
+    show.add_argument("--log", action="store_true", help="all of each step.log")
+    show.add_argument("--json", action="store_true")
     config = commands.add_parser("config")
     config.add_argument("address", nargs="?")
     config.add_argument("--env")
@@ -503,6 +551,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _resume(args, parser)
     if args.command == "rerun":
         return _rerun(args)
+    if args.command == "show":
+        return _show(args)
     if args.command == "runs":
         return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))

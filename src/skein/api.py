@@ -26,7 +26,7 @@ from skein.env.masking import Masker
 from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
-from skein.model.binding import Binding, Literal, Reference, Table
+from skein.model.binding import binding_text
 from skein.model.context import RunContext
 from skein.model.controls import Stop
 from skein.model.definitions import StepDef
@@ -60,6 +60,7 @@ from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.lock import RunLock, RunLocked
 from skein.storage.logs import Console, append_log, summary_lines
 from skein.storage.prefix import copy_prefix
+from skein.storage.show import Shown, plan_of, read_run
 from skein.storage.store import DirectoryStore, open_store
 
 
@@ -503,6 +504,32 @@ class Skein:
                 }
             )
         return found
+
+    def show(
+        self, run_id: str = "last", stop: str | None = None, pass_: int | None = None
+    ) -> Shown:
+        """What a run did, or with a stop everything about one line of it (docs/21 ·
+        `skein show`). Reads the run store only and takes no lock. The stop is resolved
+        against the run's own `plan.json`. Raises `ValueError` for an unknown run or an
+        empty run store, and for a stop that names no line of the run."""
+        if run_id == "last":
+            found = self.last_run()
+            if found is None:
+                raise ValueError(f"no runs in {self.runs_dir()}")
+            run_id = found
+        folder = self.runs_dir() / run_id
+        if not (folder / "run.json").is_file():
+            raise ValueError(f"no run {run_id!r} in {self.runs_dir()}")
+        line: int | None = None
+        try:
+            if stop is not None:
+                resolved = resolve_stop(plan_of(folder), stop)
+                if isinstance(resolved, Problem):
+                    raise ValueError(f"{resolved.code} {resolved.message}")
+                line = resolved[0]
+            return read_run(folder, line, pass_)
+        except (OSError, KeyError) as error:
+            raise ValueError(f"run {run_id} cannot be read: {error}") from None
 
     def last_run(self) -> str | None:
         """The newest run in the run store, by id (`last`)."""
@@ -1029,25 +1056,6 @@ class Description:
             lines += [f"| {name} | {value} |" for name, value in self.bindings.items()]
             lines.append("")
         return "\n".join(lines).rstrip("\n") + "\n"
-
-
-def binding_text(binding: Binding) -> str:
-    """A bound parameter as the feature line writes it."""
-    if isinstance(binding, Literal):
-        return f"the value {json.dumps(binding.value, ensure_ascii=False)}"
-    if isinstance(binding, Reference):
-        mark = "?" if binding.optional else ""
-        # A reference to a line's outputs is written without its namespace.
-        parts = (
-            binding.path
-            if binding.namespace in ("ref", "unresolved")
-            else (binding.namespace, *binding.path)
-        )
-        return "{" + ".".join(parts) + mark + "}"
-    if isinstance(binding, Table):
-        return f"a table of {len(binding.rows)} rows with the columns {', '.join(binding.header)}"
-    text = "".join(part if isinstance(part, str) else binding_text(part) for part in binding.parts)
-    return f"the text {json.dumps(text, ensure_ascii=False)}"
 
 
 def _line_feature(text: str, folder: Path) -> Path:
