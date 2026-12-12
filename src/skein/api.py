@@ -18,6 +18,7 @@ from typing import Any
 
 from skein.engine import controller
 from skein.engine.frames import RunState
+from skein.engine.rerun import check_prefix, cut_index, old_line_hashes
 from skein.engine.resume import ResumeError, resume_run
 from skein.engine.runtime import EngineRuntime
 from skein.env.config import DriverBinding, load_config
@@ -58,6 +59,7 @@ from skein.storage.journal import Journal
 from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.lock import RunLock, RunLocked
 from skein.storage.logs import Console, append_log, summary_lines
+from skein.storage.prefix import copy_prefix
 from skein.storage.store import DirectoryStore, open_store
 
 
@@ -420,6 +422,7 @@ class Skein:
                 dry_run,
                 lock,
                 stop=stop,
+                rerun_of=data.get("rerun_of"),
             )
         finally:
             lock.release()
@@ -501,6 +504,148 @@ class Skein:
             )
         return found
 
+    def last_run(self) -> str | None:
+        """The newest run in the run store, by id (`last`)."""
+        folder = self.runs_dir()
+        found = sorted(p.parent.name for p in folder.glob("*/run.json")) if folder.is_dir() else []
+        return found[-1] if found else None
+
+    def rerun(
+        self,
+        run_id: str,
+        frm: str,
+        *,
+        stop: Stop | None = None,
+        cache: bool | None = None,
+        console: Console | None = None,
+        executor: Executor | str | None = None,
+        driver_objects: Mapping[str, Driver] | None = None,
+    ) -> Run:
+        """A new run that reuses `run_id` up to the first time the line `frm` started, and
+        runs the feature as it is now from that line (docs/21 · `skein rerun`). The old run
+        is not changed. `run_id` may be `last`."""
+        if run_id == "last":
+            run_id = self.last_run() or ""
+        old_dir = self.runs_dir() / run_id
+        if not run_id or not (old_dir / "run.json").is_file():
+            problem = Problem("R001", f"no run {run_id!r} in {self.runs_dir()}")
+            return Run(run_id or None, None, "invalid", 2, problems=(problem,))
+        old_store = open_store(f"file://{self.runs_dir()}", run_id)
+        old_lock = RunLock(RunLayout(run_id, old_store))
+        try:
+            old_lock.acquire()
+        except RunLocked:
+            problem = Problem("R002", f"run {run_id} is locked", hint="Wait for it to finish.")
+            return Run(run_id, old_dir, "invalid", 2, problems=(problem,))
+        new_lock: RunLock | None = None
+        try:
+            prepared = self._prepare_rerun(run_id, old_dir, frm, driver_objects)
+            if isinstance(prepared, Run):
+                return prepared
+            built, registry = prepared.plan, prepared.registry
+            new_id = new_run_id()
+            store = open_store(f"file://{self.runs_dir()}", new_id)
+            new_lock = RunLock(RunLayout(new_id, store))
+            new_lock.acquire()
+            # The folder has no run.json until the copy is done: `skein runs` ignores it.
+            copy_prefix(old_store, store, prepared.records, prepared.cut)
+        finally:
+            old_lock.release()
+
+        def setup(rt: EngineRuntime) -> RunState:
+            store.write_bytes(
+                rt.layout.plan_json,
+                (json.dumps(to_json(built), ensure_ascii=False) + "\n").encode(),
+            )
+            # The copied journal, with job ids in the new run's id.
+            copied = list(Journal(rt.layout.journal, store).read())
+            state = resume_run(built, copied, rt)
+            controller.write_run_json(rt, state, "running", None)
+            return state
+
+        try:
+            return self._drive(
+                built,
+                registry,
+                store,
+                executor,
+                driver_objects,
+                console,
+                self.wait or self.config.wait,
+                setup,
+                prepared.dry_run,
+                new_lock,
+                cache=self.config.cache if cache is None else cache,
+                stop=stop,
+                rerun_of=prepared.rerun_of,
+            )
+        finally:
+            new_lock.release()
+
+    def _prepare_rerun(
+        self,
+        run_id: str,
+        folder: Path,
+        frm: str,
+        driver_objects: Mapping[str, Driver] | None,
+    ) -> _Rerun | Run:
+        """Check the old run and the new plan; the records to copy, with the new plan hash."""
+
+        def refused(code: str, message: str, hint: str | None = None) -> Run:
+            problem = Problem(code, message, hint=hint)
+            return Run(None, None, "invalid", 2, problems=(problem,))
+
+        try:
+            data = json.loads((folder / "run.json").read_text())
+            records = list(Journal(folder / "journal.jsonl").read())
+            old_plan = json.loads((folder / "plan.json").read_text())
+        except (OSError, ValueError) as error:
+            return refused("R006", f"run {run_id} cannot be read: {error}")
+        if data.get("status") not in ("passed", "failed", "skipped", "paused"):
+            return refused("R003", f"run {run_id} is running", "Wait for it, or resume it.")
+        old = old_line_hashes(old_plan)
+        if old is None:
+            return refused(
+                "R003",
+                f"run {run_id} was made by skein before 0.3.0; start a new run",
+                "Its plan.json has no line hashes, so its lines cannot be compared.",
+            )
+        registry = self._registry_with(driver_objects)
+        inputs = records[0].get("inputs", {}) if records else {}
+        planned = self._plan(
+            data["feature"], inputs, registry, bool(data.get("dry_run")), data.get("sample")
+        )
+        if planned.plan is None or planned.problems:
+            return Run(None, None, "invalid", 2, problems=planned.problems)
+        built = planned.plan
+        try:
+            source: str | None = planned.path.read_text()
+        except (OSError, UnicodeError):
+            source = None
+        found = resolve_stop(built, frm, source)
+        if isinstance(found, Problem):
+            return Run(None, None, "invalid", 2, problems=(found,))
+        line, key = found
+        if built.start is not None and built.start.line.location.line == line:
+            return refused("R003", f"line {line} is the START line; start a new run")
+        cut = cut_index(records, line)
+        if cut is None:
+            return refused("R003", f"line {line} did not run in {run_id}")
+        changed = check_prefix(records[:cut], old, built, run_id)
+        if changed is not None:
+            return Run(None, None, "invalid", 2, problems=(changed,))
+        copied = [dict(record) for record in records[:cut]]
+        copied[0]["plan_hash"] = built.hash  # resume of the new run compares with its plan
+        rerun_of = {"run": run_id, "from": {"line": line, "key": key}}
+        return _Rerun(
+            built,
+            registry,
+            copied,
+            int(records[cut]["execution"]),
+            bool(data.get("dry_run")),
+            rerun_of,
+        )
+
     def resolve_stop(
         self,
         text: str,
@@ -543,6 +688,7 @@ class Skein:
         held: RunLock | None = None,
         cache: bool | None = None,
         stop: Stop | None = None,
+        rerun_of: dict[str, Any] | None = None,
     ) -> Run:
         """Run the controller on a new or rebuilt state, under the run's lock (`held` when
         the caller has taken it already; the caller releases it)."""
@@ -586,7 +732,7 @@ class Skein:
                 log_settings=log_settings,
                 cache=self.config.cache if cache is None else cache,
             )
-            rt.stop = stop
+            rt.stop, rt.rerun_of = stop, rerun_of
             state = setup(rt)
             status = controller.run(built, state, rt)
             exit_status = controller.EXIT_STATUS[status]
@@ -851,6 +997,18 @@ class Skein:
 
     def steps_of(self, built: Plan) -> dict[str, StepDef]:
         return steps_of(built, self.registry)
+
+
+@dataclass(frozen=True)
+class _Rerun:
+    """What `Skein.rerun` checked: the new plan, the records to copy and where to cut."""
+
+    plan: Plan
+    registry: Registry
+    records: list[dict[str, Any]]
+    cut: int  # the execution number of the cut line; earlier step folders are copied
+    dry_run: bool
+    rerun_of: dict[str, Any]
 
 
 @dataclass(frozen=True)

@@ -105,6 +105,7 @@ class EngineRuntime:
         self.stop_skip = False
         self.stopped: dict[str, Any] | None = None
         self.ran: set[int] = set()
+        self.rerun_of: dict[str, Any] | None = None  # run.json `rerun_of` (docs/21)
         root = self.store.local_path("")
         if root is None:
             raise ValueError("V1 requires a local run store")

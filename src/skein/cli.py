@@ -381,6 +381,36 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     return worst
 
 
+def _rerun(args: argparse.Namespace) -> int:
+    """`skein rerun <run|last> --from <stop>` (docs/21)."""
+    sk = Skein(_root(None), env_file=args.env, wait=args.wait)
+    run_id = sk.last_run() if args.run_id == "last" else args.run_id
+    if not run_id:
+        print(f"skein: no runs in {sk.runs_dir()}")
+        return 2
+    stop: Stop | None = None
+    if args.to is not None:
+        found = sk.resolve_stop(args.to, run_id=run_id)
+        if isinstance(found, Problem):
+            _problems([found])
+            return 2
+        stop = Stop.to(found[0])
+    if args.pause:
+        stop = Stop.pause(min(stop.lines) if stop is not None else None)
+    run = sk.rerun(
+        run_id,
+        args.frm,
+        stop=stop,
+        cache=False if args.no_cache else None,
+        console=Console(),
+    )
+    if run.problems:
+        _problems(run.problems)
+    if run.status == "invalid":
+        return run.exit_status
+    return _after_stop(sk, run, stop)
+
+
 def _runs(args: argparse.Namespace) -> int:
     sk = Skein(_root(None))
     for entry in sk.list_runs(args.status):
@@ -418,6 +448,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("--wait", choices=("block", "exit"))
     resume.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
     resume.add_argument("--pause", action="store_true", help="pause after every line")
+    rerun = commands.add_parser("rerun")
+    rerun.add_argument("run_id", metavar="run", help="a run id or last")
+    rerun.add_argument("--from", dest="frm", required=True, metavar="STOP")
+    rerun.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
+    rerun.add_argument("--pause", action="store_true", help="pause after every line")
+    rerun.add_argument("--no-cache", action="store_true")
+    rerun.add_argument("--env")
+    rerun.add_argument("--wait", choices=("block", "exit"))
     config = commands.add_parser("config")
     config.add_argument("address", nargs="?")
     config.add_argument("--env")
@@ -463,6 +501,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run(args, parser)
     if args.command == "resume":
         return _resume(args, parser)
+    if args.command == "rerun":
+        return _rerun(args)
     if args.command == "runs":
         return _runs(args)
     sk = Skein(_root(path), env_file=getattr(args, "env", None))

@@ -185,6 +185,8 @@ def write_run_json(
     if state.skip_reason is not None:
         data["reason"] = state.skip_reason
     data["controls"] = rt.stop.controls() if rt.stop is not None else dict(NO_CONTROLS)
+    if rt.rerun_of is not None:
+        data["rerun_of"] = rt.rerun_of
     if status == "paused":
         if rt.stopped is not None:
             data["stopped"] = rt.stopped
