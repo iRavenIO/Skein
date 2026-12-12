@@ -5,7 +5,7 @@ from skein.cli import main
 
 
 def test_version() -> None:
-    assert skein.__version__ == "0.2.1"
+    assert skein.__version__ == "0.2.2"
 
 
 def test_version_prints_the_interface(capsys: pytest.CaptureFixture[str]) -> None:
