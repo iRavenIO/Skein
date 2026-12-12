@@ -133,7 +133,7 @@ gitlab.calls            # [("changed_files", {"mr": 42}), ...]
 
 The core ships the generic `fake()` (built in `skein.sdk`, exported from `skein.testing`); it ships no fake of any particular system. A fake script is YAML with one `answers:` mapping from capability name to a value, to `{$sequence: [...]}` for successive calls, or to `{$raise: "message"}`. One contract suite (`skein.testing.contract_suite`) runs against every implementation of a contract, the real one and the fake.
 
-A fake stores each sequence's position under `$sequence:<name>` in the driver store, so it continues across jobs and resume. It repeats the last answer when the sequence ends. `$raise` produces a retryable `DriverError`. Calls also go to the masked `calls.jsonl` in the binding's state folder. The contract suite uses sample arguments from parameter annotations and checks return types, one level into containers.
+A fake stores each sequence's position under `$sequence:<name>` in the driver store, so it continues across jobs and resume. It repeats the last answer when the sequence ends. `$raise` produces a retryable `DriverError`. A mapping answers a dataclass return type, and mappings inside a list, a dict, an optional or another dataclass become dataclasses too (`list[Passage]` is a list of mappings in the script). Calls also go to the masked `calls.jsonl` in the binding's state folder. The contract suite uses sample arguments from parameter annotations and checks return types, one level into containers.
 
 ## What "the only way out" means in V1
 
