@@ -100,6 +100,7 @@ skein lint --json packages/files
 | `L024` | The contract suite passes for the fake built from that fixture. (Implementations are tested by the package's own tests, which may need settings or mocks.) |
 | `L025` | No module of the package imports another driver package. |
 | `L026` | The contract module imports nothing outside the standard library, `skein`, and `typing` helpers: a contract never needs a provider SDK. |
+| `L027` | Every implementation's `features` is a frozenset of text, and each of them is a feature of its contract ([08 · Features](08-drivers.md#features)). |
 
 `L016` and `L024` are the only rules that look at tests or run code; all others read the package.
 

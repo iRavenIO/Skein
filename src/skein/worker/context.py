@@ -19,6 +19,11 @@ class CapabilityProxy:
         self._allowed = frozenset(capabilities)
         self._step = step
 
+    @property
+    def features(self) -> frozenset[str]:
+        """The optional features the bound implementation offers (docs/08 · Features)."""
+        return frozenset(getattr(self._driver, "features", frozenset()))
+
     def __getattr__(self, name: str) -> Any:
         if name not in self._allowed:
             raise AttributeError(f"step {self._step} did not declare capability {name}")

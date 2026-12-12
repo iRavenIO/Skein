@@ -1,6 +1,7 @@
 """T12.9: skein lint, one small package per rule."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,7 @@ def test_there_is_a_package_for_every_rule() -> None:
     wanted = [
         *(f"l00{n}" for n in range(1, 6)),
         *(f"l01{n}" for n in range(7)),
-        *(f"l02{n}" for n in range(7)),
+        *(f"l02{n}" for n in range(8)),
     ]
     assert sorted(wanted) == RULES
 
@@ -124,3 +125,18 @@ def test_l012_wants_the_keyword_of_the_decorator_in_capitals() -> None:
     others = l012(LoadedStep("new", module, new, new.to_def()))
     assert [p.code for p in others] == ["L012"]  # the second example names another keyword
     assert "does not start with GIVEN" in others[0].message
+
+
+def test_l027_wants_a_frozenset_of_text(tmp_path: Path) -> None:
+    package = tmp_path / "l027"
+    shutil.copytree(PACKAGES / "l027", package, ignore=shutil.ignore_patterns("__pycache__"))
+    local = package / "src/lintdemo/local.py"
+    text = local.read_text().replace('frozenset({"tags", "colours"})', '["tags"]')
+    local.write_text(text)
+    [found] = lint_folder(package)
+    assert found.code == "L027" and "frozenset" in found.message
+
+
+def test_l027_names_the_unknown_feature() -> None:
+    [found] = lint_folder(PACKAGES / "l027")
+    assert "colours" in found.message and "Notes" in found.message

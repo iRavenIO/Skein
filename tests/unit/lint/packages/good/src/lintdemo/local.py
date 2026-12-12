@@ -6,6 +6,8 @@ from lintdemo.contract import Notes
 
 
 class LocalNotes(Notes):
+    features = frozenset({"tags"})
+
     class Config(Settings):
         root: str = setting(".", doc="The folder the notes live in.")
 

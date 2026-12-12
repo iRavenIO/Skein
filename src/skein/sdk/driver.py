@@ -114,6 +114,9 @@ class DriverMetrics(Protocol):
 
 class Driver:
     env: ClassVar[list[str]] = []
+    # Optional features (docs/08 · Features): a contract lists the ones it knows, an
+    # implementation the ones it offers. Not a capability: a step reads it freely.
+    features: ClassVar[frozenset[str]] = frozenset()
     store: DriverStore | None = None
     # Services the worker sets before a step method runs (docs/17); `None` outside a job.
     config: Settings | None = None

@@ -175,3 +175,10 @@ def test_a_step_page_shows_the_rules_of_its_parameters_and_outputs() -> None:
     assert "| `status` | str | required\\|in:a,b\\|convert |" in page
     plain = step_page(package, StepDef("pkg:p", "Then", "task", "p", name="p"), {})  # type: ignore[arg-type]
     assert "Rules" not in plain
+
+
+def test_a_driver_page_lists_the_features_of_each_implementation() -> None:
+    page = build_pages([GOOD])["driver-notes.md"]
+    implementation = page.split("### `LocalNotes`", 1)[1]
+    assert "Features: `tags`" in implementation
+    assert "Features this contract knows: `search`, `tags`" in page

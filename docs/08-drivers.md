@@ -53,6 +53,24 @@ class GitLabHTTP(GitLab):
 
 The contract keeps `env`, as before: it names variables the step may read. An implementation that needs its own values declares a `Config` instead (next section).
 
+## Features
+
+Not every implementation of a contract can do everything its contract allows: one model provider takes images, another does not. A contract lists the optional features it knows, and each implementation the ones it offers:
+
+```python
+class Model(Driver):
+    features = frozenset({"images", "structured"})   # what the contract knows
+    ...
+
+class TextModel(Model):
+    features = frozenset({"structured"})             # what this implementation offers
+```
+
+- `Driver.features` is a `frozenset[str]`, empty by default. A fake is a subclass of the contract, so it offers every feature of its contract.
+- A step reads the features of the driver it is bound to as `ctx.drivers.<name>.features`. It is not a capability: a step needs no declaration to read it, and it does not open the way to undeclared capabilities.
+- A call that needs a feature the implementation lacks raises `DriverError(retryable=False)` before it does anything, with a message that names the implementation and the feature. Nothing is ignored in silence.
+- `skein lint` rule `L027` checks that every implementation's `features` is a frozenset of text and a subset of its contract's ([18](18-interface-and-packages.md#skein-lint-checking-a-package)). The wiki page of a driver lists the features of each implementation.
+
 ## Settings and services
 
 An implementation declares typed settings in a nested `Config` class; the core reads them from `config/drivers/<binding>.yaml`, then the environment, then the defaults ([17](17-settings-and-services.md#settings)).

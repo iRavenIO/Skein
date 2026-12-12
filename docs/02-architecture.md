@@ -59,7 +59,7 @@ flowchart LR
 | `builtin/` | The steps the core runs as jobs: `IndexRows` and `WriteRejected` ([20](20-language-0.2.1.md)). Beside `worker/`. | be matched by a feature line |
 | `services/` | The settings of the core services: `LogSettings` ([17](17-settings-and-services.md)). Beside `worker/`. | import `worker` or `engine` |
 | `testing/` | `run_feature`, `plan_feature`, `driver_for_test`, the contract suite, the pytest plugin; re-exports `fake()`. | contain fakes of specific systems |
-| `lint/` | `skein lint`: the rules `L001` to `L026` for step and driver packages ([18](18-interface-and-packages.md)). | be imported by anything but `cli.py` |
+| `lint/` | `skein lint`: the rules `L001` to `L027` for step and driver packages ([18](18-interface-and-packages.md)). | be imported by anything but `cli.py` |
 | `wiki/` | `skein docs`: the wiki pages of a package. | be imported by anything but `cli.py` |
 | `api.py` | `Skein`: `run`, `step`, `plan`, `check`, `resume`, `catalog`. | parse arguments |
 | `cli.py` | Parse arguments, call the API, map run status to exit status. | contain logic |

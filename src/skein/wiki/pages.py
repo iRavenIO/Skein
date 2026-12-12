@@ -91,6 +91,10 @@ def _extra_for(package: Package, cls: type) -> str:
     return f"`pip install {name}`"
 
 
+def _names(features: frozenset[str]) -> str:
+    return ", ".join(f"`{name}`" for name in sorted(features))
+
+
 def driver_page(package: Package, driver: LoadedDriver) -> str:
     contract = driver.cls.contract_class()
     definition = driver.cls.contract()
@@ -105,6 +109,9 @@ def driver_page(package: Package, driver: LoadedDriver) -> str:
         lines += [inspect.getdoc(method) or "No description.", ""]
         lines += [f"- Flags: {_flags(capability)}", f"- A step that uses it is safe: {safe}", ""]
     lines += ["## Implementations", ""]
+    known: frozenset[str] = contract.features
+    if known:
+        lines += [f"Features this contract knows: {_names(known)}", ""]
     found = [cls for cls in implementations(package) if cls.contract_class() is contract]
     for cls in sorted(found, key=lambda c: c.__qualname__):
         lines += [f"### `{cls.__qualname__}`", ""]
@@ -115,6 +122,9 @@ def driver_page(package: Package, driver: LoadedDriver) -> str:
             f'use = "{cls.__module__}:{cls.__qualname__}"',
         ]
         lines += ["```", "", f"Install: {_extra_for(package, cls)}", ""]
+        if known:
+            offered: frozenset[str] = cls.features
+            lines += [f"Features: {_names(offered) if offered else 'none'}", ""]
         defs = cls.settings()
         if defs:
             lines += [*_settings_table(driver.entry, defs), ""]

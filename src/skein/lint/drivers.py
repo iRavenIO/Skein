@@ -270,7 +270,41 @@ def l026(package: Package) -> list[Problem]:
     return found
 
 
-DRIVER_RULES = (l020, l021, l022, l023, l024, l025, l026)
+def l027(package: Package) -> list[Problem]:
+    """An implementation's features are a frozenset of text, all known to its contract."""
+    found: list[Problem] = []
+    for cls in implementations(package):
+        contract = cls.contract_class()
+        offered: object = cls.features
+        known: frozenset[str] = contract.features
+        file, line = _where(cls)
+        if not isinstance(offered, frozenset) or not all(isinstance(f, str) for f in offered):
+            found.append(
+                problem(
+                    "L027",
+                    f"{cls.__name__}.features is not a frozenset of text",
+                    file,
+                    line,
+                    'Write features = frozenset({"name", ...}).',
+                )
+            )
+            continue
+        unknown = sorted(offered - known)
+        if unknown:
+            found.append(
+                problem(
+                    "L027",
+                    f"{cls.__name__} offers {', '.join(unknown)}, not features of "
+                    f"{contract.__name__}",
+                    file,
+                    line,
+                    f"List them in {contract.__name__}.features, or remove them.",
+                )
+            )
+    return found
+
+
+DRIVER_RULES = (l020, l021, l022, l023, l024, l025, l026, l027)
 
 
 def check_drivers(package: Package) -> list[Problem]:

@@ -140,7 +140,7 @@ With `--all`, the status is the highest of the features' statuses. In GitLab CI,
 | `R007` | a broken `skein.drivers` entry point |
 | `R008` | a step or driver package declares no `SKEIN_INTERFACE`, or another number than the core's ([18](18-interface-and-packages.md#how-a-package-declares-it)) |
 | `C003`-`C007` | a setting is missing, is a secret written in a file, has a value of the wrong type, is unknown, or its file is unreadable ([17](17-settings-and-services.md#resolution)) |
-| `L001`-`L026` | the rules of `skein lint` ([18](18-interface-and-packages.md#skein-lint-checking-a-package)) |
+| `L001`-`L027` | the rules of `skein lint` ([18](18-interface-and-packages.md#skein-lint-checking-a-package)) |
 
 ### What the catalog shows
 
