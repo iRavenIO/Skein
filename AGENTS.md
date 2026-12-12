@@ -6,7 +6,8 @@ This repository holds **Skein**: its design in `docs/`, its code in `src/skein/`
 
 - **Version 0.2.1.** V1, the local proof of concept and phase 1 of the [roadmap](docs/14-roadmap.md), is built (Stages 0 to 9, version 0.1.0). Stage 10 fixed the problems found in the review of 0.1.0 (version 0.1.1). Stage 11 added `Each` over large sources (version 0.1.2). Stage 12 added driver settings, core services, the run log, the interface number, `skein lint` and `skein docs` (version 0.2.0). Stage 13 brought the language of 0.2.1: keywords in capitals, marks, root lines, outlines with `PER`, scopes and keys, data tables, validation rules and the result cache (version 0.2.1, [docs/20](docs/20-language-0.2.1.md)).
 - Stages 0 to 13 in `tasks/STATUS.md` are ticked. Each task has a report in `tasks/reports/T<id>.md`; `tasks/reports/PR-v0.2.1.md` describes Stage 13.
-- **Next:** the drivers in `../Drivers/tasks/` (its `AGENTS.md`), then the steps in `../Steps/tasks/`. Features written for 0.2.0 are migrated with `scripts/migrate_features.py`.
+- **The 0.2.1 work is complete in the three repositories**: the core (this one), the drivers (`../Drivers`: `files`, `model`, `search`, version 0.1.0) and the steps (`../Steps`: `data` and `ai`, version 0.1.0, with the `ticket-triage` example). Features written for 0.2.0 are migrated with `scripts/migrate_features.py`.
+- **Next:** what comes after (a driver for S3, passes that run at the same time) is not planned yet. Stop and ask before starting it.
 - Across repositories (order of work, shared rules, prerequisites): see [../AGENTS.md](../AGENTS.md).
 - Items still open for review before phase 2 are listed under "Fixed in 0.1.1" in `tasks/reports/T9.2.md`.
 
