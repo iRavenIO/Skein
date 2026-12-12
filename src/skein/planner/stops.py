@@ -12,8 +12,8 @@ import json
 from typing import Any
 
 from skein.language.lexer import lex
-from skein.model.feature import Line, Location, Run
-from skein.model.plan import BoundLine, Plan, Problem
+from skein.model.feature import Line, Location
+from skein.model.plan import BoundLine, Plan, Problem, executes
 from skein.model.serialize import to_json
 
 STOP_UNKNOWN = "P033"
@@ -44,14 +44,6 @@ def _without_locations(data: Any) -> Any:
     if isinstance(data, list):
         return [_without_locations(v) for v in data]
     return data
-
-
-def executes(plan: Plan, bound: BoundLine) -> bool:
-    """Whether the engine executes the line as a line: a step line or a `RUN` line. The
-    watch lines of the Background run as watchers, not as lines."""
-    if bound.line in plan.feature.background.watch_lines:
-        return False
-    return bound.line.control is None or isinstance(bound.line.control, Run)
 
 
 def resolve_stop(

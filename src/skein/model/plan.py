@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from skein.model.binding import Binding, Literal, Reference, Table, Template
-from skein.model.feature import Feature, Line, Location
+from skein.model.feature import Feature, Line, Location, Run
 from skein.model.serialize import to_json
 
 __all__ = [
@@ -21,6 +21,7 @@ __all__ = [
     "Reference",
     "Table",
     "Template",
+    "executes",
     "plan_hash",
     "seal",
 ]
@@ -84,3 +85,11 @@ def plan_hash(plan: Plan) -> str:
 def seal(plan: Plan) -> Plan:
     """Return the plan with its hash filled in."""
     return dataclasses.replace(plan, hash=plan_hash(plan))
+
+
+def executes(plan: Plan, bound: BoundLine) -> bool:
+    """Whether the engine executes the line as a line, so a stop can name it (docs/21): a
+    step line or a `RUN` line. The watch lines of the Background run as watchers."""
+    if bound.line in plan.feature.background.watch_lines:
+        return False
+    return bound.line.control is None or isinstance(bound.line.control, Run)

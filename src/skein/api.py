@@ -27,6 +27,7 @@ from skein.executors.base import BaseExecutor
 from skein.executors.inline import InlineExecutor
 from skein.model.binding import Binding, Literal, Reference, Table
 from skein.model.context import RunContext
+from skein.model.controls import Stop
 from skein.model.definitions import StepDef
 from skein.model.feature import Location
 from skein.model.job import HOOK_PHASES
@@ -39,6 +40,7 @@ from skein.planner.dataflow import line_references
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_feature
 from skein.planner.plan import steps_of
+from skein.planner.stops import resolve_stop
 from skein.planner.validation import check_step_imports
 from skein.registry import Registry
 from skein.registry.catalog import step_markdown
@@ -131,6 +133,9 @@ class Run:
     context: RunContext | None = field(default=None, repr=False)
     reason: str | None = None  # why the START step skipped the run
     log_file: Path | None = field(default=None, repr=False)  # the run log (docs/17)
+    # docs/21: the line a stop paused the run after: `line`, `key`, `by` ("to" or "pause"),
+    # and `passes` and `failed` after the RUN line of an outline. None otherwise.
+    stopped: dict[str, Any] | None = None
 
     @property
     def log(self) -> list[dict[str, Any]]:
@@ -292,12 +297,14 @@ class Skein:
         dry_run: bool = False,
         sample: int | None = None,
         cache: bool | None = None,
+        stop: Stop | None = None,
     ) -> Run:
         """Run a feature. With a console, step logs, engine messages and a summary are printed.
         A dry run executes only the steps whose capabilities are all read-only (docs/03 §8).
         `sample` runs only that many items of every `PER` line that has no `SAMPLE` of its own
         (docs/20 · Sub-lines of `PER`). `cache` turns the result cache on or off for this run;
-        None takes the `[skein] cache` setting of the project."""
+        None takes the `[skein] cache` setting of the project. `stop` pauses the run after a
+        line (docs/21; resolve its text with `resolve_stop`)."""
         registry = self._registry_with(driver_objects)
         planned = self._plan(path, inputs, registry, dry_run, sample)
         if planned.plan is None or planned.problems:
@@ -330,6 +337,7 @@ class Skein:
             start,
             dry_run,
             cache=self.config.cache if cache is None else cache,
+            stop=stop,
         )
 
     def resume(
@@ -340,6 +348,7 @@ class Skein:
         console: Console | None = None,
         force: bool = False,
         rerun_interrupted: bool = False,
+        stop: Stop | None = None,
     ) -> Run:
         """Continue a paused or interrupted run (docs/03 §7). It keeps its id and folder.
         It waits in exit mode unless `wait` says otherwise, so a run whose wait is still
@@ -406,6 +415,7 @@ class Skein:
                 lambda rt: resume_run(built, records, rt, force, rerun_interrupted),
                 dry_run,
                 lock,
+                stop=stop,
             )
         finally:
             lock.release()
@@ -429,6 +439,7 @@ class Skein:
         if closing.get("reason") is not None:
             data["reason"] = closing["reason"]
         data.pop("waiting", None)
+        data.pop("stopped", None)
         (folder / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
         failure = closing.get("failure")
         return Run(
@@ -486,6 +497,34 @@ class Skein:
             )
         return found
 
+    def resolve_stop(
+        self,
+        text: str,
+        feature: str | Path | None = None,
+        run_id: str | None = None,
+        inputs: Mapping[str, Any] | None = None,
+    ) -> tuple[int, str | None] | Problem:
+        """The line number and key a stop names (docs/21 · Stops), or the problem: against a
+        feature file as it is now, or against the feature of a run with that run's inputs."""
+        if run_id is not None:
+            folder = self.runs_dir() / run_id
+            try:
+                data = json.loads((folder / "run.json").read_text())
+                first = next(iter(Journal(folder / "journal.jsonl").read()), {})
+            except (OSError, ValueError) as error:
+                return Problem("R001", f"run {run_id} cannot be read: {error}")
+            feature, inputs = data["feature"], first.get("inputs", {})
+        if feature is None:
+            raise ValueError("give a feature or a run id")
+        planned = self.plan(feature, inputs)
+        if planned.plan is None:
+            return planned.problems[0] if planned.problems else Problem("P005", "no plan")
+        try:
+            source = planned.path.read_text()
+        except (OSError, UnicodeError):
+            source = None
+        return resolve_stop(planned.plan, text, source)
+
     def _drive(
         self,
         built: Plan,
@@ -499,6 +538,7 @@ class Skein:
         dry_run: bool = False,
         held: RunLock | None = None,
         cache: bool | None = None,
+        stop: Stop | None = None,
     ) -> Run:
         """Run the controller on a new or rebuilt state, under the run's lock (`held` when
         the caller has taken it already; the caller releases it)."""
@@ -542,6 +582,7 @@ class Skein:
                 log_settings=log_settings,
                 cache=self.config.cache if cache is None else cache,
             )
+            rt.stop = stop
             state = setup(rt)
             status = controller.run(built, state, rt)
             exit_status = controller.EXIT_STATUS[status]
@@ -580,6 +621,7 @@ class Skein:
             context=state.root,
             reason=state.skip_reason,
             log_file=rt.log_file if rt is not None else None,
+            stopped=rt.stopped if rt is not None and status == "paused" else None,
         )
         if console is not None:
             console.summary(

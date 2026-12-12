@@ -10,9 +10,11 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from skein.engine import decide, frames
+from skein.engine.controls import stops
 from skein.engine.events import RootView
 from skein.engine.frames import Frame, RunState
 from skein.engine.runtime import EngineRuntime
+from skein.model.controls import NO_CONTROLS
 from skein.model.plan import BoundLine, Plan
 from skein.model.protocols import FrameView, Runtime
 from skein.model.result import Failure, Outcome
@@ -55,12 +57,16 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
         state.stack = [root]
         state.path = [plan.entry]
         rt.emit("scenario.started", scenario=plan.entry, frame="root", at=root)
+        if plan.start is not None and stops((plan.start, outcome, root), state, rt):
+            return stopped(state, rt)
 
     if not fresh:
         rt.record("run.resumed")
     decision: frames.Decision | None = state.decision
     state.decision = None
     while decision is not None:
+        if stops(decision, state, rt):
+            return stopped(state, rt)
         decision = frames.apply(decide.next(*decision, state, rt), state, rt)
 
     while state.stack:
@@ -78,6 +84,8 @@ def run(plan: Plan, state: RunState, rt: EngineRuntime) -> RunStatus:
 
         # Finishing a called frame finishes the caller's line, which is decided in turn.
         while decision is not None:
+            if stops(decision, state, rt):
+                return stopped(state, rt)
             action = decide.next(*decision, state, rt)
             decision = frames.apply(action, state, rt)
 
@@ -102,6 +110,12 @@ def guarded(
         return Outcome.failed(Failure("error", f"{type(error).__name__}: {error}"))
 
 
+def stopped(state: RunState, rt: EngineRuntime) -> RunStatus:
+    """A stop matched (docs/21): pause after the committed line, before deciding it."""
+    rt.wait_async_watchers()
+    return finish(state, "paused", rt)
+
+
 def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
     if state.stack:
         state.root = state.stack[0].ctx
@@ -113,7 +127,10 @@ def finish(state: RunState, status: RunStatus, rt: EngineRuntime) -> RunStatus:
         write_run_json(rt, state, status, exit_status)
         # The last record of a paused run; resume looks for it. A crash before it leaves an
         # interrupted run, which resume continues from the journal.
-        rt.journal.append("run.paused", waiting=waiting(rt))
+        if rt.stopped is not None:
+            rt.journal.append("run.paused", stop=rt.stopped)
+        else:
+            rt.journal.append("run.paused", waiting=waiting(rt))
         rt.record("run.paused", status=status, exit_status=exit_status)
         return status
     # The journal is the truth: its closing record comes first. A crash before run.json is
@@ -167,8 +184,12 @@ def write_run_json(
         data["log"] = rt.log_path
     if state.skip_reason is not None:
         data["reason"] = state.skip_reason
+    data["controls"] = rt.stop.controls() if rt.stop is not None else dict(NO_CONTROLS)
     if status == "paused":
-        data["waiting"] = waiting(rt)
+        if rt.stopped is not None:
+            data["stopped"] = rt.stopped
+        else:
+            data["waiting"] = waiting(rt)
     rt.store.write_bytes(
         rt.layout.run_json, (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
     )

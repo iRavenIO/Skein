@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from skein import INTERFACE, __version__
-from skein.api import PlanResult, Skein
+from skein.api import PlanResult, Run, Skein
 from skein.lint import lint
+from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.registry.catalog import catalog_json, catalog_markdown
 from skein.storage.logs import Console
@@ -213,11 +214,21 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.sample is not None and args.sample < 1:
         print("skein: --sample needs a number of 1 or more")
         return 2
+    if args.to is not None and args.all:
+        print("skein: --to names a line of one feature; it cannot be used with --all")
+        return 2
     inputs = _run_inputs(args.input, parser)
     features = sk.features(target) if target.is_dir() else [target]
     if not features:
         print(f"no feature files found in {args.feature}")
         return 2
+    stop: Stop | None = None
+    if args.to is not None:
+        found = sk.resolve_stop(args.to, feature=features[0], inputs=inputs)
+        if isinstance(found, Problem):
+            _problems([found])
+            return 2
+        stop = Stop.to(found[0])
     worst = 0
     for feature in features:
         try:
@@ -228,6 +239,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                 dry_run=args.dry_run,
                 sample=args.sample,
                 cache=False if args.no_cache else None,
+                stop=stop,
             )
         except ValueError as error:
             print(f"skein: {error}")
@@ -235,8 +247,20 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             continue
         if run.problems:
             _problems(run.problems)
+        _stop_message(run, stop)
         worst = max(worst, run.exit_status)
     return worst
+
+
+def _stop_message(run: Run, stop: Stop | None) -> None:
+    """After a stop, how to go on; after a run that ended without reaching its stop line,
+    which line did not run (docs/21 · `skein run --to`)."""
+    if run.stopped is not None:
+        key = f" [{run.stopped['key']}]" if run.stopped.get("key") else ""
+        print(f"stopped after line {run.stopped['line']}{key}; continue: skein resume {run.id}")
+    elif stop is not None and stop.lines and run.status in ("passed", "failed", "skipped"):
+        for line in sorted(stop.lines):
+            print(f"line {line} did not run")
 
 
 def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -245,15 +269,27 @@ def _resume(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     sk = Skein(_root(None), env_file=args.env, wait=args.wait)
     ids = [args.run_id] if args.run_id else [r["id"] for r in sk.list_runs("paused")]
     worst = 0
+    if args.to is not None and len(ids) != 1:
+        print("skein: --to names a line of one run; give its run id")
+        return 2
     for run_id in ids:
+        stop: Stop | None = None
+        if args.to is not None:
+            found = sk.resolve_stop(args.to, run_id=run_id)
+            if isinstance(found, Problem):
+                _problems([found])
+                return 2
+            stop = Stop.to(found[0])
         run = sk.resume(
             run_id,
             console=Console(),
             force=args.force,
             rerun_interrupted=args.rerun_interrupted,
+            stop=stop,
         )
         if run.problems:
             _problems(run.problems)
+        _stop_message(run, stop)
         worst = max(worst, run.exit_status)
     return worst
 
@@ -284,6 +320,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--sample", type=int, metavar="N")
     run.add_argument("--no-cache", action="store_true")
+    run.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
     resume = commands.add_parser("resume")
     resume.add_argument("run_id", nargs="?")
     resume.add_argument("--paused", action="store_true")
@@ -291,6 +328,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     resume.add_argument("--rerun-interrupted", action="store_true")
     resume.add_argument("--env")
     resume.add_argument("--wait", choices=("block", "exit"))
+    resume.add_argument("--to", metavar="STOP", help="pause after this line (number or key)")
     config = commands.add_parser("config")
     config.add_argument("address", nargs="?")
     config.add_argument("--env")
