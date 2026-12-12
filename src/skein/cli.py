@@ -4,8 +4,10 @@ import argparse
 import dataclasses
 import json
 import sys
+import traceback
 from collections.abc import Callable, Sequence
 from datetime import datetime
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,8 @@ from skein.lint import lint
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.registry.catalog import catalog_json, catalog_markdown
+from skein.sdk.command import GROUP as COMMANDS
+from skein.sdk.command import Command
 from skein.storage.logs import Console
 from skein.storage.show import outputs_cell as _show_cell
 from skein.wiki import DocsError, build_pages, check_pages, write_pages
@@ -463,7 +467,50 @@ def _runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _commands(builtins: set[str]) -> dict[str, Command]:
+    """The commands of the entry point group `skein.commands` that can be added: not a
+    built-in name, registered by one package only, loaded, and a `Command`. One warning
+    per name that is not added, on stderr (docs/21 · Command packages)."""
+    found: dict[str, list[tuple[str, Any]]] = {}
+    for entry in entry_points(group=COMMANDS):
+        dist = getattr(getattr(entry, "dist", None), "name", None) or "an unknown package"
+        found.setdefault(entry.name, []).append((dist, entry))
+    added: dict[str, Command] = {}
+    for name, entries in found.items():
+        dists = " and ".join(sorted(dist for dist, _ in entries))
+        if name in builtins:
+            _not_added(name, dists, "it is a built-in command")
+            continue
+        if len(entries) > 1:
+            _not_added(name, dists, "more than one package registers it")
+            continue
+        try:
+            command = entries[0][1].load()
+        except Exception as error:
+            _not_added(name, dists, f"it cannot be loaded: {type(error).__name__}: {error}")
+            continue
+        if not isinstance(command, Command):
+            _not_added(name, dists, "it is not a skein.sdk.Command (help, arguments, run)")
+            continue
+        added[name] = command
+    return added
+
+
+def _not_added(name: str, dists: str, reason: str) -> None:
+    print(f'skein: command "{name}" of {dists} is not added: {reason}', file=sys.stderr)
+
+
+def _run_command(command: Command, args: argparse.Namespace) -> int:
+    """Call a command package's `run`; an exception is exit 4 with the traceback."""
+    try:
+        return int(command.run(args))
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        return 4
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(prog="skein")
     parser.add_argument(
         "--version", action="version", version=f"skein {__version__} (interface {INTERFACE})"
@@ -539,7 +586,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     listing = commands.add_parser("list")
     listing.add_argument("category", choices=("steps", "drivers", "kinds", "executors"))
     listing.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
+    # Command packages, after the built-in commands. Not for --version: it loads nothing.
+    if arguments[:1] != ["--version"]:
+        for name, command in _commands(set(commands.choices)).items():
+            sub = commands.add_parser(name, help=command.help, description=command.help)
+            command.arguments(sub)
+            sub.set_defaults(_command=command)
+    args = parser.parse_args(arguments)
+    if getattr(args, "_command", None) is not None:
+        return _run_command(args._command, args)
     path = args.folder if args.command == "check" else getattr(args, "feature", None)
     if args.command == "docs":
         return _docs(args.folder, args.out, args.check)
