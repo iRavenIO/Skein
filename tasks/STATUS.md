@@ -147,3 +147,13 @@ Tick a task only when its "Done when" commands and `make check` pass. One commit
 - [x] T13.13 · The result cache
 - [x] T13.14 · Docs in sync
 - [x] T13.15 · Version 0.2.1
+
+## Stage 14 · Version 0.3.0: run controls and command packages
+
+- [ ] T14.1 · Stops and line hashes in the planner
+- [ ] T14.2 · `--to`: stop after a line
+- [ ] T14.3 · `--pause`: one line at a time
+- [ ] T14.4 · `rerun --from`
+- [ ] T14.5 · `show`
+- [ ] T14.6 · Command packages: `skein.commands`
+- [ ] T14.7 · Docs in sync, version 0.3.0
