@@ -83,7 +83,6 @@ def test_row_32_local_shadows_package(project: Path) -> None:
     step_id = result.lines[0].step_id
     assert step_id is not None
     assert "local_score" in step_id
-    # Actual execution is added with the inline engine in stage 3.
 
 
 def test_row_33_unused_installed_package(project: Path, monkeypatch: Any) -> None:

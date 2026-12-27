@@ -80,7 +80,7 @@ def call_records(folder: Path, logdir: str | None) -> list[dict[str, Any]]:
     if not logdir:
         return []
     try:
-        lines = (folder / logdir / "calls.jsonl").read_text().splitlines()
+        lines = (folder / logdir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     found = []

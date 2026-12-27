@@ -1,4 +1,4 @@
-"""Stage 12, T12.8: a package of another interface is refused before anything runs."""
+"""A package of another interface is refused before anything runs."""
 
 import importlib
 from pathlib import Path

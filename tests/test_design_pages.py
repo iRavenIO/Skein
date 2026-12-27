@@ -12,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 DESIGN = ROOT.parent / "design/iraven/logo"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+RAW = "https://raw.githubusercontent.com/iRavenIO/Skein/main/docs/logo/"
 LOGO = """\
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/logo/skein-white.svg">
@@ -34,8 +35,9 @@ def test_the_logo_is_the_file_of_the_design(name: str) -> None:
 
 
 def test_the_readme_has_the_logo_a_sentence_the_flow_and_its_output_first() -> None:
-    assert README.startswith(LOGO)
-    parts = README.removeprefix(LOGO).split("```")
+    logo = LOGO.replace("docs/logo/", RAW)  # the page is on PyPI too
+    assert README.startswith(logo)
+    parts = README.removeprefix(logo).split("```")
     title, sentence = parts[0].strip().split("\n\n")
     assert title == "# Skein"
     assert sentence.count(".") == 1 and sentence.endswith(".")

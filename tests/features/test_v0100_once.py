@@ -1,4 +1,4 @@
-"""`OTHERWISE` under a line with `ONCE`: a lost answer (Stage 21, D89)."""
+"""`OTHERWISE` under a line with `ONCE`: a lost answer."""
 
 import dataclasses
 import json

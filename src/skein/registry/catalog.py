@@ -1,29 +1,36 @@
 """The data behind list, describe and catalog."""
 
 import json
+from collections.abc import Mapping
 from typing import Any
 
-from skein.model.definitions import DriverDef
+from skein.model.definitions import DriverDef, StepDef
 from skein.registry.sources import StepSources
 from skein.sdk.using import contracts_for
 
 KIND_ORDER = ("start", "task", "wait", "watch", "otherwise")
 
 
+def is_safe(step: StepDef, bindings: Mapping[str, DriverDef]) -> bool:
+    """Whether every capability the step may call is safe. An optional driver with no binding
+    is not called; one that only `using` names counts with every binding it can get."""
+    return all(
+        (found := contracts_for(step, name, bindings))
+        and all(
+            (cap := contract.capability(capability)) is not None and cap.safe
+            for contract in found
+            for capability in capabilities
+        )
+        for name, capabilities in step.drivers.items()
+        if name in bindings or name not in step.optional_drivers
+    )
+
+
 def catalog(sources: StepSources, bindings: dict[str, DriverDef]) -> list[dict[str, Any]]:
     """Every step of the sources in use, grouped by keyword, then by name."""
     result = []
     for step in sources.all():
-        safe = all(  # a driver that only `using` names: with every binding it can get
-            (found := contracts_for(step, name, bindings))
-            and all(
-                (cap := contract.capability(capability)) is not None and cap.safe
-                for contract in found
-                for capability in capabilities
-            )
-            for name, capabilities in step.drivers.items()
-            if name in bindings or name not in step.optional_drivers
-        )
+        safe = is_safe(step, bindings)
         result.append(
             {
                 "id": step.id,

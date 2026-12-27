@@ -73,3 +73,9 @@ def test_a_longer_secret_added_later_is_replaced_whole() -> None:
     masker = Masker(["ghs_1234"])
     masker.add("ghs_1234567")
     assert masker.mask("ghs_1234567") == "***"
+
+
+def test_a_secret_is_masked_in_json_that_keeps_its_letters() -> None:
+    secret = 'päss"word'
+    text = json.dumps({"token": secret}, ensure_ascii=False)
+    assert Masker([secret]).mask(text) == '{"token": "***"}'

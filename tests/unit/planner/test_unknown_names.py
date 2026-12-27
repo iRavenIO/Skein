@@ -1,4 +1,4 @@
-"""Every scenario name used as a target must exist; `With` must name a fitting binding (T10.4)."""
+"""Every scenario name used as a target must exist; `With` must name a fitting binding."""
 
 from pathlib import Path
 

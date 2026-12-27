@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -20,7 +21,8 @@ def run(folder: Path) -> list[Problem]:
 
 def main(argv: list[str] | None = None) -> int:
     folder = Path((argv if argv is not None else sys.argv[1:])[0])
-    found = run(folder)
+    with contextlib.redirect_stdout(sys.stderr):  # what an import prints is not the answer
+        found = run(folder)
     print(
         json.dumps(
             [

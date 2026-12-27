@@ -142,7 +142,7 @@ def folder(run: Any) -> Path:
 
 
 def number(path: Path, text: str) -> int:
-    """The line of the feature file that holds this text."""
+    """The line of the flow file that holds this text."""
     return next(i for i, line in enumerate(path.read_text().splitlines(), 1) if text in line)
 
 
@@ -176,7 +176,7 @@ def test_a_rerun_resolves_the_settings_of_every_branch(root: Path) -> None:
 
 
 def interrupt(root: Path, body: str, texts: set[str], sent: signal.Signals = signal.SIGINT) -> None:
-    """Run the feature and press Ctrl-C once the work of all these texts has started."""
+    """Run the flow and press Ctrl-C once the work of all these texts has started."""
     path = write(root, body)
     with subprocess.Popen(
         [SKEIN, "run", str(path)],

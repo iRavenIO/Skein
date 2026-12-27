@@ -113,7 +113,7 @@ def test_a_missing_input_is_found_before_any_job(
     out = shown.out + shown.err
     assert str(missing) in out and "permissions" in out
     assert "Traceback" not in out
-    assert not list(root.glob("runs/*/journal*"))
+    assert not list(root.glob(".runs/*/journal*"))
 
 
 def test_an_unreadable_input(root: Path, items: Path) -> None:

@@ -38,8 +38,13 @@ def in_parallel(records: list[dict[str, Any]], cut: int) -> bool:
 
 
 def first_execution(records: list[dict[str, Any]], cut: int) -> int:
-    """The number of the first execution after the cut."""
-    return next(int(r["execution"]) for r in records[cut:] if r.get("type") == "line.started")
+    """The number of the first execution after the cut. An engine that was killed when the
+    branch of the cut had just started left none: then it is the number after the last one."""
+    started = [
+        (i, int(r["execution"])) for i, r in enumerate(records) if r.get("type") == "line.started"
+    ]
+    after = (number for i, number in started if i >= cut)
+    return next(after, max((number for _, number in started), default=0) + 1)
 
 
 def old_line_hashes(plan_json: dict[str, Any]) -> dict[int, str] | None:

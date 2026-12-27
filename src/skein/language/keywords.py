@@ -188,7 +188,10 @@ def parse_duration(text: str) -> timedelta | None:
         return None
     unit = m.group(2)
     unit = _WORDS.get(unit.removesuffix("s"), unit)
-    return timedelta(seconds=float(m.group(1)) * _UNITS[unit])
+    try:
+        return timedelta(seconds=float(m.group(1)) * _UNITS[unit])
+    except OverflowError:  # more than a timedelta holds
+        return None
 
 
 _SIZE = re.compile(r"(\d+) ?(B|KB|MB|GB)")

@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from skein_sample.drivers import GitLab
 
 from skein import Driver, capability
 from skein.sdk.driver import DriverError
-from skein.testing import contract_suite, fake, plan_flow, run_flow
+from skein.testing import contract_suite, fake, plan_flow, plugin, run_flow
 
 ROOT = Path(__file__).parents[3]
 FIXTURES = ROOT / "examples/skein_sample/fixtures"
@@ -154,3 +155,27 @@ def test_run_flow_writes_no_run_log_into_the_project(straight: Path) -> None:
     assert run.status == "passed"
     assert run.log, "the run log is still written, outside the project"
     assert logs.exists() == existed
+
+
+def test_run_flow_finds_the_project_above_a_relative_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "inner"
+    (project / "steps").mkdir(parents=True)
+    (project / "skein.toml").write_text("")
+    (project / "steps/s.py").write_text(
+        'from skein import then\n\n\n@then("say a")\ndef say(ctx):\n    """Say a."""\n'
+    )
+    (project / "say.skein").write_text("FLOW: F\n  THEN say a\n")
+    (tmp_path / "skein.toml").write_text("")  # another project, around the current folder
+    monkeypatch.chdir(tmp_path)
+    assert not plan_flow("inner/say.skein")
+    assert run_flow("inner/say.skein").status == "passed"
+    assert run_flow("say.skein", root=project).status == "passed"  # a given root still wins
+
+
+def test_the_plugin_registers_its_mark() -> None:
+    lines: list[tuple[str, str]] = []
+    config = SimpleNamespace(addinivalue_line=lambda name, line: lines.append((name, line)))
+    plugin.pytest_configure(cast(pytest.Config, config))
+    assert [(name, line.split(":")[0]) for name, line in lines] == [("markers", "own_executor")]

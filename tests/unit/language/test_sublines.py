@@ -1,4 +1,4 @@
-"""Which sub-lines may stand under which keyword (T10.4, T13.4)."""
+"""Which sub-lines may stand under which keyword."""
 
 import re
 from pathlib import Path

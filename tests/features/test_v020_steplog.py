@@ -1,4 +1,4 @@
-"""Stage 12, T12.5: a step and its driver write structured records to step.jsonl."""
+"""A step and its driver write structured records to step.jsonl."""
 
 import json
 from pathlib import Path

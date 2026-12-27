@@ -1,4 +1,4 @@
-"""`OTHERWISE` under a line: what is done instead when the line has failed (Stage 21)."""
+"""`OTHERWISE` under a line: what is done instead when the line has failed."""
 
 import json
 from pathlib import Path

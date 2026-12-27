@@ -20,8 +20,8 @@ class Speak(Then):
     def run(self, ctx: Any, text: str) -> Result:
         print(text, flush=True)
         given = ctx.workdir / "given.txt"
-        (ctx.workdir / "made.txt").write_text(text.upper())
-        read = given.read_text() if given.is_file() else ""
+        (ctx.workdir / "made.txt").write_text(text.upper(), encoding="utf-8")
+        read = given.read_text(encoding="utf-8") if given.is_file() else ""
         return Result(
             0, outputs={"text": text, "file": File(ctx.workdir / "made.txt"), "read": read}
         )

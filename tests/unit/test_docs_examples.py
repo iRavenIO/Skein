@@ -1,8 +1,8 @@
-"""Every flow in docs/ parses with the parser of 0.2.1 (T13.14).
+"""Every flow in docs/ parses.
 
 A block that shows a problem on purpose starts with `# invalid` and is skipped; a template
 with <placeholders> (docs/20 · Structure) is not an example. A fragment (lines of a scenario,
-or a scenario) is parsed under a feature, as tests/test_docs_examples.py does.
+or a scenario) is parsed under a flow, as tests/test_docs_examples.py does.
 """
 
 import re

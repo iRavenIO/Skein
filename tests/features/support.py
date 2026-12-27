@@ -1,4 +1,4 @@
-"""Shared setup for feature tests: a copy of the sample project and local steps."""
+"""Shared setup for flow tests: a copy of the sample project and local steps."""
 
 import shutil
 from pathlib import Path

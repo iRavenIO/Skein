@@ -1,6 +1,6 @@
 # 17 · Settings and services
 
-Version 0.2.0 gives drivers and steps three things the core provides, and one way to configure every driver:
+The core gives drivers and steps these things:
 
 | Part | What it is | Who uses it |
 |---|---|---|
@@ -61,7 +61,7 @@ class OpenAIModel(Model):
 | `variables=True` | On a `list[str]` only: its entries name variables of the environment that the [driver](#variables-of-a-binding) or the [service](#variables-of-a-service) reads. |
 | `doc` | One sentence, shown by `skein list drivers` and `skein config`. |
 | Inheritance | A subclass of an implementation may subclass its `Config` to add or re-default fields. |
-| No `Config` | The driver has no settings. Fakes have none. `options` in the binding still go to the constructor, as in V1. |
+| No `Config` | The driver has no settings. Fakes have none. `options` in the binding still go to the constructor. |
 
 `Settings` subclasses are frozen dataclasses: `Settings.__init_subclass__` applies `dataclass(frozen=True, kw_only=True)`. `setting()` returns a `dataclasses.field` with the flags in its metadata.
 
@@ -218,7 +218,7 @@ Before the step method runs, the worker sets these attributes on every driver th
 | `self.config` | The `Config` instance, or `None` when the class declares no `Config`. |
 | `self.log` | A `StepLog` (below) with `source = "driver"` and `driver = <binding name>`. |
 | `self.metrics` | The same `Metrics` object as the step's `ctx.metrics`. |
-| `self.store` | The driver store, as in V1. |
+| `self.store` | The driver store. |
 | `self.project_root` | The project root, a `Path`. Relative paths a driver accepts are relative to it. |
 
 `self.secret(value)` adds a secret that the driver made to those that are masked ([08](08-drivers.md#secrets-a-driver-makes)).
@@ -360,7 +360,7 @@ log.warning("no label")
 self.log.debug("request", duration_ms=412, tokens=96)      # inside a driver
 ```
 
-`debug`, `info`, `warning`, `error` and `exception` take `(message, *args, **fields)`; `%` formatting of `args` works as in `logging`. A field value that is not JSON is stored as its `repr`. Every record also goes, as text, to `step.log` and the console, exactly as in V1.
+`debug`, `info`, `warning`, `error` and `exception` take `(message, *args, **fields)`; `%` formatting of `args` works as in `logging`. A field value that is not JSON is stored as its `repr`. Every record also goes, as text, to `step.log` and the console.
 
 ### Files
 
@@ -386,7 +386,7 @@ The worker masks each record's strings (message and fields, keys included) with 
 | Setting | Default | Meaning |
 |---|---|---|
 | `dir` | `"logs"` | where run logs go |
-| `level` | `"info"` | the lowest level written to `step.jsonl` and the run log; `step.log` keeps its V1 behaviour |
+| `level` | `"info"` | the lowest level written to `step.jsonl` and the run log; it does not filter `step.log` |
 | `fields` | `{}` | static fields added to every record's `fields`, for example `team: platform` |
 | `sink` | `"jsonl"` | `jsonl`, or `"module:Class"` implementing `LogSink` |
 
@@ -453,27 +453,6 @@ One process beside the engine, `python -m skein.tracing`, follows the journal an
 
 The attributes are masked with the secrets of the run and those of the tracer. The process gets the secrets through a pipe, never as an argument or in a file.
 
-## Where the code goes
-
-| Module | Holds |
-|---|---|
-| `model/spans.py`, `storage/spans.py` | `Span`; the spans of a run from its records |
-| `sdk/tracers.py`, `builtin/file_tracer.py` | the protocol of a tracer; the tracer `file` |
-| `env/tracing.py`, `services/tracing.py` | the table `[tracing]`; the tracer and its resolved settings |
-| `tracing.py`, `engine/exporter.py` | the process that sends the spans; its start and its end |
-| `worker/capture.py` | the request and the answer of a call |
-| `model/settings.py` | `SettingDef` (name, type name, default as JSON, required, secret, doc, children), `LogSink` |
-| `sdk/settings.py` | `Settings`, `setting()`, `settings_defs(cls)` |
-| `sdk/driver.py` | `Driver.config`, `log`, `metrics`, `project_root`; `Driver.settings()` |
-| `env/settings.py` | `resolve(defs, address, config_dir, environ) -> Resolved` with values, secret variables, sources and problems |
-| `storage/runlog.py` | `JsonlSink`, the run-log writer, copying a job's records |
-| `worker/log.py` | `StepLog`, the `step.jsonl` writer |
-| `services/log.py` | `LogSettings` (a `Settings` subclass) |
-| `sdk/services.py` | `Service`, the protocol of a service of a run |
-| `env/services.py`, `registry/services.py` | The tables `[services.<name>]`; the classes and their resolved settings |
-
-`skein.services` sits beside `skein.worker`, directly above `skein.sdk`, in the import layers (`LogSettings` is a `Settings` subclass, so it needs `skein.sdk`). `skein` exports `Settings`, `setting` and `StepLog`.
-
 ## CLI
 
 ```console
@@ -497,7 +476,7 @@ What the driver prints or logs during the probe goes to standard error, masked t
 - `skein.testing.fake()` drivers get `log`, `metrics` and `project_root` like real ones.
 - `skein.testing.driver_for_test(cls, root, settings=None, environ=None)` builds an implementation outside a run, with its services set as the worker would: `config` resolved from `settings` (the YAML layer), `environ` and defaults (a problem raises `ValueError`); `log` collecting records in `driver.log.records`; a fresh `metrics`; `store` under `root/.state`; `project_root = root`. Driver packages use it in unit tests.
 
-## Not in 0.2.0
+## Limits
 
 - Reading settings from a secret manager. Secrets come only from the environment.
 - Reloading settings during a run.

@@ -28,7 +28,6 @@ def test_row_59_a_job_is_self_contained(tmp_path: Path) -> None:
 
     stores = tmp_path / "empty-store"
     copy = stores / job["run_id"]
-    assert run.dir is not None
     target = copy / attempt.relative_to(run.dir) / "job.json"
     target.parent.mkdir(parents=True)
     shutil.copy2(attempt / "job.json", target)
@@ -57,7 +56,6 @@ def test_row_59_a_job_is_self_contained(tmp_path: Path) -> None:
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert run.dir is not None
     again = json.loads((copy / attempt.relative_to(run.dir) / "result.json").read_text())
     original = json.loads((attempt / "result.json").read_text())
     assert again == original

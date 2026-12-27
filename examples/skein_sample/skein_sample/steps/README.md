@@ -1,6 +1,6 @@
 # Sample steps
 
-One step definition per file, for the workflows of the [Skein sample](../../README.md). `checklist.py` is not in the registered list of [pyproject.toml](../../pyproject.toml).
+One step definition per file, for the workflows of the [Skein sample](../../README.md).
 
 ## Contents
 

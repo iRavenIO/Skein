@@ -34,7 +34,7 @@ Every other document uses these terms with exactly these meanings.
 | **Capability** | One method of a driver, flagged `read_only` and `idempotent`. |
 | **Safe step** | A step whose declared capabilities are all read-only or idempotent. A step with no drivers is safe. Never set by hand. |
 | **Tag** | A word that states what a line needs: `container`, `gpu`, `network:internal`. The only infrastructure vocabulary in steps and flows. |
-| **Executor type** | Code that runs a job somewhere. V1: `local` (a subprocess) and `inline` (in-process, for tests). |
+| **Executor type** | Code that runs a job somewhere. In the core: `local` (a subprocess) and `inline` (in-process, for tests). |
 | **Executor instance** | A named, configured use of a type in `skein.toml`, with the tags it offers. A line goes to the first instance that offers all of its tags. `inline` is selected through the API for tests, not configured in `skein.toml`. |
 | **Run store** | The one place that holds a run's folder. Jobs exchange data only through it. A folder, or the store of an installed package. |
 | **Step job** | Everything an executor needs to run one phase of one step, as JSON. |

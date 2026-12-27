@@ -1,5 +1,5 @@
 # skein: no-migrate  (the samples below are features in the syntax of 0.2.0)
-"""scripts/migrate_features.py: the syntax of 0.2.0 to that of 0.2.1 (T13.6)."""
+"""scripts/migrate_features.py: the syntax of 0.2.0 to that of 0.2.1."""
 
 import importlib.util
 import sys

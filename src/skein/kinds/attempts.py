@@ -133,7 +133,10 @@ def attempts(
         wanted = not retry_reasons(result).isdisjoint(retry.retry_on)
         if attempt >= retry.attempts or not wanted or not result.retryable:
             return result, job
-        delay = min(retry.delay_s * retry.backoff ** (attempt - 1), retry.max_delay_s)
+        try:
+            delay = min(retry.delay_s * retry.backoff ** (attempt - 1), retry.max_delay_s)
+        except OverflowError:
+            delay = retry.max_delay_s
         rt.emit(
             "step.retrying",
             step=line.ref_name,

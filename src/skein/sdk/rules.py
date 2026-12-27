@@ -20,10 +20,6 @@ ARGUMENT_RULES = ("date", "in", "min", "max", "regex")
 RULE_ONLY_WORDS = frozenset({"required", "text", "number", "email", "url", "convert"})
 _TYPES = {
     "text": "str",
-    "date": "str",
-    "email": "str",
-    "url": "str",
-    "in": "str",
     "int": "int",
     "number": "float",
     "bool": "bool",
@@ -110,7 +106,7 @@ def _check_argument(name: str, argument: str, piece: str) -> None:
 def type_name(rules: Rules) -> str:
     """The output type the rules stand for: that of the type rule, else `str`."""
     for rule in rules.rules:
-        if rule.name in _TYPES:
+        if rule.name in TYPE_RULES:
             return _TYPES[rule.name]
     return "str"
 

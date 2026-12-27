@@ -1,4 +1,4 @@
-"""Stage 13 test support: a small project whose steps need no drivers."""
+"""Test support: a small project whose steps need no drivers."""
 
 from __future__ import annotations
 

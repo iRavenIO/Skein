@@ -354,7 +354,7 @@ FLOW: Recovery
     assert [p.code for p in problems] == ["D001"]
     location = problems[0].location
     assert location is not None
-    assert location.line == 11  # 10 in 0.2.0: the handler route takes two lines now
+    assert location.line == 11
 
 
 def test_references_in_templates_and_returns_are_checked() -> None:

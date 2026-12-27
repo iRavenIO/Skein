@@ -113,11 +113,11 @@ flowchart TB
 
 This order means a step that is not safe is declared `interrupted` only when the engine truly cannot know whether it ran. `--rerun-interrupted` lets the operator decide to run it again.
 
-## Not covered in V1
+## Not covered
 
 | Gap | Why it is acceptable now |
 |---|---|
 | The `inline` executor runs step code in the engine's process. | Tests only; it cannot be selected from `skein.toml` or the command line. |
 | A step that fills the disk or the machine's memory. | No sandbox until the Docker executor. |
 | Windows. | Process groups and signals are written for Linux and macOS. |
-| Runs folders shared by several machines at once. | The lock file assumes one machine. The server in phase 4 replaces it. |
+| Runs folders shared by several machines at once. | The lock file assumes one machine. |

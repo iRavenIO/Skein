@@ -1,9 +1,9 @@
-"""Stage 11 test support: large sources without skein-drivers.
+"""Test support: large sources without skein-drivers.
 
 `write_rows` writes a JSONL file and its offsets file and returns a `Rows`; `STEPS` holds
 test steps that make a `Rows` and read a `Slice` or a `Chunk` with plain file I/O. They
 stand in for the `files` driver's `index`, `slice` and `read_range` (docs/19), which are
-built in skein-drivers. They live in `tests/`, never in `src/`.
+built in skein-drivers.
 """
 
 from __future__ import annotations

@@ -2,6 +2,7 @@
 
 from . import (
     assign,
+    checklist,
     classify,
     collect,
     comment,
@@ -21,6 +22,7 @@ from . import (
 
 __all__ = [
     "assign",
+    "checklist",
     "classify",
     "collect",
     "comment",

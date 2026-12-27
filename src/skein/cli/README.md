@@ -8,13 +8,13 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 
 | File | What it does |
 |---|---|
-| `__init__.py` | `main`: finds the command. `skein run`, `plan`, `check`, `describe`, `step` and the commands of packages. |
+| `__init__.py` | `main`: finds the command. `skein run`, `plan`, `check`, `describe`, `step`, `list`, the other commands that start no run, and the commands of packages. |
 | `arguments.py` | The arguments and options of every command. |
 | `check.py` | JSON output of `check` and `plan`, and `skein scope` for editors. |
 | `ci.py` | Folded sections in CI logs for `skein run --ci-sections`. |
 | `part.py` | `skein part`: a run in parts, and the parts of a flow. |
 | `common.py` | Helpers used by every command. |
-| `controls.py` | The `--pause` prompt, stop messages, and `resume`, `rerun`, `show`. |
+| `controls.py` | The `--pause` prompt, stop messages, and `resume`, `rerun`, `show`, `export`. |
 | `listing.py` | `runs`, `once`, `plan`, `list`, `config`, `lint` and `docs`: JSON, and plain lines for a program. |
 | `migrate_sublines.py` | `skein migrate with` and `skein migrate requires`: the sub-lines of 0.7.0. |
 | `migrate.py` | `skein migrate flow` and `skein migrate extension`: bring a project of an older skein to the forms of today. |
@@ -35,7 +35,7 @@ The last two use the [skein.toml](../../../skein.toml) of the repository root, w
 
 ## Dependencies
 
-- Imports: `skein.look`, `skein.api`, `skein.lint`, `skein.wiki`, `skein.registry`, `skein.storage`, `skein.env`, `skein.sdk`, `skein.model`.
+- Imports: `skein.look`, `skein.api`, `skein.lint`, `skein.wiki`, `skein.engine`, `skein.planner`, `skein.language`, `skein.registry`, `skein.storage`, `skein.sdk`, `skein.model`.
 - Imported by: nothing; it is the top layer.
 
 ## Rules

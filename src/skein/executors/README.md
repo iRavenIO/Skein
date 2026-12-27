@@ -26,7 +26,7 @@ This lists the executor instances of the project. A `skein.toml` sets them under
 ## Dependencies
 
 - Imports: `skein.worker`, `skein.storage`, `skein.env`, `skein.sdk`, `skein.model`.
-- Imported by: `skein.api`. The registry loads the classes by entry point, not by import.
+- Imported by: `skein.api`, `skein.engine` and `skein.testing`. The registry loads the classes by entry point, not by import.
 
 ## Rules
 

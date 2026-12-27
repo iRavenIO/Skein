@@ -1,10 +1,12 @@
-"""uv.lock must point at public PyPI only (T10.1)."""
+"""uv.lock must point at public PyPI only."""
 
 from __future__ import annotations
 
 import tomllib
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 LOCK = Path(__file__).resolve().parents[1] / "uv.lock"
 PUBLIC_INDEX = "https://pypi.org/simple"
@@ -16,13 +18,17 @@ def _packages() -> list[dict[str, Any]]:
     return packages
 
 
+def _check_source(package: dict[str, Any]) -> None:
+    source = package["source"]
+    if "registry" in source:
+        assert source["registry"] == PUBLIC_INDEX, package["name"]
+    else:
+        assert set(source) <= {"editable", "virtual", "directory"}, package["name"]
+
+
 def test_every_registry_is_public_pypi() -> None:
     for package in _packages():
-        source = package["source"]
-        if "registry" in source:
-            assert source["registry"] == PUBLIC_INDEX, package["name"]
-        else:
-            assert set(source) <= {"editable", "virtual", "directory"}, package["name"]
+        _check_source(package)
 
 
 def test_every_file_comes_from_public_pypi() -> None:
@@ -38,5 +44,6 @@ def test_every_file_comes_from_public_pypi() -> None:
 
 
 def test_the_checker_rejects_a_private_mirror() -> None:
-    private = {"source": {"registry": "https://mirror.example/simple"}}
-    assert private["source"]["registry"] != PUBLIC_INDEX
+    private = {"name": "x", "source": {"registry": "https://mirror.example/simple"}}
+    with pytest.raises(AssertionError):
+        _check_source(private)

@@ -1,4 +1,4 @@
-"""The stop check of the run loop (T14.2, docs/21)."""
+"""The stop check of the run loop (docs/21)."""
 
 from __future__ import annotations
 

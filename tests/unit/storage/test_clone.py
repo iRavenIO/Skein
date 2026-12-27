@@ -1,4 +1,4 @@
-"""The run store's copy-on-write clone (T11.4): free where it exists, never a full copy."""
+"""The run store's copy-on-write clone: free where it exists, never a full copy."""
 
 import errno
 import sys

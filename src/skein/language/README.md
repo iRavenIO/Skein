@@ -12,7 +12,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `lexer.py` | `lex`: text to logical lines. |
 | `parser.py` | `parse`: logical lines to a `Feature`, with every problem collected. |
 | `keywords.py` | Keywords, marks, conditions, durations and sizes. |
-| `marks.py` | The marks of `ONCE`, `REQUIRES`, `NEEDS` and `SERVE`. |
+| `marks.py` | The marks of `WITH`, `ONCE`, `REQUIRES`, `NEEDS` and `SERVE`. |
 | `references.py` | Parses `{...}` references. |
 | `errors.py` | `SyntaxProblem` with file, line and column. |
 

@@ -200,13 +200,13 @@ def outputs(
             raise ValueError(f"output {name} must have type {annotation}")
     workdir = store.local_path(job.workdir)
     if workdir is None:
-        raise ValueError("V1 requires a local work directory")
+        raise ValueError("a step needs a work folder on this machine")
 
     def portable(value: Any) -> Any:
         if isinstance(value, Rows):
             root = store.local_path("")
             if root is None:
-                raise ValueError("V1 requires a local run store")
+                raise ValueError("a step needs a run store with files on this machine")
             index = value.index.path.resolve()
             if not index.is_file() or not index.is_relative_to(root.resolve()):
                 raise ValueError("the index of a Rows output must be a file in the run store")
@@ -228,7 +228,7 @@ def outputs(
                 raise ValueError("File outputs must exist inside this execution's workdir")
             root = store.local_path("")
             if root is None:
-                raise ValueError("V1 requires a local run store")
+                raise ValueError("a step needs a run store with files on this machine")
             return {"$file": str(path.relative_to(root)), "root": "run"}
         if isinstance(value, list):
             return [portable(item) for item in value]

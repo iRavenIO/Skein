@@ -1,4 +1,4 @@
-"""T12.7: `skein config` and `skein list drivers` as a process."""
+"""`skein config` and `skein list drivers` as a process."""
 
 import json
 import os

@@ -1,4 +1,4 @@
-"""Stage 14, T14.5: `skein show` (docs/21)."""
+"""`skein show` (docs/21)."""
 
 from __future__ import annotations
 

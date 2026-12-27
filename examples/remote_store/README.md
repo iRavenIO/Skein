@@ -20,7 +20,6 @@ uv run skein plan flows/count-words.skein --input text=data/poem.txt
 uv run skein run flows/count-words.skein --input text=data/poem.txt
 uv run skein run flows/count-words.skein --input text=data/poem.txt --on far --wait
 uv run skein show last
-uv run skein export last out
 ```
 
 ```text
@@ -49,6 +48,6 @@ Put the address of a store that the machines can reach into `[store] url`, and a
 uv run pytest tests/features/test_v082_example.py -q
 ```
 
-## Not finished
+## Limit
 
-`memory://` ends with the process, so `skein show` in a new process reads the local copy in `.runs/`.
+`memory://` ends with the process, so `skein show` in a new process reads the local copy in `.runs/`, and `skein export` cannot fetch the files of the run on `far`.

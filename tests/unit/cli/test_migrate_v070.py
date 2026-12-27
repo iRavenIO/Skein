@@ -245,3 +245,10 @@ def test_a_project_that_does_not_load(root: Path) -> None:
     (root / "flows/old.skein").write_text("FEATURE: F\n  THEN a\n    WITH x = y\n")
     assert main(["migrate", "with"]) == 0
     assert "WITH [y]" in (root / "flows/old.skein").read_text()
+
+
+@pytest.mark.parametrize("command", ["with", "requires"])
+def test_a_file_with_the_old_extension_is_changed_too(root: Path, command: str) -> None:
+    (root / "flows/old.skein").rename(root / "flows/old.feature")
+    assert main(["migrate", command]) == 0
+    assert (root / "flows/old.feature").read_text() != FLOW

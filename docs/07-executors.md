@@ -122,7 +122,7 @@ flowchart LR
 
 The worker catches everything. An exception becomes a result with reason `error` and the traceback in `step.log`. If the worker itself dies, the executor reports reason `crashed`. See [15](15-failure-modes.md).
 
-## Executors in V1
+## Executors in the core
 
 | Executor | How one job runs | Used for |
 |---|---|---|
@@ -184,7 +184,7 @@ What the suite tests:
 
 ## Other backends
 
-Docker, Temporal, Argo Workflows and Airflow are later executor types. How tags, data, watchers and clusters map to each of them, and what V1 already fixes so that they fit, is in [16 · Placement and data across backends](16-placement.md).
+The executor for Docker is a package of [skein-platform](https://github.com/iRavenIO/skein-platform). There is none for Kubernetes, Temporal, Argo Workflows or Airflow. How tags, data, watchers and clusters map to each of them is in [16 · Placement and data across backends](16-placement.md).
 
 Two different questions are kept apart: **where a job runs** (an executor instance) and **who drives the run** (the engine, through the `Runtime` protocol, [06](06-kinds.md#the-kind-interface)).
 
@@ -194,12 +194,10 @@ A `THEN` line with `on_failure` and `cleanup` is up to three jobs; a gate adds o
 
 ### Handing over the driving
 
-Later phases can let Temporal, Argo or Airflow drive a whole run, or the part of it placed on one instance. Two properties of the design make that possible, and both are already true in V1:
+Skein does not let another system drive a run. Two properties of the design would allow Temporal, Argo or Airflow to drive a whole run, or the part of it placed on one instance:
 
 - **The graph of a flow is fixed at plan time and every loop has a cap** ([04](04-flow-language.md#names-and-references)). A `Plan` can therefore be compiled into a static workflow: routes become branches, capped loops unroll, `Each` becomes the target's fan-out over a runtime list.
 - **The engine touches the world only through `Runtime`** (`run_job`, `commit`, `sleep`, `pause`, `emit`). A Temporal workflow that implements `Runtime` with activities and timers can run the same controller logic durably.
-
-Before starting phase 4 or 5, a short spike on the target is part of the phase.
 
 ## Choosing an executor
 

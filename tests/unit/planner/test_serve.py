@@ -1,4 +1,4 @@
-"""T20.2: `SERVE` in the plan, and `WITH` with a service."""
+"""`SERVE` in the plan, and `WITH` with a service."""
 
 from pathlib import Path
 
@@ -273,7 +273,7 @@ def faked(tmp_path: Path, config: str, **more: object) -> list[str]:
 def test_a_fake_for_a_service_whose_contract_follows_from_its_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R25: from the default, `skein.toml`, the environment, the YAML file and `settings=`."""
+    """From the default, `skein.toml`, the environment, the YAML file and `settings=`."""
     other = SERVER + 'contract = "served:Other"\n'
     assert faked(tmp_path, SERVER) == []
     assert any(t.startswith("P045 small is a Other") for t in faked(tmp_path, other))

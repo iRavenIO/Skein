@@ -1,4 +1,4 @@
-"""A command says why the run store refused the run (R15)."""
+"""A command says why the run store refused the run."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Settings, setting() and settings_defs (T12.1)."""
+"""Settings, setting() and settings_defs."""
 
 import dataclasses
 from typing import Any

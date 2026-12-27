@@ -1,41 +1,17 @@
-# GitHub workflows
+# Workflows
 
-The workflow of this repository. It runs only when someone starts it by hand (`workflow_dispatch`). The gate is `make check` here, and `make check-all` in the workspace, on the Mac.
+| File | When | What it does |
+|---|---|---|
+| [ci.yml](ci.yml) | on a push to `main`, on a pull request, by hand | `uv sync --frozen` and `make check`, on Python 3.11, 3.12 and 3.13 |
+| [release.yml](release.yml) | on a tag such as `0.11.1` | runs `ci.yml`, builds the packages, and publishes them on PyPI |
 
-## Contents
+`make check` is in the [Makefile](../../Makefile). It runs the same checks on your machine.
 
-| File | What it does |
-|---|---|
-| `ci.yml` | The job `check`: on `ubuntu-latest`, for Python 3.11, 3.12 and 3.13, runs `uv sync --locked` and `make check`. |
+## A release
 
-## Use
+1. Raise the version of each package that changed. The tag is the version in `pyproject.toml`, and write the change in the changelog.
+2. Set the tag on `main` and push it.
 
-`make check` is defined in the [Makefile](../../Makefile): ruff check, ruff format check, mypy on `src` and on `tests`, import-linter, pytest. The same steps run on your machine, from the repository root:
+[release.py](../release.py) builds the packages. Before the upload it stops when PyPI has the same version of a package with other content. It also waits up to 45 minutes for packages of another Skein repository that these packages need, so the tags of several repositories can be pushed together. A version that is on PyPI with the same content is left alone, so a run that failed can be started again.
 
-```console
-uv sync --locked
-make check
-```
-
-One step alone, for example the import contracts:
-
-```console
-uv run lint-imports
-```
-
-## Dependencies
-
-- Depends on the [Makefile](../../Makefile), [pyproject.toml](../../pyproject.toml) and `uv.lock`.
-- Uses the actions `actions/checkout@v4` and `astral-sh/setup-uv@v6`.
-
-## Rules
-
-- `uv sync --locked` fails when `uv.lock` is out of date.
-- `uv.lock` must point at public PyPI only (`tests/test_lock_file.py`).
-- A failure on one Python version does not cancel the others (`fail-fast: false`).
-
-## Test
-
-```console
-uv run pytest tests/test_lock_file.py -q
-```
+The job `publish` runs in the environment `pypi`. It signs in to PyPI as this workflow, or with the secret `PYPI_TOKEN` when the repository has one.

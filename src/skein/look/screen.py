@@ -34,7 +34,7 @@ STYLES = {
     "head": "2",  # dim: the head of a table
     "dim": "2",
 }
-# The word of a state, and its style. Only these six words have a colour (K33 of the design).
+# The word of a state, and its style. Only these six words have a colour.
 # Of the others, what a person must look at is bold; a word that is not here is as it is.
 STATES = {
     "ok": "ok",

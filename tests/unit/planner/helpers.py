@@ -1,4 +1,4 @@
-"""Build a graph and a plan from feature text, with one step per line."""
+"""Build a graph and a plan from flow text, with one step per line."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def build(
     types: dict[str, str] | None = None,
     fields: Fields | None = None,
 ) -> tuple[Graph, PlanInfo]:
-    """Parse a feature and bind every line to a step named after its words."""
+    """Parse a flow and bind every line to a step named after its words."""
     feature, problems = parse(text, TABLE)
     assert not problems and feature is not None, problems
     steps: dict[str, StepDef] = {}

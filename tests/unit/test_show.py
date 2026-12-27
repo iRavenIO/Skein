@@ -1,4 +1,4 @@
-"""The pieces of `skein show` (T14.5): cutting values, passes of frames, rows."""
+"""The pieces of `skein show`: cutting values, passes of frames, rows."""
 
 from __future__ import annotations
 

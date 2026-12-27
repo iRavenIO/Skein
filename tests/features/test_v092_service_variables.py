@@ -1,4 +1,4 @@
-"""R26: the variables of the environment that a service names (docs/17 · Variables of a service)."""
+"""The variables of the environment that a service names (docs/17 · Variables of a service)."""
 
 from __future__ import annotations
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -144,8 +145,8 @@ def rerun(
         except ValueError as error:
             problem = Problem("R001", f"no run {run_id!r} here: {error}")
             return Run(run_id, None, "invalid", 2, problems=(problem,))
-    if (old_dir / "run.json").is_file():
-        sk = sk.copy_of(json.loads((old_dir / "run.json").read_text()))
+    with suppress(OSError, ValueError):  # `prepare_rerun` says what is wrong with it
+        sk = sk.copy_of(json.loads((old_dir / "run.json").read_text(encoding="utf-8")))
     if not run_id or not (old_dir / "run.json").is_file():
         problem = Problem("R001", f"no run {run_id!r} in {sk.runs_dir()}")
         return Run(run_id or None, None, "invalid", 2, problems=(problem,))
@@ -170,7 +171,12 @@ def rerun(
         if (answer := refused(new_lock, new_id, store.root, console, secrets)) is not None:
             return answer
         # The folder has no run.json until the copy is done: `skein runs` ignores it.
-        if message := copied_start(old_store, store, prepared.records, prepared.cut):
+        try:
+            message = copied_start(old_store, store, prepared.records, prepared.cut)
+        except BaseException:
+            new_lock.release()
+            raise
+        if message:
             new_lock.release()
             return store_failed(new_id, store.root, message, console, secrets)
     finally:
@@ -227,9 +233,9 @@ def prepare_rerun(
         return Run(None, None, "invalid", 2, problems=(problem,))
 
     try:
-        data = json.loads((folder / "run.json").read_text())
+        data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
         records = list(Journal(folder / "journal.jsonl").read())
-        old_plan = json.loads((folder / "plan.json").read_text())
+        old_plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         return refused("R006", f"run {run_id} cannot be read: {error}")
     if data.get("status") not in ("passed", "failed", "skipped", "paused"):
@@ -247,7 +253,7 @@ def prepare_rerun(
         return Run(None, None, "invalid", 2, problems=planned.problems)
     built = planned.plan
     try:
-        source: str | None = planned.path.read_text()
+        source: str | None = planned.path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         source = None
     found = resolve_plan_stop(built, frm, source)

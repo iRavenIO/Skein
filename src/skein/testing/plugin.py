@@ -11,7 +11,12 @@ import pytest
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """The switches of `skein.testing.switches`; nothing is loaded when none is set."""
+    """The mark `own_executor`, and the switches of `skein.testing.switches`, which are not loaded
+    when none is set."""
+    config.addinivalue_line(
+        "markers",
+        "own_executor: the test needs its own executor; SKEIN_TEST_EXECUTOR leaves it as it is",
+    )
     if not any(name.startswith("SKEIN_TEST_") for name in os.environ):
         return
     from skein.testing.switches import install

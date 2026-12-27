@@ -135,4 +135,7 @@ def _structured_lines(source: Path, raw: bytes, kind: str) -> list[bytes]:
     if not isinstance(data, list):
         want = "an array" if kind == "json" else "a list"
         raise ValueError(f"{source}: expected {want} at the top, found {type(data).__name__}")
-    return [(json.dumps(item) + "\n").encode() for item in data]
+    try:
+        return [(json.dumps(item) + "\n").encode() for item in data]
+    except (TypeError, ValueError) as error:  # YAML has values that JSON has not, such as a date
+        raise ValueError(f"{source}: a value cannot be written as JSON: {error}") from None

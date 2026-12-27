@@ -21,6 +21,7 @@ def _forms(value: str) -> set[str]:
         return set()
     raw = value.encode()
     forms = {value, quote(value, safe=""), json.dumps(value)[1:-1]}
+    forms.add(json.dumps(value, ensure_ascii=False)[1:-1])
     for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
         text = encoded.decode()
         forms |= {text, text.rstrip("=")}

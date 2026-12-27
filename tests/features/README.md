@@ -14,33 +14,34 @@ Whole runs with the inline executor and fake drivers. See the [tests overview](.
 | `test_flow.py` | Routes, capped loops and repeated steps. |
 | `test_planning.py` | Planning of the sample, unknown lines and step precedence. |
 | `test_safety.py` | Undeclared capabilities, dry run, untrusted output. |
-| `test_v012_clone_chunks.py` | Stage 11, T11.4: a byte source is cloned where free and checked otherwise. |
-| `test_v012_each.py` | Stage 11, T11.3: Each over Rows passes slices, Each over a File passes chunks. |
-| `test_v012_each_results.py` | Stage 11, T11.6: the results of every outline are capped at max_output_bytes. |
-| `test_v012_each_resume.py` | Stage 11, T11.5: resuming a RUN line of an outline over rows, over bytes, and over a list. |
-| `test_v012_planning.py` | Stage 11, T11.2: the sub-lines of Each and the types of its source, planned and at run time. |
-| `test_v012_values.py` | Stage 11, T11.1: Rows values through the context, the job and the planner. |
-| `test_v020_docs.py` | Stage 12, T12.10: the example lines on the step pages run as flows. |
-| `test_v020_interface.py` | Stage 12, T12.8: a package of another interface is refused before anything runs. |
-| `test_v020_lint.py` | Stage 12, T12.9: a package that passes skein lint runs in a flow. |
-| `test_v020_log.py` | Stage 12, T12.6: every run writes one structured run log. |
-| `test_v020_rows.py` | Stage 12, T12.11: the two rows of the test matrix that Stage 12 adds. |
-| `test_v020_services.py` | Stage 12, T12.4: a driver gets config, log, metrics and project_root from the worker. |
-| `test_v020_settings.py` | Stage 12, T12.3: settings in planning, in the job and at the worker. |
-| `test_v020_steplog.py` | Stage 12, T12.5: a step and its driver write structured records to step.jsonl. |
-| `test_v020_testing.py` | Stage 12, T12.7: the testing helpers: settings=, Run.log, services on fakes. |
-| `test_v021_cache.py` | Stage 13, T13.13: the result cache. |
-| `test_v021_matrix.py` | Stage 13, T13.14: rows 66 to 75 of the test matrix (docs/12 · The language of 0.2.1). |
-| `test_v021_outlines.py` | Stage 13, T13.8: RUN of an outline, rejected passes, pass records, resume. |
-| `test_v021_rows.py` | Stage 13, T13.9: an outline over a list file, indexed by a job; row fields. |
-| `test_v021_rules.py` | Stage 13, T13.12: validation rules on parameters and outputs. |
-| `test_v021_sample.py` | Stage 13, T13.10: SAMPLE and --sample. |
-| `test_v021_scopes.py` | Stage 13, T13.7: the root, scopes and keys, end to end. |
-| `test_v021_tables.py` | Stage 13, T13.11: data tables under a step line. |
-| `test_v030_pause.py` | Stage 14, T14.3: `skein run --pause` and `skein resume --pause` (docs/21). |
-| `test_v030_rerun.py` | Stage 14, T14.4: `skein rerun <run> --from <stop>` (docs/21). |
-| `test_v030_show.py` | Stage 14, T14.5: `skein show` (docs/21). |
-| `test_v030_to.py` | Stage 14, T14.2: `skein run --to` and `skein resume --to` (docs/21). |
+| `test_suggested_commands.py` | A command that Skein suggests runs as it stands, from where the person is (docs/11). |
+| `test_v012_clone_chunks.py` | A byte source is cloned where free and checked otherwise. |
+| `test_v012_each.py` | Each over Rows passes slices, Each over a File passes chunks. |
+| `test_v012_each_results.py` | The results of every outline are capped at max_output_bytes. |
+| `test_v012_each_resume.py` | Resuming a RUN line of an outline over rows, over bytes, and over a list. |
+| `test_v012_planning.py` | The sub-lines of Each and the types of its source, planned and at run time. |
+| `test_v012_values.py` | Rows values through the context, the job and the planner. |
+| `test_v020_docs.py` | The example lines on the step pages run as flows. |
+| `test_v020_interface.py` | A package of another interface is refused before anything runs. |
+| `test_v020_lint.py` | A package that passes skein lint runs in a flow. |
+| `test_v020_log.py` | Every run writes one structured run log. |
+| `test_v020_rows.py` | Two rows of the test matrix (docs/12). |
+| `test_v020_services.py` | A driver gets config, log, metrics and project_root from the worker. |
+| `test_v020_settings.py` | Settings in planning, in the job and at the worker. |
+| `test_v020_steplog.py` | A step and its driver write structured records to step.jsonl. |
+| `test_v020_testing.py` | The testing helpers: settings=, Run.log, services on fakes. |
+| `test_v021_cache.py` | The result cache. |
+| `test_v021_matrix.py` | Rows 66 to 75 of the test matrix (docs/12 · The language of 0.2.1). |
+| `test_v021_outlines.py` | RUN of an outline, rejected passes, pass records, resume. |
+| `test_v021_rows.py` | An outline over a list file, indexed by a job; row fields. |
+| `test_v021_rules.py` | Validation rules on parameters and outputs. |
+| `test_v021_sample.py` | SAMPLE and --sample. |
+| `test_v021_scopes.py` | The root, scopes and keys, end to end. |
+| `test_v021_tables.py` | Data tables under a step line. |
+| `test_v030_pause.py` | `skein run --pause` and `skein resume --pause` (docs/21). |
+| `test_v030_rerun.py` | `skein rerun <run> --from <stop>` (docs/21). |
+| `test_v030_show.py` | `skein show` (docs/21). |
+| `test_v030_to.py` | `skein run --to` and `skein resume --to` (docs/21). |
 | `test_v040_allow.py` | `ALLOW … FAILURES` and exit status 5 (docs/20 · Failed passes). |
 | `test_v040_broken_sibling.py` | The worker loads only the file of the job's step; the planner loads every step file. |
 | `test_v040_cache_code.py` | A change of a step's code is a cache miss, and `show` names the cause (docs/05). |
@@ -88,28 +89,29 @@ Whole runs with the inline executor and fake drivers. See the [tests overview](.
 | `test_v071_binding_variables.py` | The variables of the environment that a binding names (docs/17 · Variables of a binding). |
 | `test_v071_optional_secret.py` | A secret setting that may be absent (docs/17 · Declaring them). |
 | `test_v080_engine_job.py` | `skein run --on <instance>`: the engine is a job (docs/16 · The engine as a job). |
-| `test_v080_file_store.py` | Stage 19, T19.8: with a folder and the `local` executor a run leaves the files of 0.7.1 and starts nothing more. |
+| `test_v080_file_store.py` | With a folder and the `local` executor a run leaves the files of 0.7.1 and starts nothing more. |
 | `test_v080_remote_journal.py` | Runs whose store is not a folder: the store has a record before the engine acts on it, and an engine stops when another one went on (docs/09). |
 | `test_v080_resume_remote.py` | `skein resume` of a run that is only in the store: on another machine, or in a new folder (docs/03 §7, docs/16 · Resume on another machine). |
-| `test_v080_secrets_there.py` | Stage 19, T19.8: each executor is asked for the secrets of its lines (`P048`, `P049`), and a folder does not serve workers elsewhere (`P050`). |
+| `test_v080_secrets_there.py` | Each executor is asked for the secrets of its lines (`P048`, `P049`), and a folder does not serve workers elsewhere (`P050`). |
 | `test_v080_staging.py` | Local input files for a line whose worker shares no folder with the engine (docs/16 · Input files). |
-| `test_v081_made_secret.py` | R10: a token that a driver makes while a step runs is nowhere in the run folder or the output. |
-| `test_v081_once_unknown.py` | R13: the record of `ONCE` after a failure whose outcome is not known, for each kind of failure. |
+| `test_v081_made_secret.py` | A token that a driver makes while a step runs is nowhere in the run folder or the output. |
+| `test_v081_once_unknown.py` | The record of `ONCE` after a failure whose outcome is not known, for each kind of failure. |
 | `test_v082_example.py` | `examples/remote_store`: a run in a store, with its engine here and as a job. |
-| `test_v082_job_settings.py` | Every job has the settings it runs with (docs/16 · Executor instances, rule 3; R14). |
-| `test_v082_refused_store.py` | A command says why the run store refused the run (R15). |
+| `test_v082_job_settings.py` | Every job has the settings it runs with (docs/16 · Executor instances, rule 3). |
+| `test_v082_refused_store.py` | A command says why the run store refused the run. |
 | `test_v090_examples.py` | The rows 113 to 116 of docs/12, on `examples/service` and `examples/schedule`: what 0.9.0 added. |
-| `test_v090_last.py` | `{last.started}`, `{last.finished}` and `{last.run}` (T20.6). |
-| `test_v090_services.py` | The services of a run: ready, slow, dead, paused, resumed, on another instance (T20.3). |
-| `test_v090_tracing.py` | The spans of a run go to a tracer: with a folder and a remote store, after a resume and a rerun, and when the tracer fails or hangs (T20.8). |
-| `test_v092_service_variables.py` | The variables of the environment that a service names (docs/17 · Variables of a service; R26). |
-| `test_v0100_look_run.py` | What `skein run` shows to a person and to a program: rows, end lines, a failure, a wait (T22.5). |
-| `test_v0100_matrix.py` | `OTHERWISE` for each kind of line, call and scenario: it passes, skips or fails, in the same run, a later run and a resume, with and without `ONCE` (T21.12). |
-| `test_v0100_once.py` | `OTHERWISE` under a line and a scenario with `ONCE`: a lost answer, a known failure, `the line is done again`, a resume after every record (T21.10). |
-| `test_v0100_otherwise.py` | `OTHERWISE` under each kind of line: the step passes, skips or fails; gates, hooks, watchers, routes and handlers (T21.4). |
-| `test_v0100_otherwise_resume.py` | The same lines, stopped after every record of the journal and resumed (T21.4). |
-| `test_v0100_scenarios.py` | `OTHERWISE` under a `RUN` line and at the end of a scenario: the order, passes, parallel scenarios, a resume after every record (T21.8, T21.9). |
-| `test_v0100_settled.py` | What a reader sees of a failure that an `OTHERWISE` settled (T21.6, T21.9). |
+| `test_v090_last.py` | `{last.started}`, `{last.finished}` and `{last.run}`. |
+| `test_v090_services.py` | The services of a run: ready, slow, dead, paused, resumed, on another instance. |
+| `test_v090_tracing.py` | The spans of a run go to a tracer: with a folder and a remote store, after a resume and a rerun, and when the tracer fails or hangs. |
+| `test_v092_service_variables.py` | The variables of the environment that a service names (docs/17 · Variables of a service). |
+| `test_v0100_look_run.py` | What `skein run` shows to a person and to a program: rows, end lines, a failure, a wait. |
+| `test_v0100_matrix.py` | `OTHERWISE` for each kind of line, call and scenario: it passes, skips or fails, in the same run, a later run and a resume, with and without `ONCE`. |
+| `test_v0100_once.py` | `OTHERWISE` under a line and a scenario with `ONCE`: a lost answer, a known failure, `the line is done again`, a resume after every record. |
+| `test_v0100_once_owner.py` | A record of `ONCE` belongs to the job that wrote it. |
+| `test_v0100_otherwise.py` | `OTHERWISE` under each kind of line: the step passes, skips or fails; gates, hooks, watchers, routes and handlers. |
+| `test_v0100_otherwise_resume.py` | The same lines, stopped after every record of the journal and resumed. |
+| `test_v0100_scenarios.py` | `OTHERWISE` under a `RUN` line and at the end of a scenario: the order, passes, parallel scenarios, a resume after every record. |
+| `test_v0100_settled.py` | What a reader sees of a failure that an `OTHERWISE` settled. |
 | `test_v0110_moved.py` | A stopped run goes on in the same project at another path. |
 | `test_v0110_part.py` | `skein part start`, `next`, `end` and `list`. |
 | `test_v0110_parts_list.py` | `Skein.parts` and `[ci] together`. |

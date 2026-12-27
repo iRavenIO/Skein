@@ -1,4 +1,4 @@
-"""T12.10: skein docs writes wiki pages from the code, and --check compares them."""
+"""skein docs writes wiki pages from the code, and --check compares them."""
 
 import re
 import shutil
@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 
 from skein.cli import main
+from skein.model.definitions import StepDef
+from skein.registry.package import load_package
 from skein.wiki import DocsError, build_pages, check_pages, home_page, write_pages
-from skein.wiki.pages import first_sentence
+from skein.wiki.pages import first_sentence, step_page
 from skein.wiki.split import groups
 
 ROOT = Path(__file__).parents[3]
@@ -24,7 +26,7 @@ def uv_add(name: str, folder: str) -> str:
     return f'`uv add "{name} @ git+{REPOSITORY}#subdirectory={folder}"`'
 
 
-INSTALL = uv_add("lintdemo", "tests/unit/lint/packages/good")
+INSTALL = "`uv add lintdemo`"
 
 
 @pytest.fixture(scope="module")
@@ -93,6 +95,13 @@ def copy_of_good(tmp_path: Path) -> Path:
     return package
 
 
+def keep_off_pypi(package: Path) -> None:
+    project = package / "pyproject.toml"
+    text = project.read_text(encoding="utf-8")
+    line = 'classifiers = ["Private :: Do Not Upload"]'
+    project.write_text(text.replace("[project]", f"[project]\n{line}", 1), encoding="utf-8")
+
+
 def test_the_install_line_names_the_extra_of_an_implementation(tmp_path: Path) -> None:
     package = copy_of_good(tmp_path)
     project = package / "pyproject.toml"
@@ -100,12 +109,16 @@ def test_the_install_line_names_the_extra_of_an_implementation(tmp_path: Path) -
         project.read_text() + "\n[project.optional-dependencies]\nlocal = []\n", encoding="utf-8"
     )
     page = build_pages([package])["driver-notes.md"]
+    assert 'Install: `uv add "lintdemo[local]"`' in page
+    keep_off_pypi(package)
+    page = build_pages([package])["driver-notes.md"]
     # Outside a repository the folder is taken to be `packages/<folder>`.
     assert "Install: " + uv_add("lintdemo[local]", "packages/pkg") in page
 
 
 def test_the_install_line_is_one_command_and_asks_for_no_clone(tmp_path: Path) -> None:
     package = copy_of_good(tmp_path)
+    keep_off_pypi(package)
     page = build_pages([package])["driver-notes.md"]
     assert "Install: " + uv_add("lintdemo", "packages/pkg") in page
     assert "pip install" not in page and "clone" not in page
@@ -126,6 +139,7 @@ def test_the_repository_comes_from_git_when_the_project_names_none(
     tmp_path: Path, remote: str
 ) -> None:
     package = copy_of_good(tmp_path / "packages")
+    keep_off_pypi(package)
     project = package / "pyproject.toml"
     project.write_text(re.sub(r"(?m)^\[project.urls\]\nRepository = .*\n", "", project.read_text()))
     git(tmp_path, "init", "-q")
@@ -438,8 +452,9 @@ def _platform(folder: Path) -> Path:
 
 
 def test_a_page_for_each_executor_store_tracer_and_trigger(tmp_path: Path) -> None:
-    """R02, part 2."""
-    pages = build_pages([_platform(tmp_path)])
+    """Each of the other groups of entry points has its pages."""
+    package = _platform(tmp_path)
+    pages = build_pages([package])
     assert sorted(pages) == [
         "Home.md",
         "executor-harbour.md",
@@ -451,6 +466,9 @@ def test_a_page_for_each_executor_store_tracer_and_trigger(tmp_path: Path) -> No
     assert page.startswith("# Executor `harbour`\n\nRuns each job in a container.\n\nIt needs the")
     assert "Package `platform-demo` · group `skein.executors` · interface 1" in page
     assert '[executors.harbour]\ntype = "harbour"' in page
+    assert "Install: `uv add platform-demo`" in page
+    keep_off_pypi(package)
+    page = build_pages([package])["executor-harbour.md"]
     # No repository is known here, so the command says where it goes.
     folder = f"packages/{tmp_path.name}"
     command = f'uv add "platform-demo @ git+<repository>#subdirectory={folder}"'
@@ -479,3 +497,18 @@ def test_a_driver_page_lists_the_features_of_each_implementation() -> None:
     implementation = page.split("### `LocalNotes`", 1)[1]
     assert "Features: `tags`" in implementation
     assert "Features this contract knows: `search`, `tags`" in page
+
+
+def test_a_package_that_prints_on_import_still_gets_its_pages(tmp_path: Path) -> None:
+    folder = copy_of_good(tmp_path)
+    init = next(folder.glob("src/*/__init__.py"))
+    init.write_text(init.read_text() + '\nprint("loaded")\n')
+    assert "Home.md" in build_pages([folder])
+
+
+def test_an_optional_driver_without_a_contract_is_as_safe_as_in_the_catalog() -> None:
+    step = StepDef(
+        "s:step", "Then", "task", "step", drivers={"x": ("read",)}, optional_drivers=("x",)
+    )
+    package = load_package(GOOD)
+    assert "Safe: yes" in step_page(package, step, {})

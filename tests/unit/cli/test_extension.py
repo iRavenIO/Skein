@@ -149,3 +149,13 @@ def test_runs_of_a_renamed_feature(root: Path, capsys: pytest.CaptureFixture[str
     refused = Skein(root).rerun(done.id, "3")
     assert refused.problems[0].location is not None
     assert refused.problems[0].location.file == str(new)
+
+
+def test_rerun_of_a_run_with_a_broken_run_json(root: Path) -> None:
+    assert main(["migrate", "extension"]) == 0
+    assert main(["migrate", "flow"]) == 0
+    done = Skein(root).run("flows/hello.skein")
+    assert done.id is not None and done.dir is not None, done.explain()
+    (done.dir / "run.json").write_text("{")
+    refused = Skein(root).rerun(done.id, "3")
+    assert [p.code for p in refused.problems] == ["R006"]

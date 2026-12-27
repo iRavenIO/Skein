@@ -1,4 +1,4 @@
-"""Stage 11, T11.1: Rows values through the context, the job and the planner."""
+"""Rows values through the context, the job and the planner."""
 
 import json
 from pathlib import Path

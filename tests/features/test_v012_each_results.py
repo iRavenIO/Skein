@@ -1,4 +1,4 @@
-"""Stage 11, T11.6: the results of every outline are capped at max_output_bytes."""
+"""The results of every outline are capped at max_output_bytes."""
 
 from pathlib import Path
 

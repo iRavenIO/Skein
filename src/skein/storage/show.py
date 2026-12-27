@@ -530,8 +530,8 @@ def read_run(
     """Build `Shown` from a run folder. `step_files` names the files of project steps by
     their module; `store`, the run's address in a remote store. Raises
     `OSError` or `ValueError` when the run's files cannot be read."""
-    data = json.loads((folder / "run.json").read_text())
-    plan = from_json(Plan, json.loads((folder / "plan.json").read_text()))
+    data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    plan = from_json(Plan, json.loads((folder / "plan.json").read_text(encoding="utf-8")))
     records = list(Journal(folder / "journal.jsonl").read())
     executions = _executions(plan, records)
     _mark_kept(executions, records, data.get("rerun_of"))
@@ -574,7 +574,7 @@ def _mark_kept(executions: list[Execution], records: list[dict[str, Any]], rerun
 
 def plan_of(folder: Path) -> Plan:
     """The plan a run was made from (its `plan.json`)."""
-    return from_json(Plan, json.loads((folder / "plan.json").read_text()))
+    return from_json(Plan, json.loads((folder / "plan.json").read_text(encoding="utf-8")))
 
 
 def _once_title(plan: Plan, line: int) -> str | None:
@@ -848,7 +848,7 @@ def _log(folder: Path, attempt: Attempt, log_lines: int) -> list[str]:
     path = folder / attempt.logdir / "step.log"
     if not path.is_file():
         return []
-    text = path.read_text(errors="replace").splitlines()
+    text = path.read_text(errors="replace", encoding="utf-8").splitlines()
     kept = text if log_lines <= 0 else text[-log_lines:]
     head = f"  step.log ({len(text)} lines" + (
         f", the last {len(kept)})" if len(kept) < len(text) else ")"

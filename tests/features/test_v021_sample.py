@@ -1,4 +1,4 @@
-"""Stage 13, T13.10: SAMPLE and --sample."""
+"""SAMPLE and --sample."""
 
 import random
 from pathlib import Path

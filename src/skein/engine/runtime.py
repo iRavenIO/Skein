@@ -289,7 +289,7 @@ class EngineRuntime:
 
     def end_replay(self) -> None:
         line = self.line
-        line.replaying = False
+        line.replaying, line.unresolved = False, ""
         line.replay, line.replay_pending = {}, None
         line.replay_commit, line.resumed = False, None
 
@@ -614,8 +614,10 @@ class EngineRuntime:
             state = self.layout.driver_state(binding_name)
             inputs.append(state)
             if self.all_settings and binding_name not in self.settings:
-                # Its defaults would run in silence where the project says something else.
-                raise RuntimeError(f"the settings of drivers.{binding_name} were not resolved")
+                # The line before the cut of a rerun does not run again: its results are there.
+                self.line.unresolved = binding_name
+                if not self.line.replaying:
+                    self.refuse_unresolved()
             resolved = self.settings.get(binding_name) or Resolved()
             contract = self.registry.contracts[binding_name]
             drivers[name] = {
@@ -786,6 +788,7 @@ class EngineRuntime:
                 # The line counts it again; `rebuild` already did.
                 self.add_metrics({name: -value for name, value in result.metrics.items()})
             return result
+        self.refuse_unresolved()
         pending = line.replay_pending
         line.replaying = False
         if pending is not None and pending["job_id"] == job.job_id:
@@ -798,6 +801,13 @@ class EngineRuntime:
                 before = dataclasses.replace(job, options=options)
             return self._resume_job(before, "cancelled" in pending)
         return job
+
+    def refuse_unresolved(self) -> None:
+        """No job starts for a driver without its settings: its defaults would run in silence
+        where the project says something else."""
+        if self.line.unresolved:
+            name = self.line.unresolved
+            raise RuntimeError(f"the settings of drivers.{name} were not resolved")
 
     def wait_for_services(self, job: StepJob) -> StepJob | Result:
         """The job once the services it uses are ready, for a line that nothing runs beside."""

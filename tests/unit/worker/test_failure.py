@@ -1,4 +1,4 @@
-"""`ctx.failure` and `Skip` in the worker (T21.2)."""
+"""`ctx.failure` and `Skip` in the worker."""
 
 from dataclasses import FrozenInstanceError
 from pathlib import Path

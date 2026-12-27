@@ -116,7 +116,7 @@ def merge_request_opened(ctx, repo, event: str = "", project: str = ""):
     return Result(0)
 ```
 
-Parameters that are not in the pattern (`event`, `project`) are filled from run inputs of the same name. Inputs come from `--input` or from the `[inputs.env]` mapping of non-secret CI variables in `skein.toml`. In V1 nothing listens for events: CI starts `skein run`, and the `START` step filters.
+Parameters that are not in the pattern (`event`, `project`) are filled from run inputs of the same name. Inputs come from `--input` or from the `[inputs.env]` mapping of non-secret CI variables in `skein.toml`. Nothing listens for events: CI starts `skein run`, and the `START` step filters.
 
 Extra parameters must have defaults. The planner lists them in `required_inputs`, but only a missing non-optional `{input.x}` reference is a problem. `START` runs once, without retries; any nonzero code fails the run. Its match commits outputs. The `run.started` journal record comes before the job, even for a skipped run; the watcher event follows only a match. A skipped run's explanation appears in `run.json` as `reason` and in `Run.reason`.
 

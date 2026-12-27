@@ -223,7 +223,7 @@ class Run:
             for log in sorted(self.dir.glob(f"steps/{failing['execution']:04d}-*/*/step.log")):
                 if log.parent.name == f"attempt-{attempt['attempt']}":
                     lines.append(f"log of {log.parent.parent.name}:")
-                    lines += ["  " + text for text in log.read_text().splitlines()]
+                    lines += ["  " + text for text in log.read_text(encoding="utf-8").splitlines()]
         return "\n".join(lines)
 
 

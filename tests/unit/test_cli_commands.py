@@ -1,4 +1,4 @@
-"""Command packages: the entry point group `skein.commands` (T14.6, docs/21)."""
+"""Command packages: the entry point group `skein.commands` (docs/21)."""
 
 from __future__ import annotations
 

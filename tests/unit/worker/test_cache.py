@@ -1,4 +1,4 @@
-"""The result cache: keys, the store layout, atomic writes (T13.13)."""
+"""The result cache: keys, the store layout, atomic writes."""
 
 import dataclasses
 import json

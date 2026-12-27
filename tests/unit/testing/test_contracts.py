@@ -6,7 +6,7 @@ import inspect
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
@@ -23,6 +23,7 @@ from skein.testing import (
     service_contract,
     store_contract,
 )
+from skein.testing.contract import matches, sample
 from skein.testing.service_suite import _Job
 from skein.testing.services import free_port
 
@@ -98,7 +99,7 @@ READS = ["CONTRACT_HOST", "CONTRACT_TOKEN:secret", "CONTRACT_NOT_SET"]
 def test_the_service_contract_gives_the_variables_that_a_service_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R26."""
+    """A secret variable is named and its value stays out of the settings."""
     monkeypatch.setenv("CONTRACT_HOST", "here")
     monkeypatch.setenv("CONTRACT_TOKEN", "t-1234")
     monkeypatch.delenv("CONTRACT_NOT_SET", raising=False)
@@ -185,3 +186,10 @@ def test_what_the_local_executor_says_is_missing() -> None:
         executor = make()
         executor.environment = {"HERE": "x"}
         assert executor.check_secrets(["B", "HERE", "A"]) == ["B", "A"]
+
+
+def test_a_literal_type_is_made_and_matched() -> None:
+    hint = Literal["a", "b"]
+    assert sample(hint) == "a"
+    assert matches("b", hint) and not matches("c", hint)
+    assert matches(["a"], list[hint]) and not matches(["c"], list[hint])

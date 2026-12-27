@@ -1,4 +1,4 @@
-"""Stage 13, T13.12: validation rules on parameters and outputs."""
+"""Validation rules on parameters and outputs."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""`OTHERWISE` under a `RUN` line and at the end of a scenario (Stage 21, D87 and D90)."""
+"""`OTHERWISE` under a `RUN` line and at the end of a scenario."""
 
 import json
 import shutil

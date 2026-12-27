@@ -1,4 +1,4 @@
-"""A project for the tests of `OTHERWISE` (Stage 21). Each step notes its call in `calls.txt`."""
+"""A project for the tests of `OTHERWISE`. Each step notes its call in `calls.txt`."""
 
 from __future__ import annotations
 

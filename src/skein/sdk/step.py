@@ -42,7 +42,7 @@ class File:
         return str(self.path).rsplit("/", 1)[-1] if self.is_remote else self.path.name
 
     def read_text(self) -> str:
-        return self._local().read_text()
+        return self._local().read_text(encoding="utf-8")
 
     def read_bytes(self) -> bytes:
         return self._local().read_bytes()

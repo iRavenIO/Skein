@@ -1,4 +1,4 @@
-"""T20.7: trigger writers, the writer `crontab`, and `Skein.triggers` (docs/18 · Trigger
+"""Trigger writers, the writer `crontab`, and `Skein.triggers` (docs/18 · Trigger
 packages)."""
 
 from __future__ import annotations
@@ -221,7 +221,7 @@ def flows(starts: Any) -> list[str]:
 
 
 def test_which_lines_a_writer_took(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """R27: a line that one writer refuses and another accepts is not in `refused`."""
+    """A line that one writer refuses and another accepts is not in `refused`."""
     installed(monkeypatch, five=Five)
     root = shop(tmp_path)
     write(root, "  START every 2 minutes\n  THEN work one\n", "often.skein")

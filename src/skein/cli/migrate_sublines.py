@@ -11,6 +11,7 @@ from pathlib import Path
 
 from skein import look
 from skein.api import Skein
+from skein.api.naming import OLD_SUFFIX
 from skein.cli.common import changed
 from skein.cli.migrate import git_files, project_of, python_parts, rewrite, texts_of
 from skein.language.parser import parse
@@ -79,7 +80,7 @@ def _run(project: str | None, change: Change) -> int:
     left: list[str] = []
     done = []
     for file in texts_of(root, git_files(root), store, set()):
-        if file.suffix not in (FEATURE_SUFFIX, ".py", ".md"):
+        if file.suffix not in (FEATURE_SUFFIX, OLD_SUFFIX, ".py", ".md"):
             continue
         found: list[str] = []
         done.append(rewrite(file, _in_file(file, change, found), root))

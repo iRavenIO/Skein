@@ -119,7 +119,6 @@ def test_row_14_no_retry_when_not_safe(sample: Path) -> None:
     assert len(attempts(run)) == 2  # the comment once, then the handler's notify
     assert run.dir is not None
     assert (run.dir / "steps/0001-comment/on_failure/job.json").exists()
-    assert run.dir is not None
     assert (run.dir / "steps/0001-comment/cleanup/job.json").exists()
     assert "Report the failure" in run.path
     assert calls(used["chat"], "post") == [{"channel": "#platform-alerts", "text": "comment"}]

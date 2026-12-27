@@ -1,6 +1,6 @@
-# flows/projects
+# tests/features/projects
 
-Flow files and one steps module for the whole-run tests. The [flows tests](../README.md) run them with the inline executor and fakes.
+Flow files and one steps module for the whole-run tests. The [flow tests](../README.md) run them with the inline executor and fakes.
 
 | File | What it is |
 |---|---|

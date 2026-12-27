@@ -67,8 +67,8 @@ def _run_folder(sk: Planning, run_id: str, feature: str) -> Path:
             if not _data(folder).get("dry_run"):
                 return folder
         raise ValueError(f"no passed run of {_shown(sk, path)} in {sk.runs_dir()}")
-    folder = sk.runs_dir() / run_id if "/" in run_id else refresh(sk, run_id)
-    if "/" in run_id or not (folder / "run.json").is_file():
+    folder = refresh(sk, run_id)
+    if not (folder / "run.json").is_file():
         raise ValueError(f"no run {run_id!r} in {sk.runs_dir()}")
     data = _data(folder)
     ran = now_at(flow_of(sk, {"feature": None, **data}))
@@ -81,7 +81,7 @@ def _run_folder(sk: Planning, run_id: str, feature: str) -> Path:
 
 def _data(folder: Path) -> dict[str, Any]:
     try:
-        data = json.loads((folder / "run.json").read_text())
+        data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ValueError(f"the run in {folder} cannot be read: {error}") from None
     return data if isinstance(data, dict) else {}

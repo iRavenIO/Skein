@@ -1,4 +1,4 @@
-"""`@otherwise`, `Otherwise` and `Skip` (T21.2)."""
+"""`@otherwise`, `Otherwise` and `Skip`."""
 
 from dataclasses import replace
 from types import SimpleNamespace

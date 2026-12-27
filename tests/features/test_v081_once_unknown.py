@@ -1,4 +1,4 @@
-"""`ONCE` after a failure whose outcome is not known (R13, docs/20 · `ONCE`): the record stays,
+"""`ONCE` after a failure whose outcome is not known (docs/20 · `ONCE`): the record stays,
 so no later run does the thing a second time."""
 
 from pathlib import Path
@@ -175,7 +175,7 @@ def one_try(root: Path) -> None:
 
 @pytest.mark.parametrize(("text", "kind"), [("lost", "unavailable"), ("late", "timeout")])
 def test_a_read_without_an_answer_changed_nothing(root: Path, text: str, kind: str) -> None:
-    """Every call of the attempt only read (R16): the record goes, and the kind stays."""
+    """Every call of the attempt only read: the record goes, and the kind stays."""
     one_try(root)
     path = write(root, LINE.format(step="look {input.first}, send hello and look fine"))
     first = Skein(root).run(path, {"who": "ann", "first": text})
@@ -187,7 +187,7 @@ def test_a_read_without_an_answer_changed_nothing(root: Path, text: str, kind: s
 
 
 def test_a_read_without_an_answer_after_a_message(root: Path) -> None:
-    """The message went out, so the record stays, as before R16."""
+    """The message went out, so the record stays."""
     one_try(root)
     path = write(root, LINE.format(step="look fine, send hello and look lost"))
     for _ in range(2):

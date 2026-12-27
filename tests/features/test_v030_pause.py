@@ -1,4 +1,4 @@
-"""Stage 14, T14.3: `skein run --pause` and `skein resume --pause` (docs/21)."""
+"""`skein run --pause` and `skein resume --pause` (docs/21)."""
 
 from __future__ import annotations
 

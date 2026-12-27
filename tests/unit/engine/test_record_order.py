@@ -1,6 +1,6 @@
 """The engine writes the records of a run in the order of 0.4.0 (`tests/data/order-0.4.0.json`).
 
-Where a feature asks for nothing parallel, the branches of the engine must not show."""
+Where a flow asks for nothing parallel, the branches of the engine must not show."""
 
 import json
 from pathlib import Path

@@ -95,7 +95,7 @@ class _Export:
         rest = {name: v for name, v in values.items() if not self.files(v, self.out, name)}
         if rest:
             path = self.free(self.out / "returns.json")
-            path.write_text(json.dumps(rest, ensure_ascii=False, indent=2) + "\n")
+            path.write_text(json.dumps(rest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             self.written.append(path)
 
     def outputs(self) -> None:
@@ -155,6 +155,12 @@ class _Export:
 
     def copy(self, source: Path, to: Path) -> None:
         if not source.is_file():
+            url = getattr(self.store, "url", "")
+            if url.startswith("memory://"):
+                raise ValueError(
+                    f"the files of the run were in {url}, which ends with its process; "
+                    "set [store] url to a folder or a remote store, then run the flow again"
+                )
             raise ValueError(f"{source} is gone; the run cannot be exported in full")
         to = self.free(to)
         to.parent.mkdir(parents=True, exist_ok=True)

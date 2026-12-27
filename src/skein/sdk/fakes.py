@@ -61,7 +61,7 @@ def fake(
     if answers is not None and from_yaml is not None:
         raise ValueError("pass answers or from_yaml, not both")
     if from_yaml is not None:
-        data = yaml.safe_load(Path(from_yaml).read_text())
+        data = yaml.safe_load(Path(from_yaml).read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
             raise ValueError("a fake YAML file must contain an answers mapping")
         answers = data["answers"]

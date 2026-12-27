@@ -1,4 +1,4 @@
-"""T20.6: `{last.started}`, `{last.finished}` and `{last.run}` (docs/09 · The last run)."""
+"""`{last.started}`, `{last.finished}` and `{last.run}` (docs/09 · The last run)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The matrix of `OTHERWISE` (Stage 21): each kind of line, whether the step passes, skips or fails,
+"""The matrix of `OTHERWISE`: each kind of line, whether the step passes, skips or fails,
 in the same run, in a later run and after a resume, with and without `ONCE`."""
 
 import json

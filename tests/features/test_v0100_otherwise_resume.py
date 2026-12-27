@@ -1,4 +1,4 @@
-"""A run that stopped anywhere around an `OTHERWISE` goes on there (Stage 21): the engine is taken
+"""A run that stopped anywhere around an `OTHERWISE` goes on there: the engine is taken
 to have died after each record of the journal in turn."""
 
 import json

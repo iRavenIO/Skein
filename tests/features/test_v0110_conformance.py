@@ -1,4 +1,4 @@
-"""A run in parts is the same run (D99): flows that level 2 splits, run whole and in parts."""
+"""A run in parts is the same run: flows that level 2 splits, run whole and in parts."""
 
 from __future__ import annotations
 

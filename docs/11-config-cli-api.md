@@ -87,7 +87,7 @@ Not in this file, on purpose:
 - **Package versions** are pinned by the project's own `pyproject.toml` or lock file. Skein does not install anything.
 - **Secrets.**
 
-The example uses the sample package's contracts and fixtures. V1 ships no real drivers. Configuration durations accept both `m` and `min`. A fake binding needs `contract`. A driver's `env` table maps its variable names to source names.
+The example uses the sample package's contracts and fixtures. The core ships no real drivers. Configuration durations accept both `m` and `min`. A fake binding needs `contract`. A driver's `env` table maps its variable names to source names.
 
 A key that no code reads is a problem (`C002`), so a setting in the wrong place is not lost. A driver binding takes `use`, `contract`, `env`, `options` and `extends`. A setting of the driver itself, such as `endpoint_url`, goes in `config/drivers/<binding>.yaml` ([17](17-settings-and-services.md)).
 
@@ -155,7 +155,7 @@ skein lint <folder>... [--json]          # check a package against the interface
 skein docs <folder>... --out <dir> [--check]   # write, or check, the wiki pages of a package (18)
 skein                                    # what to do first; exit 2
 skein --help                             # every command, with one sentence each
-skein --version                          # skein 0.11.0 (interface 1)
+skein --version                          # skein 0.11.1 (interface 1)
 skein <command> … --root <folder>        # name the project of any command above but lint and docs
 skein <command> … --color auto|always|never     # when to show colour (The look of the output)
 skein <command> ...                      # a command of a command package (skein.commands, 21)
@@ -183,9 +183,9 @@ Every command writes through one module, `skein.look`. A command package uses it
 
 **Who reads.** In a terminal the output is made for a person: the state stands first, the columns stand under each other, and a text that does not fit goes on under its own column. Only a value of less weight is cut, with `…`, such as what a step does in `skein list steps`. A sentence, a key and the name of a flow are never cut. `skein show` has up to 200 letters of each value that a line returned, and `skein show <run> <line>` has all of it. An output that is not a terminal (a pipe, a file, a CI job) has plain lines for a program that reads them, and nothing in it is cut.
 
-In a terminal a command that found nothing says so (`There are no runs yet.`, `ok  no problems`); a program gets no line, as before. A path is written from the current folder, a time in the time of this computer, and in every list as `25 Dec 03:05`, with the year when it is not this one. `show`, `resume`, `rerun`, `export` and `part` also take the end of a run id, such as `101502-a3f1`, when one run has it; else they name the ones that fit. Between two groups of lines is one empty line. Numbers and times end at the same place. The values of `skein config` are of mixed types, so its numbers stand left, as its texts do. In a terminal of less than 60 columns each record of a table such as that of `skein runs` or `skein plan` stands alone: the state and the name first, the other values below them, and an empty line before the next one. `skein config` cuts no value: one without room stands below its name. A row of a run has its state, the number of its line and its time there, and the sentence stands below them. A text and a time end at column 80 at most, also in a wider terminal.
+In a terminal a command that found nothing says so (`There are no runs yet.`, `ok  no problems`); a program gets no line, as before. A path is written from the current folder, a time in the time of this computer, and in every list as `25 Dec 03:05`, with the year when it is not this one. `show`, `resume`, `rerun`, `export`, `part` and `runs summary` also take the end of a run id, such as `101502-a3f1`, when one run has it; else they name the ones that fit. Between two groups of lines is one empty line. Numbers and times end at the same place. The values of `skein config` are of mixed types, so its numbers stand left, as its texts do. In a terminal of less than 60 columns each record of a table such as that of `skein runs` or `skein plan` stands alone: the state and the name first, the other values below them, and an empty line before the next one. `skein config` cuts no value: one without room stands below its name. A row of a run has its state, the number of its line and its time there, and the sentence stands below them. A text and a time end at column 80 at most, also in a wider terminal.
 
-A command to copy is never dim or cut. Every view names it in one form: what it is for, dim and in lower case, and the command behind it, as in `see it with: skein show 20261224-202031-fe18`. The one to run next is the last one. A command that does not fit behind these words stands alone on the next line. When it does not fit in the column of the text, it begins at the first column. When it does not fit there either, it goes on before an option, behind a `\` that a shell reads. Pictures of every command are in the repository.
+A command to copy is never dim or cut. Every view names it in one form: what it is for, dim and in lower case, and the command behind it, as in `see it with: skein show 20261224-202031-fe18`. The one to run next is the last one. A command that does not fit behind these words stands alone on the next line. When it does not fit in the column of the text, it begins at the first column. When it does not fit there either, it goes on before an option, behind a `\` that a shell reads.
 
 A command of `skein` to copy is written as the person can run it. Under `uv run` it begins with `uv run`. `--root` is repeated when it was given, or when the project was found from the path of the flow and is not that of the current folder; `once` takes it before `list`, `done` and `forget`. `--env` is repeated when the next command takes it. A command of a package keeps its own options. `skein.look.command(text)` gives this form, and `Screen.next` and `Screen.command` use it. A job of a CI and JSON keep the plain words.
 
@@ -238,7 +238,7 @@ failed   broken/words.skein:5:3  D001
 failed   2 problems in 1 file
 ```
 
-When a run has failed, its failure stands below the result and begins with the place, without the word `failed`. A mistake in the arguments, a problem of a plan, a fault that `skein lint` finds and an error of the worker all look like this. A warning too; in a terminal its first word is `warning` and not `failed`. The output itself has no failures, so a program can read it alone; with `2>&1` it gets both, in the order in which they were written. [tests/look/changes.md](../tests/look/changes.md) lists what is different from the versions before.
+When a run has failed, its failure stands below the result and begins with the place, without the word `failed`. A mistake in the arguments, a problem of a plan, a fault that `skein lint` finds and an error of the worker all look like this. A warning too; in a terminal its first word is `warning` and not `failed`. The output itself has no failures, so a program can read it alone; with `2>&1` it gets both, in the order in which they were written.
 
 **A run** in a terminal shows what is done, what goes on now and what waits. A line that has ended stays, with its time and with what the step said. The lines that run or wait stand below it and are written over.
 
@@ -494,7 +494,7 @@ plan.required_inputs     # ("repo", "mr_iid", "event", "project")
 
 run = sk.run("flows/route-new-mr.skein", inputs={"repo": "pet-shop", "mr_iid": 42})
 run.status               # "passed" | "failed" | "skipped" | "paused" | "invalid"
-run.exit_status          # 0..4
+run.exit_status          # 0..5
 run.path                 # ("Main", "Ask for approval", "Assign reviewers"), for high risk
 run.outputs("classify")  # {"risk": "high", "reason": "..."}; the argument is a key (04)
 run.executions           # line executions; attempts and hooks are separate lists

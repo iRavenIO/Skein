@@ -1,4 +1,4 @@
-"""Stage 12, T12.6: every run writes one structured run log."""
+"""Every run writes one structured run log."""
 
 import json
 import shutil

@@ -169,3 +169,11 @@ def test_the_flow_option(root: Path, capsys: pytest.CaptureFixture[str]) -> None
     capsys.readouterr()
     assert main(["runs", "summary", "--flow", "flows/hello.skein", "--json"]) == 0
     assert len(json.loads(capsys.readouterr().out)) == 1
+
+
+@pytest.mark.parametrize("setting", ['features = "features"', "flows = './features'"])
+def test_migrate_a_folder_that_is_set_without_a_slash(root: Path, setting: str) -> None:
+    (root / "skein.toml").write_text(f"[skein]\n{setting}\n")
+    assert main(["migrate", "flow"]) == 0
+    text = (root / "skein.toml").read_text()
+    assert text.startswith("[skein]\nflows = ") and "features" not in text

@@ -1,4 +1,4 @@
-"""T20.3: the services of a run (docs/17 · Services of a run)."""
+"""The services of a run (docs/17 · Services of a run)."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ def gone(pid: int) -> bool:
 
 
 def test_the_span_of_a_call_to_a_service_names_the_contract(tmp_path: Path) -> None:
-    """R23: that of the service, and `driver` is the class that talks to it."""
+    """That of the service, and `driver` is the class that talks to it."""
     root, path = flow(tmp_path, ask("one"), table('[tracing]\nuse = "file"\n'))
     run = Skein(root).run(path)
     assert run.status == "passed" and run.dir is not None, run.explain()
@@ -338,7 +338,7 @@ class Leaks(EchoService):
 def test_a_fake_in_place_of_a_service_whose_contract_follows_from_its_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R25: from the command line. The service does not start."""
+    """From the command line. The service does not start."""
     service = """
 from skein.sdk.settings import setting
 from skein.testing.services import EchoService

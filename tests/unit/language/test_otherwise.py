@@ -1,4 +1,4 @@
-"""`OTHERWISE <the sentence of a step>` under a line and at the end of a scenario (T21.1)."""
+"""`OTHERWISE <the sentence of a step>` under a line and at the end of a scenario."""
 
 from datetime import timedelta
 

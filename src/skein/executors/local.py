@@ -103,17 +103,21 @@ class LocalExecutor(BaseExecutor):
         name = WORKER_LOG if self.access == "sync" else "step.log"
         log_path = self.store.root / self.job_dir(job) / name
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        log = log_path.open("ab")
         command = self.worker_command(job, self.store_url, sys.executable)
-        process = subprocess.Popen(
-            command,
-            cwd=self.work_folder(),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        log = log_path.open("ab")
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=self.work_folder(),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError:
+            log.close()
+            raise
         handle = LocalHandle(job, process.pid, process, log=log)
         self.handles[job.job_id] = handle
         return handle

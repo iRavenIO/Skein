@@ -1,4 +1,4 @@
-"""Replay every prefix of the journals of finished feature runs."""
+"""Replay every prefix of the journals of finished flow runs."""
 
 import json
 from collections.abc import Iterator

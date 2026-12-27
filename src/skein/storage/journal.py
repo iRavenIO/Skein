@@ -103,7 +103,7 @@ class Journal:
             encoded = (json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n").encode()
             path = self.store.local_path(self.path)
             if path is None:
-                raise OSError("V1 journals require a local run store")
+                raise OSError("the journal needs a run store with files on this machine")
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a+b") as stream:
                 # Remove an interrupted tail before adding a new complete record.

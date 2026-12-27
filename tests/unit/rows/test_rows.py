@@ -1,4 +1,4 @@
-"""Indexing and reading list files (T13.1)."""
+"""Indexing and reading list files."""
 
 import hashlib
 import json
@@ -181,3 +181,8 @@ def test_rows_indexed_before_0_4_0_are_still_read(tmp_path: Path) -> None:
     }
     old |= {"count": 2, "format": "csv", "header": ["id", "text"]}
     assert read(old, 1, 2) == [{"id": "2", "text": "b"}]
+
+
+def test_a_yaml_value_that_json_has_not_names_the_file(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="t.yaml: a value cannot be written as JSON"):
+        make(tmp_path, "t.yaml", "- 2024-01-01\n")

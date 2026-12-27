@@ -1,4 +1,4 @@
-"""A secret that a driver makes while a step runs (R10, docs/10 · Secrets) is masked like one
+"""A secret that a driver makes while a step runs (docs/10 · Secrets) is masked like one
 from the environment."""
 
 import base64

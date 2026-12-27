@@ -1,4 +1,4 @@
-"""Stage 12, T12.4: a driver gets config, log, metrics and project_root from the worker."""
+"""A driver gets config, log, metrics and project_root from the worker."""
 
 from pathlib import Path
 

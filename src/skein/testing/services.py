@@ -67,7 +67,7 @@ class EchoService:
     class Config(Settings):
         port: int = setting(doc="Where it listens, on 127.0.0.1. Take a free one per test.")
         slow_s: float = setting(0.0, doc="How long it is not ready after its start.")
-        never_ready: bool = setting(False, doc="It runs and never answers.")
+        never_ready: bool = setting(False, doc="It runs and is never ready.")
         fail: bool = setting(False, doc="It dies when it starts.")
 
     config: Config

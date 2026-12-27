@@ -13,7 +13,7 @@ from skein.api import controls
 from skein.api.engine_job import run_on
 from skein.api.last import asks, last_facts
 from skein.api.naming import _line_feature
-from skein.api.notes import ended
+from skein.api.notes import ended, engine_failure
 from skein.api.placing import placed
 from skein.api.planning import Planning
 from skein.api.results import PlanResult, Run
@@ -271,7 +271,7 @@ class Running(Planning):
                     controller.write_run_json(rt, state, status, exit_status)
         except (snapshot.SnapshotError, StagingError, JournalTaken) as error:
             status, exit_status = "failed", 4
-            state.failed, state.failure = True, Failure("error", str(error))
+            state.failed, state.failure = True, Failure("error", masker.mask(str(error)))
             if isinstance(error, JournalTaken):
                 # The other engine writes the files of the run in the store; this one stops.
                 store.disconnect()
@@ -281,8 +281,11 @@ class Running(Planning):
                     controller.write_run_json(rt, state, status, exit_status)
             if console is not None:
                 console.engine(str(error))
-        except Exception:
+        except Exception as error:
             # The engine itself failed: keep the run inspectable, report exit status 4.
+            status, exit_status = "failed", 4
+            log = store.root / layout.core_log
+            state.failed, state.failure = True, engine_failure(error, log, masker.mask, console)
             with suppress(Exception):
                 append_log(store, layout.core_log, traceback.format_exc(), masker.mask)
             if rt is not None:

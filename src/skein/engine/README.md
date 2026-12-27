@@ -40,8 +40,8 @@ uv run python -c 'from skein.testing import run_flow; print(run_flow("flows/hell
 
 ## Dependencies
 
-- Imports: `skein.kinds`, `skein.executors`, `skein.builtin`, `skein.registry`, `skein.services`, `skein.storage`, `skein.env`, `skein.sdk`, `skein.model`.
-- Imported by: `skein.api`.
+- Imports: `skein.kinds`, `skein.executors`, `skein.builtin`, `skein.registry`, `skein.services`, `skein.storage`, `skein.env`, `skein.sdk`, `skein.look`, `skein.model`.
+- Imported by: `skein.api` and `skein.cli`.
 
 ## Rules
 

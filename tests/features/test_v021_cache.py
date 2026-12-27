@@ -1,4 +1,4 @@
-"""Stage 13, T13.13: the result cache."""
+"""The result cache."""
 
 from pathlib import Path
 from typing import Any

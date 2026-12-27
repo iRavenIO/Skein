@@ -1,4 +1,4 @@
-"""Rows, Slice and Chunk: JSON round trips and parameter types (T11.1)."""
+"""Rows, Slice and Chunk: JSON round trips and parameter types."""
 
 from pathlib import Path
 

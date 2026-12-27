@@ -1,4 +1,4 @@
-"""Every job has the settings it runs with (docs/16 · Executor instances, rule 3; R14)."""
+"""Every job has the settings it runs with (docs/16 · Executor instances, rule 3)."""
 
 from __future__ import annotations
 

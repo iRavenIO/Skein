@@ -1,4 +1,4 @@
-"""Stage 13, T13.8: RUN of an outline, rejected passes, pass records, resume."""
+"""RUN of an outline, rejected passes, pass records, resume."""
 
 import json
 from pathlib import Path

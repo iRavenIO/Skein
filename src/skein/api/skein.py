@@ -157,5 +157,5 @@ class Skein(Resuming):
             path = flow_path(self.root, flow)
         typed = self.project_settings
         defs = typed.defs if typed is not None else ()
-        held = path.read_text() if text is None else as_read(text)
+        held = path.read_text(encoding="utf-8") if text is None else as_read(text)
         return scope_at(held, str(path), line, column, self.registry, defs)

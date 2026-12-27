@@ -17,7 +17,7 @@ from skein.worker.remote import needs_store
 class BaseExecutor:
     type_name = ""
     # Tags this type acts on. A tag it offers but does not enforce is a promise by the
-    # platform owner, and skein plan says so. The V1 types enforce nothing.
+    # platform owner, and skein plan says so. The types of the core enforce nothing.
     enforces: frozenset[str] = frozenset()
     max_jobs: int | None = None  # how many jobs run at the same time; None: no limit here
     # Whether the jobs get their secrets from the environment of the engine. The planner then

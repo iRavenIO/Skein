@@ -1,4 +1,4 @@
-"""Stage 13, T13.14: rows 66 to 75 of the test matrix (docs/12 · The language of 0.2.1)."""
+"""Rows 66 to 75 of the test matrix (docs/12 · The language of 0.2.1)."""
 
 import json
 import random

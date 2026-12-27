@@ -46,6 +46,7 @@ class LineState:
     rerun_interrupted: bool = False
     # `rerun --from`: the old run id, for the line before the cut that is decided, not run.
     kept_from: str | None = None
+    unresolved: str = ""  # a binding without settings, of a line whose jobs only give old results
     # The first decision is the line a stopped run paused after (docs/21).
     stop_skip: bool = False
     # Set by resume when the line had failed: its OTHERWISE goes on, not the line.

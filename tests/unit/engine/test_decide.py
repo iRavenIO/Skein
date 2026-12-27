@@ -176,7 +176,7 @@ def test_routes_on_unknown_codes_or_outputs_are_plan_problems(project: Skein) ->
         "  SCENARIO: Other\n    THEN note x\n"
     )
     codes = [p.code for p in project.plan(path).problems]
-    # The third route, under a GO line, is a misplaced sub-line now (S034; docs/20 · Sub-lines).
+    # The third route, under a GO line, is a misplaced sub-line (S034; docs/20 · Sub-lines).
     assert sorted(codes) == ["P026", "P026", "S034"]
 
 

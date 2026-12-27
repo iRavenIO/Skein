@@ -69,7 +69,6 @@ def test_row_98_records_and_totals(root: Path) -> None:
         assert [r["parent_span_id"] for r in lines(file)] == [span]
         spans.add(span)
     assert len(spans) == 2
-    assert len({r["trace_id"] for r in [data]}) == 1
 
 
 def test_show(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -349,7 +349,11 @@ def docs(folders: Sequence[str], out: str, check: bool) -> int:
         return 2
     target = Path(out)
     if not check:
-        write_pages(pages, target)
+        try:
+            write_pages(pages, target)
+        except OSError as error:
+            refused(error, "skein docs")
+            return 2
         done("ok", f"wrote {len(pages)} pages to {out}")
         return 0
     found = check_pages(pages, target)

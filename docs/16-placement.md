@@ -75,7 +75,7 @@ To change what a step **does** (its code, a hook), subclass it in the project's 
 
 ## 2. Executor instances
 
-An **executor type** is code: `local`, `inline`, those of a package such as `docker` and `kubernetes`, later `temporal`, `argo`, `airflow`. An **executor instance** is a named, configured use of a type. A project can have many instances of one type.
+An **executor type** is code: `local`, `inline`, and those of a package, such as `docker`. An **executor instance** is a named, configured use of a type. A project can have many instances of one type.
 
 ```toml
 [executors]
@@ -124,7 +124,7 @@ A job names the environment variables that hold its secrets. The executor puts t
 OPENAI_API_KEY = "openai/api-key"    # the variable, and where its value comes from
 ```
 
-The text on the right is for the type of the executor: `kubernetes` reads it as the name of a Secret and a key. A name that is not in the table comes from the environment of the engine, if the type can pass that on. The `local` type takes the values from the environment of the engine and does not read the table.
+The text on the right is for the type of the executor: one for Kubernetes can read it as the name of a Secret and a key. A name that is not in the table comes from the environment of the engine, if the type can pass that on. The `local` type takes the values from the environment of the engine and does not read the table.
 
 `skein config` ends with one line for each instance and each secret of the project: `executors.<instance>.secrets.<NAME>`, and as the source the table or the environment of the engine. It never prints a value, nor the text on the right.
 
@@ -305,7 +305,7 @@ A `local` job of the first computer is not found on another one. It counts as in
 
 ## 4. Watchers, hooks and events
 
-Lifecycle events are produced by **whoever drives the run** (the Skein engine in V1), not by the place where a step runs. So they work the same on every backend:
+Lifecycle events are produced by **whoever drives the run** (the Skein engine), not by the place where a step runs. So they work the same on every backend:
 
 - A watcher is a job like any other. It is placed by its own tags (a `Watch` line can have `REQUIRES`; otherwise it goes to the first instance, next to the engine) and reads its context snapshot from the run store.
 - A gate runs before the step's first job is started, wherever that step will run.
@@ -315,7 +315,7 @@ A watcher observes the **run** (events, context, metrics). It does not observe a
 
 ## 5. Common shapes
 
-**Everything on one machine.** One `local` instance. This is V1.
+**Everything on one machine.** One `local` instance.
 
 **The whole workflow in one container.** Start the container and run `skein run` inside it: the engine and a `local` instance live in the container, and every step is a subprocess there. No design is needed for this; it is packaging.
 
@@ -327,7 +327,7 @@ A watcher observes the **run** (events, context, metrics). It does not observe a
 
 ## 6. How this maps to each backend
 
-Facts about the backends were checked against their documentation in December 2026; see Sources.
+Facts about the backends are from their documentation of December 2026; see Sources.
 
 | | Docker | Temporal | Argo Workflows | Airflow |
 |---|---|---|---|---|
@@ -343,14 +343,14 @@ Facts about the backends were checked against their documentation in December 20
 Two consequences worth stating:
 
 - **Temporal is the backend whose model is closest to ours.** Routing by task queue is routing by tags, and its workers need no inbound connection, which makes moving steps between clusters ordinary.
-- **Argo and Airflow drive whole graphs by design.** As per-job executors they work but show a run as many small workflows. To see one run as one Argo Workflow or one Airflow DAG, a later phase compiles a `Plan` (or a part of it that is placed on one instance) into the backend's own format. The graph of a flow is fixed and every loop has a cap, so this is possible; a gate becomes a task before the step, an after-step watcher becomes a hook on the task. Even then, data still moves through the run store.
+- **Argo and Airflow drive whole graphs by design.** As per-job executors they work but show a run as many small workflows. To see one run as one Argo Workflow or one Airflow DAG, Skein would have to compile a `Plan` (or a part of it that is placed on one instance) into the backend's own format. The graph of a flow is fixed and every loop has a cap, so this is possible; a gate becomes a task before the step, an after-step watcher becomes a hook on the task. Even then, data still moves through the run store.
 
 ## 7. What is built
 
-| Part | In the core | Elsewhere or later |
+| Part | In the core | Elsewhere or not built |
 |---|---|---|
 | Tags: defaults, step `needs`, `REQUIRES`, the `[steps.<name>]` table | yes | |
-| Executor instances with `type`, `offers`, per-tag settings, `order` | yes, with the types `local`, `inline` and, for tests, `remote-test` | `docker` and `kubernetes` are packages of the platform; `temporal`, `argo`, `airflow` later |
+| Executor instances with `type`, `offers`, per-tag settings, `order` | yes, with the types `local`, `inline` and, for tests, `remote-test` | `docker` is a package of the platform; `kubernetes`, `temporal`, `argo` and `airflow` are not built |
 | Placement in `skein plan` | yes | |
 | `job.inputs` and the `RunStore` interface | yes | |
 | `RunStore.clone(path, to)`: a copy-on-write snapshot of a byte source, or `None` | yes: `FICLONE` on Linux, `clonefile` on macOS ([19](19-large-sources.md#the-rules)) | object stores pin a version id or ETag |
@@ -361,7 +361,7 @@ Two consequences worth stating:
 | Contract suites: `store_contract`, `executor_contract` | yes ([18](18-interface-and-packages.md#store-packages), [07](07-executors.md#executor-packages)) | |
 | Copying local input files into the store | yes | reading only a part of a large object |
 | The engine as a job | yes: `skein run --on` | |
-| Compiling a plan to a backend's format | no | phases 4 and 5 |
+| Compiling a plan to a backend's format | no | not built |
 
 A new backend is an executor type and a store. It changes no flow, no step and no part of the engine.
 

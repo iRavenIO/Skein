@@ -1,6 +1,6 @@
 # Ticket example
 
-A help desk that answers tickets from its help pages. It shows what version 0.7.0 added to the language, and runs without a network: the model and the mail server are small stand-ins.
+A help desk that answers tickets from its help pages. It uses `WITH`, `NEEDS`, `REQUIRES` and `ONCE`, and runs without a network: the model and the mail server are small stand-ins.
 
 ## Contents
 
@@ -54,7 +54,7 @@ The first command forgets the mail, the second one the calls of the scenario aro
 ## Dependencies
 
 - Depends on the core in [src/skein](../../src/skein/README.md), and on nothing else.
-- The rows 108 to 112 of the [test matrix](../../docs/12-testing.md#the-test-matrix) run on it.
+- Tests of the [test matrix](../../docs/12-testing.md#the-test-matrix) run on it.
 
 ## Rules
 

@@ -4,7 +4,7 @@ The services that a run uses. The log service is the one tested here. The packag
 
 | File | What it tests |
 |---|---|
-| `test_log.py` | The log service: its defaults, file and environment settings, a bad level (C005), an unknown key (C006), and sink names (T12.6). |
+| `test_log.py` | The log service: its defaults, file and environment settings, a bad level (C005), an unknown key (C006), and sink names. |
 
 ## Test
 

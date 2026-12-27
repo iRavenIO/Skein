@@ -12,6 +12,8 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `skein.py` | The class `Skein`: the parts below together, and the run store. |
 | `project.py` | `Project`, the base of `Skein`: opens a project (configuration, registry, environment, settings). |
 | `stores.py` | `Stores`: the address of the run store, its local folder, and the files of one run in it. |
+| `stopping.py` | Where a run stops: the stop that a text names, and the lines a run can still execute. |
+| `texts.py` | The text of one flow that is given and not read from its file, for editors. |
 | `engine_job.py` | `skein run --on`: plans here, submits the engine as a job, and follows it. |
 | `engine_needs.py` | What such a job needs from its instance: whether it can run there, and its variables. |
 | `engine_worker.py` | The engine in the worker of that job. |

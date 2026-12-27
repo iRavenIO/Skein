@@ -1,4 +1,4 @@
-"""Rows, Slice and Chunk in jobs and outputs (T11.1)."""
+"""Rows, Slice and Chunk in jobs and outputs."""
 
 import json
 from pathlib import Path

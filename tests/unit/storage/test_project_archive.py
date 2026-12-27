@@ -153,3 +153,12 @@ def test_the_hash_of_the_lock_file(tmp_path: Path) -> None:
     write(tmp_path, "uv.lock", text="")
     empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     assert lock_hash(tmp_path) == empty
+
+
+def test_an_absolute_link_to_a_folder_of_the_project_is_called_absolute(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    write(root, "skein.toml", "data/a.txt")
+    (root / "link").symlink_to(root.resolve() / "data")
+    with pytest.raises(ValueError, match="is an absolute link to") as said:
+        write_archive(root, tmp_path / "a.tar")
+    assert "not in the project" not in str(said.value)

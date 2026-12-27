@@ -1,4 +1,4 @@
-"""T12.6: the run-log writer and its default sink."""
+"""The run-log writer and its default sink."""
 
 import json
 from pathlib import Path

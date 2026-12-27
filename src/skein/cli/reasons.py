@@ -94,6 +94,11 @@ REASONS = (
         "Run the flow again, then export the new run.",
     ),
     (
+        "which ends with its process",
+        "A memory:// store holds the files only as long as one process runs.",
+        "Set [store] url to a folder or a remote store, then run the flow again.",
+    ),
+    (
         "cannot build the pages",
         "The pages are made from the steps and drivers of an installed package.",
         "Name the folder with its pyproject.toml, and install it first.",

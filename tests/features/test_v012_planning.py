@@ -1,4 +1,4 @@
-"""Stage 11, T11.2: the sub-lines of Each and the types of its source, planned and at run time."""
+"""The sub-lines of Each and the types of its source, planned and at run time."""
 
 from pathlib import Path
 
@@ -93,7 +93,7 @@ MADE = """
 
 def made(returned: str, per: str, subs: str = "", body: str = PASS) -> str:
     """Main runs Make, then an outline over what Make returned: the source is not known when
-    the feature is planned."""
+    the flow is planned."""
     main = (
         "\n  SCENARIO: Main\n    RUN [Make]\n      AS [made]\n    RUN [Pass]\n      AS [passes]\n"
     )

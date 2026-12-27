@@ -1,4 +1,4 @@
-"""`OTHERWISE` in the plan (Stage 21)."""
+"""`OTHERWISE` in the plan."""
 
 from pathlib import Path
 from typing import Any

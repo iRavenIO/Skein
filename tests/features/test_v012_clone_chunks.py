@@ -1,4 +1,4 @@
-"""Stage 11, T11.4: a byte source is cloned where free and checked otherwise."""
+"""A byte source is cloned where free and checked otherwise."""
 
 import hashlib
 import shutil

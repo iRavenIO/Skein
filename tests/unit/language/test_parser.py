@@ -568,3 +568,8 @@ def test_an_as_name_has_letters_digits_and_underscores(keywords: KeywordTable) -
         text = f"FLOW: F\n  SCENARIO: S\n    THEN a\n      AS [{bad}]\n"
         assert codes(text, keywords) == [("S070", 4)], bad
     assert first_line("    THEN a\n      AS [answer_2]\n", keywords).sublines.as_name == "answer_2"
+
+
+@pytest.mark.parametrize("value", ["999999999999 d", "1" + "0" * 400 + " s"])
+def test_a_duration_too_long_to_hold_is_no_duration(value: str) -> None:
+    assert parse_duration(value) is None

@@ -28,7 +28,7 @@ The specification of Skein. It says what the code in [src/skein](../src/skein/RE
 | `20-language.md` | [20 · The flow language](20-language.md) |
 | `21-run-controls.md` | [21 · Run controls and command packages](21-run-controls.md) |
 | `DECISIONS.md` | [Decisions](DECISIONS.md) |
-| `logo/` | The logo for a light and for a dark ground. Both are copies: never change them here. |
+| `logo/` | The logo for a light and for a dark ground. |
 
 ## Use
 
@@ -59,4 +59,4 @@ uv run pytest tests/docs tests/test_docs_examples.py tests/unit/test_docs_exampl
 
 ## Not finished
 
-[14-roadmap.md](14-roadmap.md) lists the phases after the current one.
+[14-roadmap.md](14-roadmap.md) lists what is not built yet.

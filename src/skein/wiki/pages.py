@@ -11,11 +11,11 @@ from typing import Any
 from skein.model.definitions import CapabilityDef, DriverDef, StepDef
 from skein.model.interface import INTERFACE
 from skein.model.settings import SettingDef, leaves
+from skein.registry.catalog import is_safe
 from skein.registry.package import LoadedClass, LoadedDriver, Package, implementations
 from skein.sdk.settings import settings_defs
 from skein.sdk.step import File
 from skein.sdk.tracers import config_of
-from skein.sdk.using import contracts_for
 from skein.sdk.values import Rows
 from skein.wiki import split
 from skein.wiki.install import install_line
@@ -174,17 +174,6 @@ def _uses(package: Package, driver: LoadedDriver) -> tuple[list[str], list[str]]
     return lines, script
 
 
-def _safe(step: StepDef, contracts: Mapping[str, DriverDef]) -> bool:
-    for name, capabilities in step.drivers.items():
-        found = contracts_for(step, name, contracts)
-        declared = [c.capability(capability) for c in found for capability in capabilities]
-        if not found or not all(
-            capability is not None and capability.safe for capability in declared
-        ):
-            return False
-    return True
-
-
 def _retry(step: StepDef) -> str:
     retry = step.retry
     if retry is None:
@@ -246,7 +235,7 @@ def step_page(package: Package, step: StepDef, contracts: Mapping[str, DriverDef
         lines += ["", f"With a binding for each: `WITH {step.using}`"]
     if step.once:
         lines += ["", f"Key of a bare `ONCE`: `{step.once}`"]
-    lines += ["", f"Safe: {'yes' if _safe(step, contracts) else 'no'}", ""]
+    lines += ["", f"Safe: {'yes' if is_safe(step, contracts) else 'no'}", ""]
     if step.table:
         lines += ["Takes a data table: yes", ""]
     lines += [f"Retry: {_retry(step)}", ""]

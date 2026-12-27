@@ -101,9 +101,9 @@ def config_duration(value: object) -> float:
 def load_config(root: str | Path) -> ProjectConfig:
     path = Path(root) / "skein.toml"
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         data = tomllib.loads(text)
-    except (OSError, tomllib.TOMLDecodeError) as error:
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         return ProjectConfig(
             problems=(
                 Problem(
@@ -311,7 +311,7 @@ class _Loader:
         default_sources = ["steps/"] if (root / "steps").is_dir() else []
         return ProjectConfig(
             name=project_name,
-            flows=self.string(skein.get("flows", "flows/"), "skein.features"),
+            flows=self.string(skein.get("flows", "flows/"), "skein.flows"),
             config_dir=config_dir,
             log_level=log_level,
             timezone=self.timezone(skein.get("timezone", "UTC")),

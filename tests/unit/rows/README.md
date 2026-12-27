@@ -5,7 +5,7 @@ Reading list files: CSV and TSV records, headers and quoting. The package under 
 | File | What it tests |
 |---|---|
 | `test_csv_records.py` | CSV and TSV records: fields with line breaks, TSV files, and a byte order mark that is removed. |
-| `test_rows.py` | Indexing and reading list files: CSV with a header, quoted commas, TSV files and a dropped byte order mark (T13.1). |
+| `test_rows.py` | Indexing and reading list files: CSV with a header, quoted commas, TSV files and a dropped byte order mark. |
 
 ## Test
 

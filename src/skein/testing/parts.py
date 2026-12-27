@@ -138,7 +138,7 @@ def _facts(folder: Path, run_id: str, end: dict[str, Any]) -> dict[str, Any]:
 
     contexts = {}
     for file in sorted((run / "context").glob("*.json")):
-        data = json.loads(file.read_text())
+        data = json.loads(file.read_text(encoding="utf-8"))
         data.pop("run_id", None)
         contexts[file.name] = same(data)
     lines: dict[int, tuple[str, int]] = {}
@@ -158,7 +158,7 @@ def _facts(folder: Path, run_id: str, end: dict[str, Any]) -> dict[str, Any]:
             results.setdefault(key, []).append(
                 same({"code": result.get("code"), "outputs": result.get("outputs")})
             )
-    data = json.loads((run / "run.json").read_text())
+    data = json.loads((run / "run.json").read_text(encoding="utf-8"))
     records = [
         same({k: v for k, v in record.items() if k not in VOLATILE})
         for record in Skein(folder).once_records()

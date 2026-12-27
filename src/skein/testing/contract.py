@@ -7,7 +7,7 @@ import inspect
 import types
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Union, get_args, get_origin, get_type_hints
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 import yaml
 
@@ -21,6 +21,8 @@ def sample(hint: Any) -> Any:
     origin = get_origin(hint)
     if hint in SAMPLES:
         return SAMPLES[hint]
+    if origin is Literal:
+        return get_args(hint)[0]
     if origin in (list, tuple, set, frozenset):
         items = get_args(hint)
         value = [sample(items[0])] if items and items[0] is not Ellipsis else []
@@ -41,6 +43,8 @@ def matches(value: Any, hint: Any) -> bool:
     if hint is None or hint is type(None):
         return value is None
     origin = get_origin(hint)
+    if origin is Literal:
+        return value in get_args(hint)
     if origin in (Union, types.UnionType):
         return any(matches(value, arg) for arg in get_args(hint))
     if origin is not None:

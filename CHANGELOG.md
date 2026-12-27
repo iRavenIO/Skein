@@ -1,6 +1,40 @@
 # Changelog
 
-The first public tag of this repository is `0.11.0`. The tags of older versions are in the private repository where the work began.
+The first public tag of this repository is `0.11.0`.
+
+## 0.11.1 (27 December 2026)
+
+The first version on PyPI. No change of the interface.
+
+### Security
+
+- A secret with letters outside ASCII together with a quotation mark or a backslash was not masked in JSON. It is masked now.
+- The message of a run that ends because the store or the files of the job fail (exit status 4) is masked.
+
+### Changed
+
+- The install line of a page of `skein docs` is `uv add <name>`. A package with a classifier `Private ::` keeps its git address.
+- Text files are read and written as UTF-8, whatever the locale. An env file may begin with a byte order mark.
+- When the engine itself fails, the run and the console give a short reason and the place of the log. The exit status stays 4.
+- `run_flow` and `plan_flow` with a relative path take the project above the flow. A `root` that is given still wins.
+- `skein runs summary` accepts the end of a run id, as `show` and `export` do.
+- `skein migrate with` and `skein migrate requires` read `.feature` files too.
+- `skein export` of a run whose files were in a `memory://` store says so, and what to set.
+- The pytest plugin registers the mark `own_executor`.
+
+### Fixed
+
+- `skein rerun`: a broken `run.json` gives an error and no traceback; `--from` works after an engine that was killed as the branch of the line began; the lock of the new run is released when the copy of the start fails.
+- `skein rerun --from` works when only the line before it uses a driver. It ended with `the settings of drivers.<name> were not resolved`.
+- A worker ends when nobody reads its output any more.
+- A very long duration, or a backoff that grows beyond every number, no longer stops the engine.
+- `skein lint` and `skein docs` work for a package that prints when it is imported. `skein lint` accepts `skein-core[extra]`, and one broken fixture no longer hides the other problems.
+- A file that is not text as an `--input` file, a `skein.toml` that is not UTF-8, and write errors in `export` and `docs` give an error and no traceback.
+- `skein migrate flow` also changes `flows` in `skein.toml` when it renames the folder.
+- The local executor closes its log file when a worker cannot start. The inline executor also reads a log with bytes that are not UTF-8.
+- A worker no longer writes the late output of a child process to a closed file, and two threads that log at the same time no longer get the same `record_id`.
+- `ctx.log` fills `%(name)s` from a single mapping. `contains true` finds the word `true`. A rule such as `in:1,2|int` gives an `int`.
+- `contract_suite` accepts `Literal` types.
 
 ## 0.11.0 (25 December 2026)
 
@@ -82,9 +116,9 @@ Three additions to interface 1, for packages with a service and for tools that w
 
 ### Added
 
-- `--driver <service>=fake:FILE` also works for a service whose `contract` is a property. The core takes the contract from the service with its resolved settings; no secret needs a value (R25).
-- `setting([], variables=True)` in the `Config` of a service: the variables that its entries name reach the job of the service, and the secret ones are masked, as for a driver binding. Until now such a setting had no effect in a service. As for a binding, a variable that is named and not set stops a run (`P017`) (R26).
-- `accepted` and `starts` of the answer of `Skein.triggers`: the `START` lines that each asked writer took, and all of them. So a tool can name a flow that the chosen writer does not start (R27).
+- `--driver <service>=fake:FILE` also works for a service whose `contract` is a property. The core takes the contract from the service with its resolved settings; no secret needs a value.
+- `setting([], variables=True)` in the `Config` of a service: the variables that its entries name reach the job of the service, and the secret ones are masked, as for a driver binding. Until now such a setting had no effect in a service. As for a binding, a variable that is named and not set stops a run (`P017`).
+- `accepted` and `starts` of the answer of `Skein.triggers`: the `START` lines that each asked writer took, and all of them. So a tool can name a flow that the chosen writer does not start.
 
 ## 0.9.1
 
@@ -92,9 +126,9 @@ Three additions to interface 1, for packages with a trigger writer or a tracer. 
 
 ### Added
 
-- `StartLine.secrets`: the names of the variables that can hold a secret of the flow, never a value. A trigger writer can name them in its file, as GitHub Actions needs it (R22).
-- `skein.contract` on the span of every driver call, such as `skein_drivers_model.contract:Model`. Before, only the call of a fake had it. Each driver in `job.json` has the new field `contract_name` (R23).
-- `skein.sdk.tracers.SpansLost(reason, count)`: a tracer raises it when its backend will never take some spans. They do not come again, the next ones follow, and the run ends with a warning. `tracing.json` has the new fields `lost` and `lost_reason` (R24).
+- `StartLine.secrets`: the names of the variables that can hold a secret of the flow, never a value. A trigger writer can name them in its file, as GitHub Actions needs it.
+- `skein.contract` on the span of every driver call, such as `skein_drivers_model.contract:Model`. Before, only the call of a fake had it. Each driver in `job.json` has the new field `contract_name`.
+- `skein.sdk.tracers.SpansLost(reason, count)`: a tracer raises it when its backend will never take some spans. They do not come again, the next ones follow, and the run ends with a warning. `tracing.json` has the new fields `lost` and `lost_reason`.
 
 ## 0.9.0
 
@@ -111,15 +145,15 @@ Services, schedules and tracers, and the first version with interface 1. **Every
 - `capture = "meta" | "full"`, a setting of every binding: whether the trace has the content of its calls. The default is `full` for the contract `model`. Without a tracer nothing is kept.
 - Records in `calls.jsonl` have `tries`, `content`, `result_bytes`, `flags` and `once`.
 - `skein.testing`: `service_contract`, `trigger_contract`, `tracer_contract` and `EchoService`.
-- `skein docs` writes a page for each executor, store, tracer and trigger writer of a package (R02).
+- `skein docs` writes a page for each executor, store, tracer and trigger writer of a package.
 - A duration may use `seconds`, `minutes`, `hours` and `days`, and a duration parameter takes a text such as `2 h` from a reference.
 - `examples/service` and `examples/schedule`.
 
 ### Changed
 
 - `last` is a reserved word, and so is the new keyword `SERVE`. A line with the name `last` or `serve` is `P011`: give it another name.
-- When steps of two packages fit a line, the order of `[use] steps` no longer chooses. The step whose drivers take the bindings of the `WITH` lines is taken, then the one with the longer sentence; otherwise the line is `P052`, which says how to choose (R17).
-- A line with `ONCE` that failed keeps no record when every driver call of the attempt was `read_only`: nothing happened, so the next run does it (R16).
+- When steps of two packages fit a line, the order of `[use] steps` no longer chooses. The step whose drivers take the bindings of the `WITH` lines is taken, then the one with the longer sentence; otherwise the line is `P052`, which says how to choose.
+- A line with `ONCE` that failed keeps no record when every driver call of the attempt was `read_only`: nothing happened, so the next run does it.
 - The interface is 1. The core refuses a package of interface 0 with `R008`.
 - `skein lint`: `L004` asks for `skein>=0.9,<2` or a part of it, and `L002` compares only the two places of the version.
 
@@ -158,13 +192,13 @@ The engine works anywhere too. The language does not change, and a run that wait
 
 ### Changed
 
-- A job has the settings of the tags of its line in `StepJob.options["settings"]`; an executor reads them there and not from its instance (R14).
+- A job has the settings of the tags of its line in `StepJob.options["settings"]`; an executor reads them there and not from its instance.
 - `run.json` of a run in a remote store has `origin`: the folder of the project where the run started. A copy of the project has the same step ids and plan hash for that run.
 - `inputs.json` names a file of the project by its path in the project. Older files are still read.
 
 ### Fixed
 
-- A command says why the store refused the run, with its secrets masked, and ends with exit status 4. Before, it ended without the reason (R15).
+- A command says why the store refused the run, with its secrets masked, and ends with exit status 4. Before, it ended without the reason.
 
 ### Known limits
 
@@ -342,26 +376,26 @@ Additions for packages of drivers, executors and stores. The language does not c
 
 ### Added
 
-- `contract_suite(..., samples=...)` gives the values of parameters that a contract's `precheck` checks; `skein lint` reads them from `samples:` in the fixture. (Drivers T12.2)
-- `skein config <binding> --probe` tries a driver binding with real calls, when its class has a `probe`. (Drivers T12.8)
-- A setting may have the type `dict[str, Any]`: any JSON object. (Drivers T12.14)
+- `contract_suite(..., samples=...)` gives the values of parameters that a contract's `precheck` checks; `skein lint` reads them from `samples:` in the fixture.
+- `skein config <binding> --probe` tries a driver binding with real calls, when its class has a `probe`.
+- A setting may have the type `dict[str, Any]`: any JSON object.
 
 ### Fixed
 
-- A fake records a call whose argument is a dataclass instance. It failed before. (Drivers T12.10)
-- A fake builds a declared tuple, with the dataclasses in it, from a scripted list. (Drivers T12.15)
+- A fake records a call whose argument is a dataclass instance. It failed before.
+- A fake builds a declared tuple, with the dataclasses in it, from a scripted list.
 
 ### Changed
 
-- The executor interface has `wait_any(handles, timeout_s)` and `max_jobs`. An executor that builds on `BaseExecutor` gets both. (T16.1)
-- The engine runs a plan as branches, each with its own frame stack. A kind gives its work as a generator of requests. Nothing changes for a feature. (T16.2)
-- Every record of the journal, `job.json` and the records of `calls.jsonl` have `branch`. A journal without it belongs to one branch, `root`. (T16.3)
-- `IN PARALLEL {n}` under `PER` runs up to `n` passes at the same time. `[skein] max_parallel` and `skein run --max-parallel N` limit the jobs of the whole run. (T16.5)
-- Resume goes on with every branch of a run from its own last record; passes that ended do not run again. (T16.4)
-- `IN PARALLEL` at the end of a scenario lets its `RUN` start it while the lines below go on. `AFTER [S] AND [T]` lets a scenario wait for such runs and read their outputs. The run summary lists what ran at the same time. `AFTER` is a reserved word now, so no line can have the name `after`. (T16.6)
-- Every driver binding has the setting `max_concurrent`: at most so many of its calls run at a time, over all runs of the project. The call record says how long a call waited. (T16.7)
-- `--to` and `--pause` work with parallel branches, and the pause prompt names the branch. `rerun --from` a line that ran on a branch is refused; rerun from the `RUN` line. (T16.8)
-- `skein show` puts the lines under their branch, and `--json` lists the branches. Each branch has a span id. (T16.9)
+- The executor interface has `wait_any(handles, timeout_s)` and `max_jobs`. An executor that builds on `BaseExecutor` gets both.
+- The engine runs a plan as branches, each with its own frame stack. A kind gives its work as a generator of requests. Nothing changes for a feature.
+- Every record of the journal, `job.json` and the records of `calls.jsonl` have `branch`. A journal without it belongs to one branch, `root`.
+- `IN PARALLEL {n}` under `PER` runs up to `n` passes at the same time. `[skein] max_parallel` and `skein run --max-parallel N` limit the jobs of the whole run.
+- Resume goes on with every branch of a run from its own last record; passes that ended do not run again.
+- `IN PARALLEL` at the end of a scenario lets its `RUN` start it while the lines below go on. `AFTER [S] AND [T]` lets a scenario wait for such runs and read their outputs. The run summary lists what ran at the same time. `AFTER` is a reserved word now, so no line can have the name `after`.
+- Every driver binding has the setting `max_concurrent`: at most so many of its calls run at a time, over all runs of the project. The call record says how long a call waited.
+- `--to` and `--pause` work with parallel branches, and the pause prompt names the branch. `rerun --from` a line that ran on a branch is refused; rerun from the `RUN` line.
+- `skein show` puts the lines under their branch, and `--json` lists the branches. Each branch has a span id.
 
 ## 0.4.0
 
@@ -369,37 +403,37 @@ No workaround twice: the limits found in real projects are fixed at their cause.
 
 ### Added
 
-- `skein check --json` and `skein plan --json` print the problems as one object; `skein scope <feature> <line>` and `Skein.scope_at` give the names a reference may use at a position. (T15.34)
-- `config/schema.py` gives `[config]` types, defaults, checks and secrets; `skein config config` lists them. Settings may have the type `list[dict[str, Any]]`. (T15.32)
-- `--input name=run://last/<feature>/<name>` takes a value or file that an earlier run returned. (T15.31)
-- `skein run --json` prints one JSON object about the run, and `skein runs summary` compares runs in a table or as JSON. (T15.30)
-- A driver binding can take its settings from another one: `extends = "<binding>"`. (T15.29)
-- Every driver call is recorded in `calls.jsonl` of its job, with its duration, outcome, retries and tokens (`Driver.usage`). `skein show` has them per line and in total, marks a line that passed after a driver error, and `skein run --strict` gives such a run exit status 5. The metrics have the new names `driver_calls`, `driver_error_lines`, `input_tokens` and `output_tokens`, and `driver_errors.<kind>` now also counts errors a step caught. (T15.28)
-- A step can declare the JSON schemas it sends to a model (`schemas=`). `check`, `plan` and `run` give them to the bound driver's `precheck` before any job (`P039`); a step that sends one without declaring it is the warning `R010`. (T15.27)
-- A `file` parameter may be a URI, such as `s3://bucket/key`, when a package has a source plugin for its scheme (entry point group `skein.sources`). Core checks that the object is there and puts its fingerprint into the cache key; the step reads it through a driver. (T15.26)
-- The run summary says why a failed run failed. (T15.26)
-- `skein run` folds the output of each line in the logs of GitHub Actions and GitLab CI; `--ci-sections` chooses or stops it. (T15.24)
-- `skein export <run> <dir>` copies the returned values of a run, and with `--include` its outputs, logs, journal and plan, into a folder or one archive. `skein run --export <dir>` does it when the run passes; `Skein.export` is the same in Python. (T15.22)
-- `RETURN {a} AS [x] AND {b} AS [y]` returns named values; the caller reads `{res.x}` and `{res.y}`, and an outline gives one list per name. The summary and `skein show` print what the first scenario returned, and `run.json` keeps it as `returned`. (T15.20)
-- The built-in step `WHEN pick {ticket.company}` takes one value, so that a route can test it: `ON [company = Visa]`. A step may declare an output of any JSON type with `object`. (T15.19)
-- Fields of rows may stand inside a longer text in a step parameter or a table cell: `{ticket.subject} / {ticket.issue}`. The worker fills the text. (T15.17)
-- `skein check` and `skein plan` warn (`R009`) when a step file imports another step file; shared code belongs in `steps/_<name>.py`. (T15.16)
-- A step can take a whole folder: the parameter type `{name:folder}` and the value `Folder`, which is also an output type. The result cache follows the content of the files in it. (T15.14)
-- `Result.fallback(outputs, reason)` lets a line go on with a safe value, also from `on_failure`; `ON [fallback]` routes on it, and the metric `fallbacks` counts it. (T15.11)
-- The core makes a failed driver call again when that is safe: the settings `call_retries` (default 3) and `call_retry_max_wait_s` (default 60) of every binding, the metric `driver_retries`, and the lint rule `L028`. (T15.10)
-- A contract may define `precheck(capability, params)`; the core calls it before every capability call, of real drivers and fakes. `@capability(answer_schema="schema")` makes a fake check its scripted answer. (T15.9)
+- `skein check --json` and `skein plan --json` print the problems as one object; `skein scope <feature> <line>` and `Skein.scope_at` give the names a reference may use at a position.
+- `config/schema.py` gives `[config]` types, defaults, checks and secrets; `skein config config` lists them. Settings may have the type `list[dict[str, Any]]`.
+- `--input name=run://last/<feature>/<name>` takes a value or file that an earlier run returned.
+- `skein run --json` prints one JSON object about the run, and `skein runs summary` compares runs in a table or as JSON.
+- A driver binding can take its settings from another one: `extends = "<binding>"`.
+- Every driver call is recorded in `calls.jsonl` of its job, with its duration, outcome, retries and tokens (`Driver.usage`). `skein show` has them per line and in total, marks a line that passed after a driver error, and `skein run --strict` gives such a run exit status 5. The metrics have the new names `driver_calls`, `driver_error_lines`, `input_tokens` and `output_tokens`, and `driver_errors.<kind>` now also counts errors a step caught.
+- A step can declare the JSON schemas it sends to a model (`schemas=`). `check`, `plan` and `run` give them to the bound driver's `precheck` before any job (`P039`); a step that sends one without declaring it is the warning `R010`.
+- A `file` parameter may be a URI, such as `s3://bucket/key`, when a package has a source plugin for its scheme (entry point group `skein.sources`). Core checks that the object is there and puts its fingerprint into the cache key; the step reads it through a driver.
+- The run summary says why a failed run failed.
+- `skein run` folds the output of each line in the logs of GitHub Actions and GitLab CI; `--ci-sections` chooses or stops it.
+- `skein export <run> <dir>` copies the returned values of a run, and with `--include` its outputs, logs, journal and plan, into a folder or one archive. `skein run --export <dir>` does it when the run passes; `Skein.export` is the same in Python.
+- `RETURN {a} AS [x] AND {b} AS [y]` returns named values; the caller reads `{res.x}` and `{res.y}`, and an outline gives one list per name. The summary and `skein show` print what the first scenario returned, and `run.json` keeps it as `returned`.
+- The built-in step `WHEN pick {ticket.company}` takes one value, so that a route can test it: `ON [company = Visa]`. A step may declare an output of any JSON type with `object`.
+- Fields of rows may stand inside a longer text in a step parameter or a table cell: `{ticket.subject} / {ticket.issue}`. The worker fills the text.
+- `skein check` and `skein plan` warn (`R009`) when a step file imports another step file; shared code belongs in `steps/_<name>.py`.
+- A step can take a whole folder: the parameter type `{name:folder}` and the value `Folder`, which is also an output type. The result cache follows the content of the files in it.
+- `Result.fallback(outputs, reason)` lets a line go on with a safe value, also from `on_failure`; `ON [fallback]` routes on it, and the metric `fallbacks` counts it.
+- The core makes a failed driver call again when that is safe: the settings `call_retries` (default 3) and `call_retry_max_wait_s` (default 60) of every binding, the metric `driver_retries`, and the lint rule `L028`.
+- A contract may define `precheck(capability, params)`; the core calls it before every capability call, of real drivers and fakes. `@capability(answer_schema="schema")` makes a fake check its scripted answer.
 
 ### Changed
 
-- `docs/20-language.md` is the whole specification of the language, with every problem code; `docs/04` keeps the ideas and the rules. (T15.36)
-- **Breaking:** feature files have the extension `.skein`; `.feature` is refused. `skein migrate extension` renames the files of a project and the mentions of them. Runs made before still resume. (T15.35)
-- A run whose input files, folders or URIs changed while it ran now fails with reason `input_changed`; `[skein] input_changed = "warn"` makes it a warning. (T15.33)
-- `job.json` has a W3C `traceparent`, and `run.json` the `trace_id`. (T15.28)
-- **Breaking:** a run that passes although a pass of an outline failed has exit status 5, "passed with problems"; it was 0. The `RUN` line of an outline whose every pass failed now fails (`all_passes_failed`). `ALLOW {3} FAILURES` or `ALLOW {5%} FAILURES` under `PER` says how many may fail. `ALLOW` is a reserved word. `skein run --all` exits with the most severe status, in the order 0, 5, 3, 1, 2, 4. (T15.21)
-- A doc string may hold references: `The policy of {ticket.company}.` Text that looks like a reference, such as `{name}`, is now one; write `{{name}}` for the text. Other braces, such as JSON, stay text. (T15.18)
-- The result cache follows the code of a step: a change of its file, of a project file it imports or of its package version is a miss. `skein show` says why an earlier result was not used. (T15.15)
-- An input file is hashed once per run for the result cache, and not read again while its size and time are unchanged. `skein run --rehash` reads it again. (T15.13)
-- A line that a driver error fails has the kind of the error as its reason (`rate_limit`, `timeout`, `unavailable`, `auth`, `invalid_request`, `refusal`); the reason was `error` for all of them. The message is unchanged, and `retry_on = ["error"]` still covers them. New: `DriverError(kind=, retry_after_s=)`, `ModelRefusal`, and the metric `driver_errors.<kind>`. (T15.8)
+- `docs/20-language.md` is the whole specification of the language, with every problem code; `docs/04` keeps the ideas and the rules.
+- **Breaking:** feature files have the extension `.skein`; `.feature` is refused. `skein migrate extension` renames the files of a project and the mentions of them. Runs made before still resume.
+- A run whose input files, folders or URIs changed while it ran now fails with reason `input_changed`; `[skein] input_changed = "warn"` makes it a warning.
+- `job.json` has a W3C `traceparent`, and `run.json` the `trace_id`.
+- **Breaking:** a run that passes although a pass of an outline failed has exit status 5, "passed with problems"; it was 0. The `RUN` line of an outline whose every pass failed now fails (`all_passes_failed`). `ALLOW {3} FAILURES` or `ALLOW {5%} FAILURES` under `PER` says how many may fail. `ALLOW` is a reserved word. `skein run --all` exits with the most severe status, in the order 0, 5, 3, 1, 2, 4.
+- A doc string may hold references: `The policy of {ticket.company}.` Text that looks like a reference, such as `{name}`, is now one; write `{{name}}` for the text. Other braces, such as JSON, stay text.
+- The result cache follows the code of a step: a change of its file, of a project file it imports or of its package version is a miss. `skein show` says why an earlier result was not used.
+- An input file is hashed once per run for the result cache, and not read again while its size and time are unchanged. `skein run --rehash` reads it again.
+- A line that a driver error fails has the kind of the error as its reason (`rate_limit`, `timeout`, `unavailable`, `auth`, `invalid_request`, `refusal`); the reason was `error` for all of them. The message is unchanged, and `retry_on = ["error"]` still covers them. New: `DriverError(kind=, retry_after_s=)`, `ModelRefusal`, and the metric `driver_errors.<kind>`.
 - `skein.cli` and `skein.api` are packages; the run-control code is in `skein/cli/controls.py` and `skein/api/controls.py`. No name changes; behaviour is the same.
 
 **What to do when you upgrade:**
@@ -423,55 +457,54 @@ No workaround twice: the limits found in real projects are fixed at their cause.
 - `skein show <run> <line>` named a project step by its private module id (`_skein_project_<hash>:double`); it now shows `steps/s.py:double`. `--json` has the full `step_id`.
 - After `skein rerun --from`, the console printed `line <n>: resumed …` for the line before the cut, which did not run again; it now prints `line <n>: kept from run <old id>`, and `skein show` marks the copied executions `kept`.
 - `skein rerun --from` copied the context snapshots byte for byte, so they kept the old run's `run_id`; they now carry the new run's id.
-- A step's description is the first paragraph of its docstring, its lines joined with spaces; it was the first line only. This changes `step_hash` for steps whose first sentence goes over a line: a run started before needs `skein resume --force`, once. `skein describe` shows the whole docstring. (T15.4)
-- A CSV or TSV field may hold line breaks: an outline over such a file runs one pass per record. The copy that indexing makes of a CSV or TSV file is JSONL, so `Rows.format` is `jsonl` for it. `skein.rows.csv_records` reads such files in a step. (T15.23)
-- An input, a config value or a path in a feature may name a file anywhere the user can read, not only inside the project. A missing or unreadable one is `P037` before anything runs; `P024` is gone. (T15.12)
-- Settings are resolved only for the drivers of the lines a run can reach, and never for a binding a fake replaces. `skein check` and `skein plan` report a secret without a value as a warning. (T15.7)
-- `--driver name=fake:FILE` works on a binding without `contract`: the contract is that of the class its `use` names. (T15.6)
-- The project is found from the path as given, without following links; `--root <folder>` on every command that works in a project names it. (T15.5)
-- `skein lint <file>` exits 2 and names `skein check`. (T15.4)
-- A job costs the same in a long run as in a short one: the worker finds its job without a scan, imports less, and loads only the file of its step. (T15.1 to T15.3)
+- A step's description is the first paragraph of its docstring, its lines joined with spaces; it was the first line only. This changes `step_hash` for steps whose first sentence goes over a line: a run started before needs `skein resume --force`, once. `skein describe` shows the whole docstring.
+- A CSV or TSV field may hold line breaks: an outline over such a file runs one pass per record. The copy that indexing makes of a CSV or TSV file is JSONL, so `Rows.format` is `jsonl` for it. `skein.rows.csv_records` reads such files in a step.
+- An input, a config value or a path in a feature may name a file anywhere the user can read, not only inside the project. A missing or unreadable one is `P037` before anything runs; `P024` is gone.
+- Settings are resolved only for the drivers of the lines a run can reach, and never for a binding a fake replaces. `skein check` and `skein plan` report a secret without a value as a warning.
+- `--driver name=fake:FILE` works on a binding without `contract`: the contract is that of the class its `use` names.
+- The project is found from the path as given, without following links; `--root <folder>` on every command that works in a project names it.
+- `skein lint <file>` exits 2 and names `skein check`.
+- A job costs the same in a long run as in a short one: the worker finds its job without a scan, imports less, and loads only the file of its step.
 
 ## 0.3.0
 
-Run controls and command packages ([docs/21](docs/21-run-controls.md)). Not published to PyPI. The feature language, the step contract, the drivers' contract and the interface number (0) do not change; runs made by 0.2.x resume as before.
+Run controls and command packages ([docs/21](docs/21-run-controls.md)). The feature language, the step contract, the drivers' contract and the interface number (0) do not change; runs made by 0.2.x resume as before.
 
 ### Added
 
-- Stops: a line number or a key names a step or `RUN` line; `P033` (no such line, the hint lists the keys) and `P034` (a line the engine does not execute). `line_hash` for every line in `plan.json`, not part of the plan hash. (T14.1)
-- `skein run --to <stop>` and `skein resume --to <stop>`: pause after the line has run for the first time (exit 3, `run.paused` with `stop`, `run.json` `stopped`); `controls` in every `run.json`; `Skein.run(..., stop=)`, `Skein.resume(..., stop=)`, `Run.stopped`, `Skein.resolve_stop`, `skein.model.controls.Stop`. (T14.2)
-- `skein run --pause` and `skein resume --pause`: one line at a time; in a terminal, Enter, `c`, `s` and `q`; without one, exit 3 after each line; inside an outline, only in pass 1. (T14.3)
-- `skein rerun <run|last> --from <stop>`: a new run that reuses an old run up to the first time a line started; `P035` for a line before the cut that changed; `rerun_of` in `run.json`; `Skein.rerun`. (T14.4)
-- `skein show [<run|last>] [<stop>] [--pass N] [--log] [--json]`: what a run did, or one line in full; `Skein.show`, `Shown`; `skein resume last`. (T14.5)
-- Command packages: the entry point group `skein.commands` and `skein.sdk.Command`; `skein --help` lists the added commands. (T14.6)
+- Stops: a line number or a key names a step or `RUN` line; `P033` (no such line, the hint lists the keys) and `P034` (a line the engine does not execute). `line_hash` for every line in `plan.json`, not part of the plan hash.
+- `skein run --to <stop>` and `skein resume --to <stop>`: pause after the line has run for the first time (exit 3, `run.paused` with `stop`, `run.json` `stopped`); `controls` in every `run.json`; `Skein.run(..., stop=)`, `Skein.resume(..., stop=)`, `Run.stopped`, `Skein.resolve_stop`, `skein.model.controls.Stop`.
+- `skein run --pause` and `skein resume --pause`: one line at a time; in a terminal, Enter, `c`, `s` and `q`; without one, exit 3 after each line; inside an outline, only in pass 1.
+- `skein rerun <run|last> --from <stop>`: a new run that reuses an old run up to the first time a line started; `P035` for a line before the cut that changed; `rerun_of` in `run.json`; `Skein.rerun`.
+- `skein show [<run|last>] [<stop>] [--pass N] [--log] [--json]`: what a run did, or one line in full; `Skein.show`, `Shown`; `skein resume last`.
+- Command packages: the entry point group `skein.commands` and `skein.sdk.Command`; `skein --help` lists the added commands.
 
 ## 0.2.2
 
-Not published to PyPI. The interface stays 0 (see `docs/DECISIONS.md`).
+The interface stays 0 (see `docs/DECISIONS.md`).
 
 ### Added
 
-- Drivers declare their optional features: `Driver.features`, read by a step as `ctx.drivers.<name>.features`, and lint rule `L027` that checks them. `skein-drivers-model` 0.2.0 needs it. (T8.1 of skein-drivers)
+- Drivers declare their optional features: `Driver.features`, read by a step as `ctx.drivers.<name>.features`, and lint rule `L027` that checks them. `skein-drivers-model` 0.2.0 needs it.
 
 ## 0.2.1
 
 The language of 0.2.1 ([docs/20](docs/20-language.md), now held by
-[docs/04](docs/04-flow-language.md)). Not published to PyPI. The interface stays 0 (see `docs/DECISIONS.md`).
+[docs/04](docs/04-flow-language.md)). The interface stays 0 (see `docs/DECISIONS.md`).
 
 ### Added
 
-- `skein.rows`: `index(path, out_dir, format="")` and `read(rows, start, stop)` for CSV, TSV, JSONL, JSON, YAML and text list files, `FORMATS`, `format_of`. (T13.1)
-- Data tables under a step line (`| … |` rows; `S077`, `S078`); the step receives `table: list[dict]`; `P030`. (T13.2, T13.11)
-- Root lines (the main flow under `FEATURE:`, the scenario `(root)`), continuation lines, marked places (`{…}` values, `[…]` names), `SCENARIO OUTLINE` with `PER [x] IN {source}` and its sub-lines `IN BATCHES OF`, `IN CHUNKS OF`, `SAMPLE`, `STOP ON FAILURE`; conditions `[failed]`, `[name]`, `[!name]`, `[<n>]`, `[output <op> value]`; caps written in the `GO` line (`AT MOST N TIMES`). Codes `S069` to `S078`. (T13.3, T13.4)
-- `@start`/`Start`, `@given`/`Given`; `GIVEN`, `WHEN` and `THEN` all match task steps. (T13.5)
-- Scopes and keys: line names are local to their scenario, the root scope is visible everywhere, `{scenario.name.output}` reads another scenario; `D011`, `D012`, `K009`, `K010`. `Run.outputs(key)`. (T13.7)
-- An outline over a list, a `Rows` value, a list file (indexed by a job of the built-in step `IndexRows`) or bytes; a failed pass is recorded and the next pass runs; `rejected.jsonl`, written by a job of `WriteRejected`; the outputs `results`, `failed`, `rejected`, `rows`; the run-log record `pass.finished`. The engine writes no data. (T13.8, T13.9)
-- `{x}` and `{x.field}` of rows, read by the worker of the step (`$row`); `D013`, `D014`. (T13.9)
-- `SAMPLE <n>`, `skein run --sample <n>`, `Skein.run(..., sample=)`, `run_feature(..., sample=)`. (T13.10)
-- Validation rules: `rules=` and rule strings in `outputs=`, checked and converted by the worker; `skein.sdk.rules`; `P031`. (T13.12)
-- The result cache: `cache=True` on a step, `<runs>/.cache/`, `[skein] cache`, `skein run --no-cache`, `skein cache clear`, `Result.cached`; `P032`. (T13.13)
-- `scripts/migrate_features.py`: rewrites features (and the feature text of Python tests and the examples of Markdown docs) from the syntax of 0.2.0. (T13.6)
-- Matrix rows 66 to 75. (T13.14)
+- `skein.rows`: `index(path, out_dir, format="")` and `read(rows, start, stop)` for CSV, TSV, JSONL, JSON, YAML and text list files, `FORMATS`, `format_of`.
+- Data tables under a step line (`| … |` rows; `S077`, `S078`); the step receives `table: list[dict]`; `P030`.
+- Root lines (the main flow under `FEATURE:`, the scenario `(root)`), continuation lines, marked places (`{…}` values, `[…]` names), `SCENARIO OUTLINE` with `PER [x] IN {source}` and its sub-lines `IN BATCHES OF`, `IN CHUNKS OF`, `SAMPLE`, `STOP ON FAILURE`; conditions `[failed]`, `[name]`, `[!name]`, `[<n>]`, `[output <op> value]`; caps written in the `GO` line (`AT MOST N TIMES`). Codes `S069` to `S078`.
+- `@start`/`Start`, `@given`/`Given`; `GIVEN`, `WHEN` and `THEN` all match task steps.
+- Scopes and keys: line names are local to their scenario, the root scope is visible everywhere, `{scenario.name.output}` reads another scenario; `D011`, `D012`, `K009`, `K010`. `Run.outputs(key)`.
+- An outline over a list, a `Rows` value, a list file (indexed by a job of the built-in step `IndexRows`) or bytes; a failed pass is recorded and the next pass runs; `rejected.jsonl`, written by a job of `WriteRejected`; the outputs `results`, `failed`, `rejected`, `rows`; the run-log record `pass.finished`. The engine writes no data.
+- `{x}` and `{x.field}` of rows, read by the worker of the step (`$row`); `D013`, `D014`.
+- `SAMPLE <n>`, `skein run --sample <n>`, `Skein.run(..., sample=)`, `run_feature(..., sample=)`.
+- Validation rules: `rules=` and rule strings in `outputs=`, checked and converted by the worker; `skein.sdk.rules`; `P031`.
+- The result cache: `cache=True` on a step, `<runs>/.cache/`, `[skein] cache`, `skein run --no-cache`, `skein cache clear`, `Result.cached`; `P032`.
+- `scripts/migrate_features.py`: rewrites features (and the feature text of Python tests and the examples of Markdown docs) from the syntax of 0.2.0.
 
 ### Changed
 
@@ -486,86 +519,74 @@ The language of 0.2.1 ([docs/20](docs/20-language.md), now held by
 
 ## 0.2.0
 
-Driver settings, core services and the run log: the first part of phase 2
+Driver settings, core services and the run log
 ([docs/17](docs/17-settings-and-services.md), [docs/18](docs/18-interface-and-packages.md)).
-Not published to PyPI.
 
 ### Added
 
-- Typed driver settings: `Settings` and `setting()` in `skein`, a nested `Config` class on a driver implementation, `Driver.settings()`. The settings of a binding are read from `config/drivers/<binding>.yaml`, then `SKEIN_DRIVERS__<BINDING>__<FIELD>`, then the default; secrets only from the environment. `[skein] config` names the folder. Plan problems `C003` to `C007`. (T12.1 to T12.3)
-- Services on a driver: `self.config`, `self.log`, `self.metrics` and `self.project_root`, set by the worker before a capability runs; a driver's metrics are summed into the run's. (T12.4)
-- `StepLog` (`ctx.log` and `self.log`): `debug`, `info`, `warning`, `error`, `exception` and `bind`, with `%` arguments and keyword fields; each call also writes a record with every base field to `step.jsonl`, masked. `StepJob.log_context`. (T12.5)
-- The run log: one JSONL file per run at `<dir>/<feature>/<run-id>.jsonl` (default `logs/`), with core records (`run.started`, `run.resumed`, `step.started`, `step.finished`, `run.paused`, `run.finished`, `log`) and each job's records, copied when its result is read. `services.log` settings `dir`, `level`, `fields` and `sink` (a `LogSink` class). `run.json` has `log`. (T12.6)
-- `skein config [address] [--json]`; the settings of each implementation in `skein list drivers`; `run_feature(..., settings=...)`, `Run.log` and `skein.testing.driver_for_test`. (T12.7)
-- `skein.INTERFACE = 0`, printed by `skein --version` as `skein 0.2.0 (interface 0)`; a package declares `SKEIN_INTERFACE`, and a missing or different number is `R008`. (T12.8)
-- `skein lint <folder>... [--json]`: the rules `L001` to `L026` for step and driver packages. (T12.9)
-- `skein docs <folder>... --out <dir> [--check]`: the wiki pages of a package, deterministic, with `<page>.extra.md` notes. (T12.10)
-- Matrix rows 64 (settings resolve from file, environment, default) and 65 (every record of the run log has every base field). (T12.11)
+- Typed driver settings: `Settings` and `setting()` in `skein`, a nested `Config` class on a driver implementation, `Driver.settings()`. The settings of a binding are read from `config/drivers/<binding>.yaml`, then `SKEIN_DRIVERS__<BINDING>__<FIELD>`, then the default; secrets only from the environment. `[skein] config` names the folder. Plan problems `C003` to `C007`.
+- Services on a driver: `self.config`, `self.log`, `self.metrics` and `self.project_root`, set by the worker before a capability runs; a driver's metrics are summed into the run's.
+- `StepLog` (`ctx.log` and `self.log`): `debug`, `info`, `warning`, `error`, `exception` and `bind`, with `%` arguments and keyword fields; each call also writes a record with every base field to `step.jsonl`, masked. `StepJob.log_context`.
+- The run log: one JSONL file per run at `<dir>/<feature>/<run-id>.jsonl` (default `logs/`), with core records (`run.started`, `run.resumed`, `step.started`, `step.finished`, `run.paused`, `run.finished`, `log`) and each job's records, copied when its result is read. `services.log` settings `dir`, `level`, `fields` and `sink` (a `LogSink` class). `run.json` has `log`.
+- `skein config [address] [--json]`; the settings of each implementation in `skein list drivers`; `run_feature(..., settings=...)`, `Run.log` and `skein.testing.driver_for_test`.
+- `skein.INTERFACE = 0`, printed by `skein --version` as `skein 0.2.0 (interface 0)`; a package declares `SKEIN_INTERFACE`, and a missing or different number is `R008`.
+- `skein lint <folder>... [--json]`: the rules `L001` to `L026` for step and driver packages.
+- `skein docs <folder>... --out <dir> [--check]`: the wiki pages of a package, deterministic, with `<page>.extra.md` notes.
 
 ### Changed
 
 - The sample package declares `SKEIN_INTERFACE`, registers its three driver contracts, describes every parameter, gives an example for every step and has `tests/` and `wiki/` folders, so it passes `skein lint` and `skein docs --check`. Its dependency is `skein>=0.2,<1`.
-- `Settings` checks every field before it applies `dataclass`, so the `TypeError` naming the class and the field comes first on every Python version, including 3.14 and later, where annotations are evaluated lazily. `.python-version` holds `3.12`. (T12.1)
-- Loading a project's step sources no longer compares each loaded module with every project root seen before using `pathlib`; the feature tests run in about a minute instead of five. Behaviour is unchanged. (T12.9)
+- `Settings` checks every field before it applies `dataclass`, so the `TypeError` naming the class and the field comes first on every Python version, including 3.14 and later, where annotations are evaluated lazily. `.python-version` holds `3.12`.
+- Loading a project's step sources no longer compares each loaded module with every project root seen before using `pathlib`. Behaviour is unchanged.
 
 ## 0.1.2
 
-`Each` over large sources ([docs/19](docs/19-large-sources.md)). Not published to PyPI.
+`Each` over large sources ([docs/19](docs/19-large-sources.md)).
 
 ### Added
 
-- `Rows`, `Slice` and `Chunk` values in `skein`, the parameter types `rows`, `slice` and `chunk`, and `Rows` as a step output. (T11.1)
-- The sub-lines `In batches of <n>` and `In chunks of <size>` under `Each`, with the problems `S038` and `S039` and a `D004` for a slice or chunk parameter fed by anything else. (T11.2)
-- `Each` over a `Rows` value passes slices and over a `File` passes chunks; the engine holds the source, never the items, and records it in the first `call` record. (T11.3)
-- `RunStore.clone(path, to)`: a byte source is cloned into the run store where a copy-on-write clone is free (`FICLONE`, `clonefile`), and its size and modification time are recorded. (T11.4)
-- Resume rebuilds a rows or bytes source from the journal, between passes and inside one. (T11.5)
-- The `results` of every `Each` line are capped at `max_output_bytes`. (T11.6)
+- `Rows`, `Slice` and `Chunk` values in `skein`, the parameter types `rows`, `slice` and `chunk`, and `Rows` as a step output.
+- The sub-lines `In batches of <n>` and `In chunks of <size>` under `Each`, with the problems `S038` and `S039` and a `D004` for a slice or chunk parameter fed by anything else.
+- `Each` over a `Rows` value passes slices and over a `File` passes chunks; the engine holds the source, never the items, and records it in the first `call` record.
+- `RunStore.clone(path, to)`: a byte source is cloned into the run store where a copy-on-write clone is free (`FICLONE`, `clonefile`), and its size and modification time are recorded.
+- Resume rebuilds a rows or bytes source from the journal, between passes and inside one.
+- The `results` of every `Each` line are capped at `max_output_bytes`.
 
 ## 0.1.1
 
-Fixes from the review of 0.1.0. Not published to PyPI. Every fix has a test that
-failed before it.
+Fixes only.
 
 ### Fixed
 
-- `uv.lock` is checked to point only at public PyPI; `mypy` also checks `tests/`; `.import_linter_cache/` is ignored. (T10.1)
-- Secrets are masked as values, not as JSON text: quotes, backslashes, newlines and non-ASCII characters no longer escape masking. (T10.2)
-- URL-safe and unpadded base64 and JSON-escaped forms of a secret are masked, and so are metric names. (T10.2)
-- A multi-line secret printed line by line is masked. (T10.2)
-- `DriverStore` writes UTF-8 JSON and masks stored values. (T10.2)
-- The run lock is decided by `flock` alone: an empty lock file or a recycled pid no longer blocks a run. (T10.3)
-- `skein resume` takes the lock before it reads `run.json` and the journal. (T10.3)
-- `skein resume` on a missing, empty or wrongly started journal is a problem (`R006`), not an exception. (T10.3)
-- An unknown scenario in a route, `On fail go to:` or the Background handler is a plan problem (`K004`). (T10.4)
-- A sub-line under a keyword that does not allow it is a syntax problem (`S034`). (T10.4)
-- Loop-cap counters belong to an activation of a frame, so a second `Run` of a scenario counts from zero. (T10.5)
-- A route whose cap is used up fails the line before anything of it is committed. (T10.5)
-- `check_loops` follows the global handler, and no longer flags a forward route when the way back is capped. (T10.5)
-- A badly indented `"""` still opens a doc string. (T10.6)
-- A second doc string, Background `On fail` or `With` for one driver is a syntax problem (`S035` to `S037`); an empty second doc string no longer crashes the parser. (T10.6)
-- `@needs:` is allowed above a `Watch` line in Background. (T10.6)
-- `And` after a line that did not parse repeats that line's keyword. (T10.6)
-- A watcher that cannot be built or submitted no longer fails the line; a gate that cannot is a veto. New journal record `watcher.failed`. (T10.7)
-- An unknown `{config.…}` key (`D008`), a config or input value of the wrong type (`D009`) and a nested path into an output with no keys (`D010`) are plan problems. (T10.8)
-- A `Wait` deadline starts with the line and is journaled before `begin`. (T10.9)
-- A check that is not retryable fails the line at once, and every check writes `wait.checked`. (T10.9)
-- `Return` of a null value commits `{value: null}`. (T10.10)
-- The `skein.drivers` entry points are read and shown by `skein list drivers`. (T10.10)
-- `run.finished` is journaled before `run.json` is written; `skein resume` completes a stale `run.json`. (T10.10)
-- The local executor finds a worker by its job id when the pid was never journaled, and reads `ps` output without cutting it at 80 columns. (T10.10, T10.1)
-- The inline executor passes the resolved environment to steps and masks with the same values. (T10.10)
-- Row tests must assert or run something; rows 14, 25 and 54 check the order of the journal; the docs examples are planned. (T10.11)
-
-### Did not reproduce
-
-- `With` against a binding whose contract lacks the capability: already `P015` and `P016` (T10.4).
-- The truncation robustness of the parser on the documented features (T10.6).
-- `attempt.started` before the submit: it was already journaled that way (T10.10).
+- Secrets are masked as values, not as JSON text: quotes, backslashes, newlines and non-ASCII characters no longer escape masking.
+- URL-safe and unpadded base64 and JSON-escaped forms of a secret are masked, and so are metric names.
+- A multi-line secret printed line by line is masked.
+- `DriverStore` writes UTF-8 JSON and masks stored values.
+- The run lock is decided by `flock` alone: an empty lock file or a recycled pid no longer blocks a run.
+- `skein resume` takes the lock before it reads `run.json` and the journal.
+- `skein resume` on a missing, empty or wrongly started journal is a problem (`R006`), not an exception.
+- An unknown scenario in a route, `On fail go to:` or the Background handler is a plan problem (`K004`).
+- A sub-line under a keyword that does not allow it is a syntax problem (`S034`).
+- Loop-cap counters belong to an activation of a frame, so a second `Run` of a scenario counts from zero.
+- A route whose cap is used up fails the line before anything of it is committed.
+- `check_loops` follows the global handler, and no longer flags a forward route when the way back is capped.
+- A badly indented `"""` still opens a doc string.
+- A second doc string, Background `On fail` or `With` for one driver is a syntax problem (`S035` to `S037`); an empty second doc string no longer crashes the parser.
+- `@needs:` is allowed above a `Watch` line in Background.
+- `And` after a line that did not parse repeats that line's keyword.
+- A watcher that cannot be built or submitted no longer fails the line; a gate that cannot is a veto. New journal record `watcher.failed`.
+- An unknown `{config.…}` key (`D008`), a config or input value of the wrong type (`D009`) and a nested path into an output with no keys (`D010`) are plan problems.
+- A `Wait` deadline starts with the line and is journaled before `begin`.
+- A check that is not retryable fails the line at once, and every check writes `wait.checked`.
+- `Return` of a null value commits `{value: null}`.
+- The `skein.drivers` entry points are read and shown by `skein list drivers`.
+- `run.finished` is journaled before `run.json` is written; `skein resume` completes a stale `run.json`.
+- The local executor finds a worker by its job id when the pid was never journaled, and reads `ps` output without cutting it at 80 columns.
+- The inline executor passes the resolved environment to steps and masks with the same values.
 
 ## 0.1.0
 
-The first version: phase 1 of the [roadmap](docs/14-roadmap.md), a local
-proof of concept. Not published to PyPI.
+The first version. It runs flows on one machine.
 
 ### Contents
 
@@ -587,15 +608,6 @@ proof of concept. Not published to PyPI.
 - The CLI (`run`, `resume`, `plan`, `check`, `step`, `list`, `describe`,
   `catalog`, `runs`) and the Python API (`Skein`).
 - Masking of secrets in logs and results.
-- `skein.testing` helpers, the test matrix of docs/12 and the sample package
+- `skein.testing` helpers and the sample package
   in `examples/skein_sample/`.
 - A quickstart project in `examples/quickstart/`.
-
-### Deliberately out of phase 1
-
-- Running the passes of `Each` in parallel.
-- Any real driver.
-- A server, a queue, webhooks.
-- Sandboxing step code.
-- New kinds or executors from packages.
-- Windows.

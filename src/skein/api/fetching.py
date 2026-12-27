@@ -134,7 +134,7 @@ def context_of(folder: Path) -> RunContext | None:
     """The context of the main branch, as the run left it."""
     with suppress(OSError, ValueError, KeyError, TypeError):
         found: RunContext = from_json(
-            RunContext, json.loads((folder / "context/root.json").read_text())
+            RunContext, json.loads((folder / "context/root.json").read_text(encoding="utf-8"))
         )
         return found
     return None
@@ -154,7 +154,7 @@ def step_files(sk: Project, folder: Path) -> dict[str, str]:
     """The project's step files by the module name that the ids of their steps carry in the run
     of this folder."""
     root = Path(sk.root)
-    origin = Origin.of(json.loads((folder / "run.json").read_text()))
+    origin = Origin.of(json.loads((folder / "run.json").read_text(encoding="utf-8")))
     known_as = origin.project if origin is not None else None
     found: dict[str, str] = {}
     for entry in sk.config.step_sources:

@@ -1,5 +1,5 @@
 """A stopped run goes on in the same project at another path, such as the checkout of the next
-job of a CI (D112)."""
+job of a CI."""
 
 from __future__ import annotations
 

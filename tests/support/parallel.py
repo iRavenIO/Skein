@@ -1,4 +1,4 @@
-"""What the parallel features of the tests share: steps that nap, and what overlapped."""
+"""What the parallel flows of the tests share: steps that nap, and what overlapped."""
 
 from datetime import datetime
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""`IN BATCHES OF <n>` and `IN CHUNKS OF <size>` under `PER` (T11.2, T13.4)."""
+"""`IN BATCHES OF <n>` and `IN CHUNKS OF <size>` under `PER`."""
 
 import pytest
 

@@ -1,4 +1,4 @@
-"""Stops and line hashes in the planner (T14.1, docs/21 · Stops)."""
+"""Stops and line hashes in the planner (docs/21 · Stops)."""
 
 from __future__ import annotations
 
@@ -221,3 +221,15 @@ def test_skein_plan_does_not_print_the_line_hash(
     printed = capsys.readouterr().out
     assert plan.lines[0].line_hash not in printed
     assert "line_hash" not in printed
+
+
+def test_a_digit_that_is_no_number_is_taken_as_a_key(tmp_path: Path) -> None:
+    (tmp_path / "steps").mkdir()
+    (tmp_path / "steps/a.py").write_text(
+        'from skein import when\n\n\n@when("it prints")\ndef prints(ctx):\n    pass\n'
+    )
+    (tmp_path / "skein.toml").write_text("")
+    (tmp_path / "a.skein").write_text("FLOW: a\n\n  WHEN it prints\n")
+    for text in ("\u00b2", "\u0663"):
+        found = Skein(tmp_path).resolve_stop(text, flow="a.skein")
+        assert isinstance(found, Problem) and "no line has the key" in found.message

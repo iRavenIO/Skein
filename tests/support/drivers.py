@@ -1,7 +1,7 @@
-"""Stage 12 test support: a driver with settings, bound in a copy of the sample project.
+"""Test support: a driver with settings, bound in a copy of the sample project.
 
 `NotesImpl` has a `Config` with a required setting, a secret, a default and a group. It is
-here, not in the sample package (stage rule 5).
+here, not in the sample package.
 """
 
 from __future__ import annotations
@@ -172,7 +172,7 @@ def set_environment(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
 
 
 def run(root: Path, path: Path, env_file: Path | None = None) -> Run:
-    """Run a feature of the project on the inline executor."""
+    """Run a flow of the project on the inline executor."""
     return Skein(root, runs=root.parent / "runs", env_file=env_file).run(path, executor="inline")
 
 

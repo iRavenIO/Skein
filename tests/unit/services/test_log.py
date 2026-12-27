@@ -1,4 +1,4 @@
-"""T12.6: the settings of the log service, resolved at services.log."""
+"""The settings of the log service, resolved at services.log."""
 
 from pathlib import Path
 

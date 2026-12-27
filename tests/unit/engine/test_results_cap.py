@@ -1,4 +1,4 @@
-"""The JSON size of an outline's results, counted pass by pass (T11.6)."""
+"""The JSON size of an outline's results, counted pass by pass."""
 
 import json
 from typing import Any

@@ -395,7 +395,7 @@ def _export(args: argparse.Namespace) -> int:
             args.archive,
             args.force,
         )
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         refused(error)
         return 2
     _exported(files, args.dir)
@@ -408,7 +408,7 @@ def export_passed(sk: Skein, run_id: str, folder: Path) -> int:
         return 0
     try:
         files = sk.export(run_id, folder)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         refused(error)
         return 2
     _exported(files, str(folder))

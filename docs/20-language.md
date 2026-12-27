@@ -254,7 +254,7 @@ A `GO` that may come back to its own line needs a cap, written inside the `GO` l
 A sub-line under a line it does not belong to is `S034`; given twice, `S031` (`ON` may be given many times).
 
 `NEEDS`, `ONCE` and `REQUIRES` also stand directly under the title of a scenario or an outline, before its first line, in any order. `REQUIRES` also stands directly under `FLOW:`, beside the description. `SERVE … [name]` stands only in `BACKGROUND:` ([below](#serve-what-runs-beside-the-flow)).
- `RETRY <n> TIMES EVERY <d>` sets the total number of attempts and a fixed delay; it does not change which reasons the step retries. Durations use `ms`, `s`, `min`, `h` or `d`, or the words `seconds`, `minutes`, `hours` and `days`, for example `500 ms` or `1.5 min` (`S032` otherwise).
+`RETRY <n> TIMES EVERY <d>` sets the total number of attempts and a fixed delay; it does not change which reasons the step retries. Durations use `ms`, `s`, `min`, `h` or `d`, or the words `seconds`, `minutes`, `hours` and `days`, for example `500 ms` or `1.5 min` (`S032` otherwise).
 
 ### `OTHERWISE`: what is done instead
 
@@ -813,15 +813,15 @@ A step that is safe to repeat and whose answer depends only on its parameters (a
 @then("the answer to {issue} is written from {evidence:file}", cache=True, ...)
 ```
 
-- `cache=True` on a step that is not safe on a line is `P032`.
+- A line that uses a step with `cache=True` which is not safe is `P032`.
 - **Key**: the SHA-256 of the canonical JSON of these parts:
-  - the step hash;
+  - the step hash, and the files of the project that the step imports;
   - the job's parameters, where every file-like value is replaced by a hash of its content: a `File` by the SHA-256 of its bytes; a `Rows` by its `sha256`, `count`, `format` and `header`; a `Slice` by those and `start` and `stop`; a `Chunk` by the SHA-256 of its bytes; a `$row` by the row's JSON;
   - for each driver, its binding name, `use` and non-secret settings (not its `options`: give what changes an answer as a setting);
   - the value of each non-secret environment variable the step reads (`env`, an unset one as null).
 
   Secrets are never part of the key.
-- **Store**: `<runs>/.cache/<key[:2]>/<key>/` holds `result.json` and `files/`, written by the worker after a successful attempt (code 0, not a dry run). Writing is atomic: a temporary folder, then a rename.
+- **Store**: `<runs>/.cache/<key[:2]>/<key>/` holds `result.json`, `key.json` and `files/`, written by the worker after a successful attempt (code 0, not a dry run). Writing is atomic: a temporary folder, then a rename.
 - **Hit**: the worker finds the key before running the step, copies the files into the job's workdir, rewrites `File` outputs to them, and returns the stored result with `cached: true`. The step does not run, no driver is built, and the result has no metrics. `result.json` of the attempt and the run log's `step.finished` record carry `cached: true`.
 - It is computed by the worker, which may read data; the engine passes `options["cache"]`.
 - **On or off**: `[skein] cache = true` by default; `skein run --no-cache` turns it off for one run; `run_flow(..., cache=False)` is the default in tests. `skein cache clear` removes `<runs>/.cache/`.

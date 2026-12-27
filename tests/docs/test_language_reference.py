@@ -104,7 +104,7 @@ def test_other_documents_name_only_codes_of_the_reference(path: Path) -> None:
 
 @pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)
 def test_every_keyword_of_an_example_exists(path: Path, tmp_path: Path) -> None:
-    """The first word in capitals of each line of a feature example."""
+    """The first word in capitals of each line of a flow example."""
     known = known_keywords(tmp_path)
     for block in re.findall(r"^```skein\n(.*?)^```$", path.read_text(), re.M | re.S):
         found = set(re.findall(r"^ *([A-Z]{2,})\b", block, re.M))

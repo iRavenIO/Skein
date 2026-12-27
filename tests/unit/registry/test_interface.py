@@ -1,4 +1,4 @@
-"""T12.8: a package declares SKEIN_INTERFACE; the registry compares it with the core's."""
+"""A package declares SKEIN_INTERFACE; the registry compares it with the core's."""
 
 from pathlib import Path
 from types import SimpleNamespace

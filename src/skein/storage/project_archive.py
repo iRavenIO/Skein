@@ -79,6 +79,11 @@ def write_archive(project: Path, target: Path, exclude: Iterable[str] = ()) -> A
                     tar.addfile(entry)
                     continue
                 if not path.is_file():
+                    if inside:
+                        raise ValueError(
+                            f"{name} is an absolute link to {os.readlink(path)}: a worker "
+                            "elsewhere cannot have it. Make the link relative."
+                        )
                     raise ValueError(
                         f"{name} is a link to {os.readlink(path)}, which is no file and not in the "
                         "project: a worker elsewhere cannot have it"

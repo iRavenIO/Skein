@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from skein.api.results import Run
 from skein.engine.frames import RunState
 from skein.engine.runtime import EngineRuntime
-from skein.model.result import ERROR_LINES
+from skein.model.result import ERROR_LINES, Failure
 from skein.storage.branches import branch_notes
 from skein.storage.logs import Console, Ending
 from skein.storage.settled import warning
@@ -43,6 +45,20 @@ def _failure(status: str, state: RunState) -> list[str]:
     if status != "failed" or state.failure is None:
         return []
     return [f"failure: {state.failure.reason}: {state.failure.message or ''}".rstrip(": ")]
+
+
+def engine_failure(
+    error: Exception, log: Path, mask: Callable[[str], str], console: Console | None
+) -> Failure:
+    """Why a run failed when the engine itself raised: a short reason and where the rest is.
+    The console shows it."""
+    # Masked before it is cut: a part of a secret is not found any more.
+    said = (mask(str(error)).strip().splitlines() or [""])[0][:200]
+    reason = mask(f"the engine failed: {type(error).__name__}: {said}; the traceback is in {log}")
+    if console is not None:
+        with suppress(Exception):
+            console.engine(reason)
+    return Failure("error", reason)
 
 
 def ended(

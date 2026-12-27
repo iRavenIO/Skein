@@ -1,4 +1,4 @@
-"""Stage 14, T14.4: `skein rerun <run> --from <stop>` (docs/21)."""
+"""`skein rerun <run> --from <stop>` (docs/21)."""
 
 from __future__ import annotations
 

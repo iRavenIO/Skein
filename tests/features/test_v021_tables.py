@@ -1,4 +1,4 @@
-"""Stage 13, T13.11: data tables under a step line."""
+"""Data tables under a step line."""
 
 from pathlib import Path
 

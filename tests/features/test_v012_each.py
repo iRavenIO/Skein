@@ -1,4 +1,4 @@
-"""Stage 11, T11.3: Each over Rows passes slices, Each over a File passes chunks."""
+"""Each over Rows passes slices, Each over a File passes chunks."""
 
 import hashlib
 import json
@@ -35,7 +35,7 @@ def outline_feature(
     run_subs: str = "",
     stop: bool = True,
 ) -> Path:
-    """A feature that runs the outline Pass over `source`: `setup` lines first, the `PER`
+    """A flow that runs the outline Pass over `source`: `setup` lines first, the `PER`
     sub-lines `per`, `STOP ON FAILURE` unless `stop` is false (0.2.0: without Keep going)."""
     body, after = passes
     return feature(
@@ -109,7 +109,7 @@ def bytes_feature(
 def test_row_61_each_over_a_file_passes_chunks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Where the file system clones for free the chunks read a snapshot (T11.4); here not.
+    # Where the file system clones for free the chunks read a snapshot; here not.
     monkeypatch.setattr(DirectoryStore, "clone", lambda self, path, to: None)
     root = large_project(tmp_path)
     big_file(root, 150 * MB)

@@ -47,7 +47,7 @@ class _Bench:
         self.make, self.secret = make, secret
         self.project = folder / "project"
         self.project.mkdir()
-        (self.project / "skein.toml").write_text("")
+        (self.project / "skein.toml").write_text("", encoding="utf-8")
         self.environment = {**os.environ, secret: os.environ.get(secret, VALUE)}
         self.environment.pop(ABSENT, None)
         self.run_id, self.count = new_run_id(), 0

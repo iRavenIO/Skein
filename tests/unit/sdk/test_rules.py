@@ -1,4 +1,4 @@
-"""Validation rules: parse, check, convert, type names (T13.12)."""
+"""Validation rules: parse, check, convert, type names."""
 
 from typing import Any
 
@@ -114,6 +114,7 @@ def test_a_rule_string_that_does_not_parse(text: str) -> None:
         ("list", "list"),
         ("dict", "dict"),
         ("required", "str"),
+        ("in:1,2|int", "int"),
     ],
 )
 def test_type_name(text: str, type_name: str) -> None:

@@ -145,7 +145,7 @@ class InlineExecutor(BaseExecutor):
             return iter(())
         path = f"{self.job_dir(active.job)}/step.log"
         return (
-            iter(self.store.read_bytes(path).decode().splitlines())
+            iter(self.store.read_bytes(path).decode(errors="replace").splitlines())
             if self.store.exists(path)
             else iter(())
         )

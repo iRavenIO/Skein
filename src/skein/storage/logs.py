@@ -32,7 +32,7 @@ def _same(text: str) -> str:
 def append_log(store: RunStore, path: str, message: str, mask: Mask = _same) -> None:
     target = store.local_path(path)
     if target is None:
-        raise OSError("V1 logs require a local run store")
+        raise OSError("the run log needs a run store with files on this machine")
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as stream:
         stream.write(f"{datetime.now(UTC).isoformat()} {mask(message.rstrip())}\n")

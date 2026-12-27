@@ -1,4 +1,4 @@
-"""Stage 12, T12.10: the example lines on the step pages run as features."""
+"""The example lines on the step pages run as flows."""
 
 import re
 from pathlib import Path

@@ -111,9 +111,9 @@ Smoke tests exist because the inline executor does not exercise environment isol
 
 `tests/conftest.py` replaces retry sleeps and records their delays. Crash tests in rows 27 and 28 kill the engine and the worker's process group, as a machine crash would. Killing only the engine leaves the worker alive, so resume waits for it.
 
-## What phase 1 builds
+## The sample package
 
-The core, the five kinds, both executors, the journal, and a sample package `skein_sample` with driver contracts (`GitLab`, `Model`, `Chat`), steps and flows, all running on fakes:
+`examples/skein_sample` is a package `skein_sample` with driver contracts (`GitLab`, `Model`, `Chat`), steps and flows, all running on fakes:
 
 | Keyword | Sample step patterns |
 |---|---|

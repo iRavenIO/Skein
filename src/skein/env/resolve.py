@@ -63,7 +63,7 @@ def resolve_env(
         path = Path(env_file)
         if not path.is_file():
             raise ValueError(f"env file not found: {path}")
-        layers.append(("file", parse_env_file(path.read_text(), str(path))))
+        layers.append(("file", parse_env_file(path.read_text(encoding="utf-8-sig"), str(path))))
     layers.append(("shell", shell))
     for source, layer in layers:
         for name, value in layer.items():

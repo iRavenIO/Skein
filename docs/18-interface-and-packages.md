@@ -19,7 +19,7 @@ The **interface** is everything a package touches in the core. It has one number
 | Problem codes | each code and what it says ([20](20-language.md)) |
 | The flow language | everything in [04](04-flow-language.md) and [20](20-language.md) |
 
-Anything else in `skein` (the engine, the planner, what the modules hold inside) is not part of the interface and may change in any release. The names that the Editor reads (in `skein.language` and `skein.planner.dataflow`, listed in [tests/unit/test_editor_names.py](../tests/unit/test_editor_names.py)) are not part of interface 1, and a change to one of them must be made together with the Editor.
+Anything else in `skein` (the engine, the planner, what the modules hold inside) is not part of the interface and may change in any release. The names that the Editor reads (in `skein.language` and `skein.planner.dataflow`, listed in [tests/unit/test_editor_names.py](../tests/unit/test_editor_names.py)) are not part of interface 1 and may change in any release.
 
 [tests/unit/interface_1.txt](../tests/unit/interface_1.txt) lists the names, the arguments and the fields. `tests/unit/test_interface_1.py` compares them with the code and fails when one is gone or different. What a name means has its own tests and documents.
 
@@ -363,7 +363,7 @@ skein docs packages/* --out wiki/ --check      # exit 1 if a page is missing or 
 | An executor, a store, a tracer, a trigger writer | `executor-<name>.md`, `store-<name>.md`, `tracer-<name>.md`, `trigger-<name>.md` (`store-s3.md`) | the docstring of the class; the package, the entry point group and the interface number; the lines of `skein.toml` that name it; how to install it; the settings of a tracer. What an executor or a store takes beside that belongs in the docstring |
 | `Home.md` | | the drivers, the steps by keyword, then the others, each with a link and the first sentence of its docstring |
 
-The install line is one command, `uv add "<name> @ git+<repository>#subdirectory=<folder>"`. No package is released, so no page names a command that asks PyPI for one. The repository is `Repository` under `[project.urls]`, or else the `origin` of the package's repository.
+The install line is one command, `uv add <name>`, with the extra of the implementation if it has one. A package with a classifier `Private ::` is not on PyPI, so its line is `uv add "<name> @ git+<repository>#subdirectory=<folder>"`. The repository is `Repository` under `[project.urls]`, or else the `origin` of the package's repository.
 
 The text of docstrings is shown with two changes. A relative link becomes plain text. A version at the end of the first paragraph is left out when it is not a plain number.
 
@@ -371,7 +371,7 @@ A driver page starts with the first paragraph of the contract's docstring. The r
 
 A package may add a hand-written page `wiki/<page>.extra.md`; `skein docs` puts it before the first `##` heading of the generated page, under "Notes" unless it starts with a heading of its own. Everything else in `wiki/` is generated: edit the code, not the page.
 
-On GitHub, the `wiki/` folder is the wiki: it is read in the repository. (Publishing it to the GitHub Wiki tab is a later choice and needs no change here.)
+On GitHub, the `wiki/` folder is the wiki: it is read in the repository.
 
 ## The checks
 
@@ -391,7 +391,7 @@ A change that adds or changes a step or driver passes all five. In the repositor
 
 | Module | Holds |
 |---|---|
-| `skein/__init__.py` | `INTERFACE = 0` |
+| `skein/__init__.py` | `INTERFACE = 1` |
 | `registry/interface.py` | reading `SKEIN_INTERFACE`, `R008` |
 | `sdk/stores.py`, `registry/stores.py` | loading a store plugin; the settings it gets |
 | `sdk/triggers.py`, `api/triggers.py`, `builtin/crontab.py` | the protocol of a trigger writer; `Skein.triggers`; the writer `crontab` |

@@ -1,4 +1,4 @@
-"""Copying the start of a run for `rerun --from` (T14.4)."""
+"""Copying the start of a run for `rerun --from`."""
 
 from __future__ import annotations
 

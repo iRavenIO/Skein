@@ -1,4 +1,4 @@
-"""T12.7: `skein config`, and the settings in `skein list drivers`."""
+"""`skein config`, and the settings in `skein list drivers`."""
 
 import json
 from pathlib import Path

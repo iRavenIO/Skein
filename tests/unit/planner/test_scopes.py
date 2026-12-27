@@ -1,4 +1,4 @@
-"""Scopes, keys, the resolution of references, outlines and entry (T13.7)."""
+"""Scopes, keys, the resolution of references, outlines and entry."""
 
 from pathlib import Path
 

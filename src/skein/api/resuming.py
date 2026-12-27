@@ -72,7 +72,7 @@ class Resuming(Running):
             return self._not_begun(run_id, folder)
         data: dict[str, Any] = {}
         with suppress(OSError, ValueError):  # what is wrong with it is said under the lock
-            data = json.loads((folder / "run.json").read_text())
+            data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
         there = self.copy_of(data)
         if there is not self:  # a copy of the project, with the names of the first
             return there.resume(
@@ -96,7 +96,7 @@ class Resuming(Running):
         try:
             # Read the run only while holding its lock: another engine may be writing it.
             try:
-                data = json.loads((folder / "run.json").read_text())
+                data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
             except (OSError, ValueError) as error:
                 return self._broken(
                     run_id, folder, f"{folder / 'run.json'} cannot be read: {error}"
@@ -205,7 +205,7 @@ class Resuming(Running):
     def _not_begun(self, run_id: str, folder: Path) -> Run:
         """The run has a `run.json` and no journal: it was submitted, and that is all."""
         with suppress(OSError, ValueError):
-            data = json.loads((folder / "run.json").read_text())
+            data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
             if data.get("status") == "submitted":
                 message = f"the engine of run {run_id} has not begun on {data.get('on')}"
                 hint = "Look at its job there. If it is gone, start a new run with skein run."

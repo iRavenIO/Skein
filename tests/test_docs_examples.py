@@ -19,8 +19,8 @@ def blocks(path: Path, language: str) -> list[str]:
 
 
 def whole(block: str) -> str | None:
-    """The block as a feature file: a fragment (lines of a scenario, or a scenario) is put
-    under a feature; a template with <placeholders> is not an example, so it gives None."""
+    """The block as a flow file: a fragment (lines of a scenario, or a scenario) is put
+    under a flow; a template with <placeholders> is not an example, so it gives None."""
     if re.search(r"<\w", block):
         return None
     first = next(line for line in block.splitlines() if line.strip())

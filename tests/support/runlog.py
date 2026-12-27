@@ -1,4 +1,4 @@
-"""Helpers for the run-log tests (Stage 12, T12.6)."""
+"""Helpers for the run-log tests."""
 
 from __future__ import annotations
 

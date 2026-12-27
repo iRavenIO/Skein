@@ -146,7 +146,7 @@ def _drivers(
                 raise ValueError(f"driver {name} has no capability {capability}")
         path = store.local_path(binding.get("state", f"driver-state/{name}"))
         if path is None:
-            raise ValueError("V1 drivers require a local state directory")
+            raise ValueError("a driver needs a state folder on this machine")
         driver.store = DriverStore(path, mask)
         if hide is not None:
             driver.hide_with(hide)
@@ -285,7 +285,7 @@ def _execute(
             return Result.fail(rules_module.failed(broken))
         workdir = store.local_path(job.workdir)
         if workdir is None:
-            raise ValueError("V1 workers require a local work directory")
+            raise ValueError("a worker needs a work folder on this machine")
         workdir.mkdir(parents=True, exist_ok=True)
         run_view = json.loads(store.read_bytes(job.run_view)) if job.run_view else None
         if run_view is not None and definition.keyword != "Watch":

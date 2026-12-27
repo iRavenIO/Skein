@@ -1,4 +1,4 @@
-"""Stage 12, T12.7: the testing helpers: settings=, Run.log, services on fakes."""
+"""The testing helpers: settings=, Run.log, services on fakes."""
 
 from pathlib import Path
 

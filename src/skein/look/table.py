@@ -68,7 +68,9 @@ def table(
             word = shown[0] = shown[0].rstrip()  # the space behind it has no style
             space = " " * (widths[index] - columns_of(word))
             if cell.labels:
-                painted, *below = screen.dim_parts(shown, text, cell.labels)
+                painted, *below = screen.dim_parts(
+                    shown, text if index == wraps else word, cell.labels
+                )
             else:
                 painted, *below = (screen.paint(part, cell.style) for part in shown)
             more += below

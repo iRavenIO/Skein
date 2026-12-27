@@ -1,4 +1,4 @@
-"""A failure that an `OTHERWISE` settled does not look like no failure (Stage 21, D91)."""
+"""A failure that an `OTHERWISE` settled does not look like no failure."""
 
 import json
 import re
@@ -269,7 +269,7 @@ def test_the_span_of_a_step_after_a_fail_line(root: Path) -> None:
 
 
 def test_an_outline_over_a_file_says_how_its_passes_ended(root: Path) -> None:
-    """As one over a list does (D91)."""
+    """As one over a list does."""
     (root / "items.csv").write_text("how\nbad\nwell\n")
     done = run(
         root,

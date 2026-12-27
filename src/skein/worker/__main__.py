@@ -81,15 +81,21 @@ def _masked_output(
     os.dup2(write_end, 2)
     os.close(write_end)
 
+    closed = threading.Event()
+    writing = threading.Lock()
+
     def relay() -> None:
         with os.fdopen(read_end, "rb") as source:
             # Whole lines only, so a secret split across two reads is still found.
             for line in source:
                 masked = masker.mask(line.decode(errors="replace")).encode()
-                os.write(sink, masked)
-                if copy is not None:
-                    with copy.open("ab") as stream:
-                        stream.write(masked)
+                with writing:
+                    if closed.is_set():
+                        continue  # read on, so that the child is not stopped by a broken pipe
+                    os.write(sink, masked)
+                    if copy is not None:
+                        with copy.open("ab") as stream:
+                            stream.write(masked)
 
     thread = threading.Thread(target=relay, daemon=True)
     thread.start()
@@ -102,8 +108,12 @@ def _masked_output(
         os.dup2(saved_err, 2)
         # A child that still holds the pipe keeps it open; do not wait for it forever.
         thread.join(timeout=2)
+        closed.set()
         os.close(saved_err)
-        os.close(sink)
+        # A relay that is stuck on a full sink keeps it open; the job must end all the same.
+        if writing.acquire(timeout=2):
+            os.close(sink)
+            writing.release()
 
 
 @contextmanager

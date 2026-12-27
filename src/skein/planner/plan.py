@@ -177,7 +177,7 @@ def plan(
             )
         ]
     try:
-        text = path.read_text() if text is None else as_read(text)
+        text = path.read_text(encoding="utf-8") if text is None else as_read(text)
     except (OSError, UnicodeError) as error:
         return None, [
             Problem(

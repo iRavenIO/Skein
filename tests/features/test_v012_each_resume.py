@@ -1,4 +1,4 @@
-"""Stage 11, T11.5: resuming a RUN line of an outline over rows, over bytes, and over a list."""
+"""Resuming a RUN line of an outline over rows, over bytes, and over a list."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -15,7 +15,7 @@ RETURN_ITEM = "    THEN take the number 1\n    RETURN {x}\n"
 
 
 class Source:
-    """One kind of source: the feature, the run inputs and the bounds of its passes."""
+    """One kind of source: the flow, the run inputs and the bounds of its passes."""
 
     def __init__(self, name: str, source: str, subline: str, smaller: str, inputs: Any) -> None:
         self.name, self.source, self.subline, self.smaller = name, source, subline, smaller

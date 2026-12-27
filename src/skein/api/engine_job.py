@@ -119,7 +119,7 @@ class EngineJob:
 
     def ended(self, result: Result) -> Run:
         refresh(self.sk, self.run_id)
-        data = json.loads((self.store.root / "run.json").read_text())
+        data = json.loads((self.store.root / "run.json").read_text(encoding="utf-8"))
         status, exit_status = str(data["status"]), data.get("exit_status")
         if result.code != 0 or status in ("submitted", "running") or exit_status is None:
             what = result.message or f"it left the run {status}"

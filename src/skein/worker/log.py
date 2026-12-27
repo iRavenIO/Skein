@@ -1,12 +1,13 @@
-"""StepLog: structured records in `step.jsonl`, and the text lines of V1 (docs/17)."""
+"""StepLog: structured records in `step.jsonl`, and the text lines of `step.log` (docs/17)."""
 
 from __future__ import annotations
 
 import json
 import logging
 import math
+import threading
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -58,6 +59,7 @@ class JobLog:
         self.path = f"{job.options.get('logdir', job.workdir)}/step.jsonl"
         self.threshold = str(job.options.get("log_level", DEFAULT_LEVEL))
         self.count = 0
+        self.counting = threading.Lock()
 
     def step_log(self) -> StepLog:
         return StepLog(self, "step", None, {})
@@ -70,7 +72,9 @@ class JobLog:
     ) -> None:
         if LEVELS[level] < LEVELS.get(self.threshold, LEVELS[DEFAULT_LEVEL]):
             return
-        self.count += 1
+        with self.counting:
+            self.count += 1
+            number = self.count
         job, context = self.job, self.job.log_context
         record: dict[str, Any] = {
             "ts": timestamp(),
@@ -90,7 +94,7 @@ class JobLog:
             "attempt": job.attempt,
             "phase": job.phase,
             "driver": driver,
-            "record_id": f"{job.job_id}/{self.count}",
+            "record_id": f"{job.job_id}/{number}",
             "fields": json_safe(fields),
         }
         masked = map_strings(record, self.mask)
@@ -102,7 +106,7 @@ class StepLog:
     """`ctx.log` and a driver's `self.log`: `debug`, `info`, `warning`, `error`, `exception`.
 
     Each call takes `(message, *args, **fields)`. `%` formatting of `args` works as in
-    `logging`. The text goes to `step.log` and the console as in V1; the record, with its
+    `logging`. The text goes to `step.log` and the console; the record, with its
     fields, goes to `step.jsonl`."""
 
     def __init__(
@@ -124,9 +128,11 @@ class StepLog:
     ) -> None:
         text = message
         if args:
+            # As `logging` does: a single mapping gives the names of `%(name)s`.
+            single = args[0] if len(args) == 1 else None
             try:
-                text = message % args
-            except (TypeError, ValueError):
+                text = message % (single if isinstance(single, Mapping) and single else args)
+            except (KeyError, TypeError, ValueError):
                 text = f"{message} {args!r}"
         extra = {**fields, "traceback": failure} if failure else dict(fields)
         shown = f"[{self._driver}] {text}" if self._driver else text

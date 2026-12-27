@@ -1,4 +1,4 @@
-"""Resolving settings: file, then environment, then default (T12.2)."""
+"""Resolving settings: file, then environment, then default."""
 
 from pathlib import Path
 from typing import Any

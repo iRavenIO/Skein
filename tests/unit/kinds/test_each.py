@@ -1,4 +1,4 @@
-"""RUN of an outline: one pass per item (T4.x, T13.8). Formerly `Each`."""
+"""RUN of an outline: one pass per item."""
 
 from pathlib import Path
 from typing import Any
@@ -83,8 +83,7 @@ def test_a_value_that_is_not_a_list_fails_the_line(project: Skein) -> None:
 
 
 def test_a_known_path_that_is_not_a_list_file_is_s039_at_plan_time(project: Skein) -> None:
-    # docs/20 · Sources: a path with another extension and no IN CHUNKS OF; 0.2.0 failed
-    # the line at run time (an `Each` over a file needed `In chunks of`).
+    # docs/20 · Sources: a path with another extension and no IN CHUNKS OF.
     path = Path(project.root) / "each.skein"
     path.write_text("FLOW: Each\n" + MAIN + PASS)
     found = project.plan(path, {"items": "abc"}).problems

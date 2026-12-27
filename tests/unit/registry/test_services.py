@@ -1,4 +1,4 @@
-"""T20.1: `[services.<name>]` and the `Service` protocol."""
+"""`[services.<name>]` and the `Service` protocol."""
 
 import json
 from pathlib import Path

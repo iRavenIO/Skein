@@ -1,8 +1,9 @@
-"""T12.5: StepLog and step.jsonl (docs/17 · The log service)."""
+"""StepLog and step.jsonl (docs/17 · The log service)."""
 
 import dataclasses
 import json
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,14 @@ def test_percent_arguments_and_fields(setup: Setup) -> None:
     assert setup.text == ["scored a of 3"]
 
 
+def test_a_single_mapping_gives_the_names(setup: Setup) -> None:
+    setup.log.info("%(a)s of %(b)d", {"a": "x", "b": 2})
+    setup.log.info("%(c)s", {"a": 1})
+    first, second = setup.records()
+    assert first["message"] == "x of 2"
+    assert second["message"] == "%(c)s ({'a': 1},)"
+
+
 def test_record_ids_count_from_one_for_the_whole_job(setup: Setup) -> None:
     driver = setup.job_log.driver_log("files")
     setup.log.info("a")
@@ -202,3 +211,20 @@ def test_step_log_is_a_logger_like_object_for_old_steps(setup: Setup) -> None:
     setup.log.info("text %s", 5)
     setup.log.warning("w")
     assert setup.text == ["text 5", "w"]
+
+
+def test_record_ids_of_two_threads_differ(setup: Setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    both = threading.Barrier(2)  # holds each record between its count and its id
+
+    def late() -> str:
+        both.wait(timeout=5)
+        return "now"
+
+    monkeypatch.setattr("skein.worker.log.timestamp", late)
+    log = setup.log
+    threads = [threading.Thread(target=log.info, args=("x",)) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len({record["record_id"] for record in setup.records()}) == 2

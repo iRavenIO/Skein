@@ -1,4 +1,4 @@
-"""T12.7: driver_for_test builds an implementation with its services set."""
+"""Driver_for_test builds an implementation with its services set."""
 
 from pathlib import Path
 from typing import cast

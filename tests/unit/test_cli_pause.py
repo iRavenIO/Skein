@@ -1,4 +1,4 @@
-"""The prompt of `--pause` in a terminal (T14.3): answers, end of input and Ctrl-C."""
+"""The prompt of `--pause` in a terminal: answers, end of input and Ctrl-C."""
 
 from __future__ import annotations
 

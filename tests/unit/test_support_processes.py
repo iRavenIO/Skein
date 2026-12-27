@@ -1,5 +1,5 @@
 """`tests.support.processes`: no process of a project works on after
-the test stopped it (R18)."""
+the test stopped it."""
 
 import subprocess
 import sys

@@ -1,4 +1,4 @@
-"""OutlineSource: list, rows and bytes; records for resume; building from a value (T11.3)."""
+"""OutlineSource: list, rows and bytes; records for resume; building from a value."""
 
 from pathlib import Path
 from typing import Any

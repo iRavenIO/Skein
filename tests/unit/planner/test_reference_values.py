@@ -1,4 +1,4 @@
-"""References to config, inputs and nested paths are checked at plan time (T10.8)."""
+"""References to config, inputs and nested paths are checked at plan time."""
 
 from pathlib import Path
 from typing import Any

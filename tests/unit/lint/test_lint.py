@@ -1,4 +1,4 @@
-"""T12.9: skein lint, one small package per rule."""
+"""skein lint, one small package per rule."""
 
 import json
 import re
@@ -268,8 +268,8 @@ def _large(tmp_path: Path, count: int, undocumented: bool = False) -> Path:
 
 
 def test_a_contract_with_two_thousand_capabilities(tmp_path: Path) -> None:
-    """No rule does work for the whole contract again for each capability: that takes minutes
-    (R09), and the lint process ends with L003 after 120 s."""
+    """No rule does work for the whole contract again for each capability: that takes minutes,
+    and the lint process ends with L003 after 120 s."""
     assert lint_folder(_large(tmp_path, 2000)) == []
 
 
@@ -290,7 +290,7 @@ def test_l024_asks_the_first_answer_of_a_sequence(tmp_path: Path, answer: str) -
 
 @pytest.mark.parametrize("kind", ["object", "list[object]", "Folder"])
 def test_l013_accepts_every_output_type_of_the_docs(tmp_path: Path, kind: str) -> None:
-    """R12: `object` is any JSON value, and `Folder` is in the list of docs/05 too."""
+    """`object` is any JSON value, and `Folder` is in the list of docs/05 too."""
     package = tmp_path / "good"
     shutil.copytree(PACKAGES / "good", package, ignore=shutil.ignore_patterns("__pycache__"))
     step = package / "src/lintdemo/steps/read_note.py"
@@ -443,3 +443,35 @@ def test_a_group_the_core_does_not_have_does_not_count(tmp_path: Path) -> None:
     package = _registers(tmp_path, {"skein.executor": "shareddemo:Thing"})
     [found] = lint_folder(package)
     assert found.code == "L003" and "skein.executors" in found.message
+
+
+def test_a_package_that_prints_on_import_is_still_linted(tmp_path: Path) -> None:
+    folder = tmp_path / "good"
+    shutil.copytree(PACKAGES / "good", folder)
+    init = next(folder.glob("src/*/__init__.py"))
+    init.write_text(init.read_text() + '\nprint("loaded")\n')
+    assert lint_folder(folder) == []
+
+
+def test_l004_reads_a_requirement_with_extras(tmp_path: Path) -> None:
+    folder = tmp_path / "good"
+    shutil.copytree(PACKAGES / "good", folder)
+    toml = folder / "pyproject.toml"
+    text = toml.read_text()
+    assert '"skein-core>=' in text
+    toml.write_text(text.replace('"skein-core>=', '"skein-core[dev]>='))
+    assert lint_folder(folder) == []
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [b"answers:\n  read: \xff\n", b"answers:\n  1: x\n", b"answers:\n  1: x\n  zz: y\n"],
+    ids=["not-utf8", "a-number-as-name", "names-of-two-types"],
+)
+def test_a_broken_fixture_is_one_problem_of_its_rule(tmp_path: Path, fixture: bytes) -> None:
+    folder = tmp_path / "good"
+    shutil.copytree(PACKAGES / "good", folder)
+    next(folder.glob("fixtures/*.yaml")).write_bytes(fixture)
+    (folder / "README.md").unlink()  # another problem, which must still be told
+    found = [p.code for p in lint_folder(folder)]
+    assert found.count("L023") == 1 and len(found) == 2 and not {"L003", "L024"} & set(found)

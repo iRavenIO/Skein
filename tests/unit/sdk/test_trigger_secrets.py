@@ -1,4 +1,4 @@
-"""R22: a trigger writer knows the names of the secrets of a flow (docs/18 · Trigger packages)."""
+"""A trigger writer knows the names of the secrets of a flow (docs/18 · Trigger packages)."""
 
 from __future__ import annotations
 
@@ -204,7 +204,7 @@ def test_a_service(make: Make) -> None:
         "  START when a request is opened in shop\n  THEN ask one\n    WITH the big one [big]\n"
     )
     assert secrets(root) == ("SKEIN_SERVICES__BIG__KEY",)
-    (root / "skein.toml").write_text(config + 'env = ["PLAIN", "HUB_TOKEN:secret"]\n')  # R26
+    (root / "skein.toml").write_text(config + 'env = ["PLAIN", "HUB_TOKEN:secret"]\n')
     assert secrets(root) == ("HUB_TOKEN", "SKEIN_SERVICES__BIG__KEY")
 
 

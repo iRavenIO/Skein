@@ -12,7 +12,7 @@ from typing import Any
 from skein import look
 from skein.api import Run, Skein
 from skein.cli import views
-from skein.cli.common import _root, absolute
+from skein.cli.common import _root, absolute, run_named
 from skein.cli.reasons import refused
 from skein.storage.paths import local_file
 
@@ -104,8 +104,8 @@ def runs_summary(args: argparse.Namespace) -> int:
             "See the ids with: skein runs",
         )
         return 2
-    ids = list(args.ids)
     try:
+        ids = [run_named(sk, given) for given in args.ids]
         if args.flow is not None:
             ids += [run["id"] for run in sk.runs_of(absolute(args.flow), args.status)]
         rows = summary(sk, dict.fromkeys(ids))

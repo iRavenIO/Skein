@@ -1,4 +1,4 @@
-"""`skein part start | next | end`: a run in parts, one command for each job (D111)."""
+"""`skein part start | next | end`: a run in parts, one command for each job."""
 
 from __future__ import annotations
 

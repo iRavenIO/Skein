@@ -417,7 +417,7 @@ pet-shop/
 
 ## A step or driver package
 
-These are suggested layouts for external packages. V1 ships only the sample package and no real driver implementations.
+These are suggested layouts for external packages. The core ships only the sample package and no real driver implementations.
 
 ```text
 skein-steps-review/

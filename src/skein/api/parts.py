@@ -43,7 +43,7 @@ class Parts:
 
 
 def parts_of(sk: Skein, flow: str | Path) -> Parts:
-    """The parts of a flow, in the order of the lines of its root (D98, D109)."""
+    """The parts of a flow, in the order of the lines of its root."""
     planned = sk.plan(flow)
     # The jobs get the inputs and the secrets; this machine may have neither.
     absent = (MISSING_INPUT, MISSING_VARIABLE)

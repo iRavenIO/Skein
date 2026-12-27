@@ -52,7 +52,7 @@ flowchart LR
 | `sdk/` | What authors import: `Start`, `Given`, `When`, `Then`, `Wait`, `Watch`, their decorators, the validation rules in `rules.py`, `Retry` and `File` in `step.py`; `Result` in `result.py`; `Driver` and `capability` in `driver.py`; `fake()` in `fakes.py`. Shared helpers: `loading.py`, `contract.py`, `patterns.py`, `routes.py`. | contain real steps or drivers |
 | `registry/` | Find and load step, driver, kind and executor definitions; precedence; the catalog; compare a package's `SKEIN_INTERFACE` with the core's (`R008`); load a package from its folder for lint and docs. | run a step; import `kinds` or `executors` statically |
 | `kinds/` | `base.py`, one file per kind, the shared attempt loop. | know executor details; import `engine` |
-| `executors/` | `base.py`, `local.py`, `inline.py`. Later: `docker.py`, `temporal.py`, `argo.py`, `airflow.py`. | contain flow logic |
+| `executors/` | `base.py`, `local.py`, `inline.py`. | contain flow logic |
 | `planner/` | Model + registry to `Plan`: match, bind, data-flow, loops, drivers, env, tags. | run a step |
 | `engine/` | `controller.py`, `frames.py`, `decide.py`, `events.py`, `runtime.py`, `resume.py`, `each.py` (the sources of a `PER` line). | run step code; read or write data (every file a flow reads is made by a job); import `planner` |
 | `worker/` | Run one step job anywhere; `StepLog` and `step.jsonl`; read the row of a `$row` value; check validation rules; the result cache (`cache.py`). | import `engine` or `planner` |
@@ -136,4 +136,4 @@ sequenceDiagram
 
 ## One rule that shapes everything
 
-In V1 **the Skein engine always drives the run**. An executor only runs step jobs. Later phases may hand the driving to Temporal, Argo or Airflow, but only by compiling the same `Plan`; the flow language and the step contract do not change.
+**The Skein engine always drives the run**. An executor only runs step jobs. A backend such as Temporal, Argo or Airflow could drive a run only by compiling the same `Plan`, so the flow language and the step contract would not change.

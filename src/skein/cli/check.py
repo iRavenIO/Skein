@@ -65,7 +65,7 @@ def _width(file: str, line: int, text: tuple[Path, bytes] | None) -> int:
 @cache
 def _lines(file: str) -> list[str]:
     try:
-        return Path(file).read_text().splitlines()
+        return Path(file).read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeError):
         return []
 

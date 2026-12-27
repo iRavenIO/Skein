@@ -17,7 +17,7 @@ The tests of the core. There are three levels ([docs/12](../docs/12-testing.md))
 | `support/` | Shared helpers. [README](support/README.md). |
 | `test_design_pages.py` | The pages follow the design: the logo, the order of the README, the diagrams. |
 | `test_docs_examples.py` | The code examples in the docs parse: every `skein` block, and the skein.toml of docs/11. |
-| `test_lock_file.py` | uv.lock must point at public PyPI only (T10.1). |
+| `test_lock_file.py` | uv.lock must point at public PyPI only. |
 | `test_matrix_complete.py` | Every row of the test matrix in docs/12 has a test, and every row test names a real row. |
 | `unit/` | One module at a time. [README](unit/README.md). |
 

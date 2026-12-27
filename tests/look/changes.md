@@ -21,13 +21,13 @@ Each row is one change of an output that is not a terminal, and its reason. `tes
 
 ## In a terminal
 
-What a person sees differently since the quiet order (T23.1 to T23.4) and since the three design reviews (T24.1 to T24.7, T25.1 to T25.9, CL5). None of it is in an output that is not a terminal, so `test_before.py` does not read this table; [test_person.py](test_person.py) and `tests/unit/look` test it.
+What a person sees differently in a terminal. None of it is in an output that is not a terminal, so `test_before.py` does not read this table; [test_person.py](test_person.py) and `tests/unit/look` test it.
 
 | View | What changed | Why |
 |---|---|---|
 | Failures and warnings | One empty line stands before each. | It ran into the lines above it. |
 | `run --pause` | One empty line stands before the question. The question has the keys and what they do, without marks between them: `Enter next line   c to the end   s show the line   q quit`. After `q` the state is `paused`. | The question looked like a line of the run, and its end was cut. |
-| A command to copy | It has one form in every view: what it is for, dim and in lower case, and the command behind it, plain: `start one with: skein run <flow>`. Without room there it stands alone on the next line. Without room there it stands at the first column below an empty line, and goes on before an option, behind a `\`. | There were four forms, and a command broken over two lines cannot be copied. |
+| A command to copy | It has one form in every view: what it is for, dim and in lower case, and the command behind it, plain: `start one with: skein run <flow>`. Without room there it stands alone on the next line. Without room on that line either, it stands at the first column below an empty line, and goes on before an option, behind a `\`. | There were four forms, and a command broken over two lines cannot be copied. |
 | `skein run` | The line stands first, with its number at the right: `line  3`, `line 14`. Then comes the sentence, and behind it the name of the scenario and the number of the pass, dim. | The longest name made the column of all lines, so `line 3` stood far from its sentence. |
 | `skein run`, `skein show` | The time ends at the last column of the terminal, and at column 80 in a wider one. | It ended at another place in each run, and in a wide terminal far from its line. |
 | `skein run` | A sentence is never cut. It goes on under itself, and the time stands on its first line. | At 40 columns several lines looked the same. |

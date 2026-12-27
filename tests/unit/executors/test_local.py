@@ -210,3 +210,20 @@ def _alive(pid: int) -> bool:
     except ChildProcessError:
         return True
     return done == 0
+
+
+def test_a_worker_that_cannot_start_leaves_no_open_log(
+    project: Skein, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VISIBLE", "yes")
+    _, job, executor = prepared(project, "probe env")
+    logs: list[Any] = []
+
+    def refuse(*args: Any, stdout: Any, **options: Any) -> None:
+        logs.append(stdout)
+        raise OSError("no more processes")
+
+    monkeypatch.setattr("skein.executors.local.subprocess.Popen", refuse)
+    with pytest.raises(OSError, match="no more processes"):
+        executor.submit(job)
+    assert [log.closed for log in logs] == [True]

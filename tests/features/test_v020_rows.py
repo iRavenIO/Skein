@@ -1,4 +1,4 @@
-"""Stage 12, T12.11: the two rows of the test matrix that Stage 12 adds."""
+"""Two rows of the test matrix (docs/12)."""
 
 import json
 from pathlib import Path

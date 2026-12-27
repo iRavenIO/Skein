@@ -131,8 +131,8 @@ def run_inputs(items: Sequence[str], parser: argparse.ArgumentParser) -> dict[st
             parser.error("--input must be name=value or name=@file")
         if value.startswith("@"):
             try:
-                value = Path(value[1:]).read_text().removesuffix("\n")
-            except OSError as error:
+                value = Path(value[1:]).read_text(encoding="utf-8").removesuffix("\n")
+            except (OSError, UnicodeError) as error:
                 parser.error(f"--input {key}: cannot read {value[1:]}: {error}")
         inputs[key] = value
     return inputs

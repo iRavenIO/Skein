@@ -1,4 +1,4 @@
-"""Stage 13, T13.9: an outline over a list file, indexed by a job; row fields."""
+"""An outline over a list file, indexed by a job; row fields."""
 
 import json
 from pathlib import Path

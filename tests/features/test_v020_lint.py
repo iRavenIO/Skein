@@ -1,4 +1,4 @@
-"""Stage 12, T12.9: a package that passes skein lint runs in a feature."""
+"""A package that passes skein lint runs in a flow."""
 
 from pathlib import Path
 

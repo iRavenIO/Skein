@@ -7,7 +7,7 @@ A driver is a step's way to reach the outside world. It has two parts that are k
 | **Contract** | A class that lists capabilities: name, signature, flags. | no |
 | **Implementation** | A subclass of the contract. The real one, a caching one, a fake. | yes |
 
-The planner needs only contracts. That is why the core, its tests and phase 1 can exist before any real driver does.
+The planner needs only contracts. That is why the core and its tests need no real driver.
 
 ## A contract and an implementation
 
@@ -274,7 +274,7 @@ The core ships the generic `fake()` (built in `skein.sdk`, exported from `skein.
 
 A fake stores each sequence's position under `$sequence:<name>` in the driver store, so it continues across jobs and resume. It repeats the last answer when the sequence ends. `$raise` produces a retryable `DriverError`. A mapping answers a dataclass return type, and mappings inside a list, a dict, an optional or another dataclass become dataclasses too (`list[Passage]` is a list of mappings in the script). Calls also go to the masked `calls.jsonl` in the binding's state folder. The contract suite uses sample arguments from parameter annotations and checks return types, one level into containers.
 
-## What "the only way out" means in V1
+## What "the only way out" means
 
 It is a contract, enforced in two real ways and not in a third:
 
@@ -282,6 +282,6 @@ It is a contract, enforced in two real ways and not in a third:
 |---|---|
 | A step can call only the capabilities it declared. | `ctx.drivers` exposes nothing else. |
 | A step gets only the credentials of the drivers it declared. | The local executor passes only the declared environment variables. |
-| **Not enforced in V1:** a step's Python code opening a socket or a file by itself. | It needs a sandbox; that comes with the Docker executor and its network tags. |
+| **Not enforced by the core:** a step's Python code opening a socket or a file by itself. | It needs a sandbox; an executor that isolates a job, such as `docker` of the platform, and its network tags give one. |
 
 `skein check --strict` flags step modules that import `socket`, `subprocess`, `requests`, `httpx` or `urllib` directly, as a review aid.

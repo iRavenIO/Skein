@@ -95,3 +95,15 @@ retry={attempts=5, delay="3s"}
 @pytest.mark.parametrize("duration,seconds", [("500ms", 0.5), ("2m", 120), ("1 h", 3600)])
 def test_config_duration(duration: str, seconds: float) -> None:
     assert config_duration(duration) == seconds
+
+
+def test_a_file_that_is_not_utf_8_is_a_problem(tmp_path: Path) -> None:
+    (tmp_path / "skein.toml").write_bytes(b"[project]\nname = '\xff'\n")
+    assert [p.code for p in load_config(tmp_path).problems] == ["C001"]
+
+
+def test_a_wrong_flows_value_is_reported_under_its_name(tmp_path: Path) -> None:
+    (tmp_path / "skein.toml").write_text("[skein]\nflows = 1\n")
+    (problem,) = load_config(tmp_path).problems
+    assert problem.message == "skein.flows: must be a string"
+    assert problem.location is not None and problem.location.line == 2

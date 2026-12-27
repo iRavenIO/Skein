@@ -63,7 +63,7 @@ def resolve_stop(
         try:
             if not (folder / "journal.jsonl").is_file():
                 refresh(sk, run_id)
-            data = json.loads((folder / "run.json").read_text())
+            data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
             first = next(iter(Journal(folder / "journal.jsonl").read()), {})
         except (OSError, ValueError) as error:
             return Problem("R001", f"run {run_id} cannot be read: {error}")
@@ -75,7 +75,7 @@ def resolve_stop(
     if planned.plan is None:
         return planned.problems[0] if planned.problems else Problem("P005", "no plan")
     try:
-        source = planned.path.read_text()
+        source = planned.path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         source = None
     return resolve_plan_stop(planned.plan, text, source)

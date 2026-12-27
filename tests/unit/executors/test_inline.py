@@ -111,3 +111,12 @@ def test_steps_and_masking_read_the_same_resolved_environment(
     result = inline.wait(inline.submit(submitted))
     assert result.code == 0, result.message
     assert result.outputs["env"] == {"TOKEN": "***", "PLAIN": "plain-value"}
+
+
+def test_a_log_with_bytes_that_are_no_text(tmp_path: Path) -> None:
+    found = executor(tmp_path)
+    handle = found.submit(job(tmp_path))
+    found.wait(handle)
+    assert found.store is not None
+    found.store.write_bytes(f"{found.job_dir(handle.job)}/step.log", b"a\xff\n")
+    assert list(found.logs(handle)) == ["a\ufffd"]

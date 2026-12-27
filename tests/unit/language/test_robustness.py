@@ -1,4 +1,4 @@
-"""Lexer and parser bugs of the 0.1.0 review (T10.6)."""
+"""Text that once broke the lexer or the parser."""
 
 from pathlib import Path
 

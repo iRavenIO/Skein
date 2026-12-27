@@ -16,7 +16,7 @@ def copy_project(version: str, to: Path) -> Path:
     """The project of `tests/data/run-<version>` in the folder `to`, with its runs in
     `runs/`, which is its run store. The run records name the feature, the project steps (by
     a hash of their path) and the project by absolute path: they are rewritten to the new
-    place. Then the project is migrated, as its owner does; the runs stay as they are."""
+    place. Then the project is migrated, as a user does; the runs stay as they are."""
     root = to.resolve() / "project"
     shutil.copytree(DATA / f"run-{version}/project", root)
     config = root / "skein.toml"
@@ -42,7 +42,7 @@ def _move(folder: Path, root: Path, new_ids: dict[str, str]) -> None:
         for before, after in renames.items():
             text = text.replace(before, after)
         file.write_text(text)
-    # The plan hash covers the feature's path: the hash the older version would write here.
+    # The plan hash covers the flow's path: the hash the older version would write here.
     moved = plan_hash(from_json(Plan, json.loads((folder / "plan.json").read_text())))
     records = [json.loads(line) for line in (folder / "journal.jsonl").read_text().splitlines()]
     records[0]["plan_hash"] = moved

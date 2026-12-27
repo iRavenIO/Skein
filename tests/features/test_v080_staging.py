@@ -216,7 +216,7 @@ def test_a_list_file_is_indexed_there(remote: MemoryRoot, outside: Path) -> None
 def test_the_parts_of_a_file(
     remote: MemoryRoot, outside: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Where the file system clones for free, the clone goes with the run instead (T11.4).
+    # Where the file system clones for free, the clone goes with the run instead.
     monkeypatch.setattr(DirectoryStore, "clone", lambda self, path, to: None)
     flow(
         "  RUN [Parts]\n    AS [all]\n"

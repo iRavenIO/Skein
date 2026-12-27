@@ -1,4 +1,4 @@
-"""The one command that installs a package from its repository (nothing is on PyPI)."""
+"""The install line of a page: `uv add` with the name of the package, or with its git address."""
 
 from __future__ import annotations
 
@@ -38,13 +38,20 @@ def _repository(package: Package) -> str:
     return f"https://{found['host']}/{found['path']}" if found else "<repository>"
 
 
+def _private(package: Package) -> bool:
+    """A classifier `Private :: ...` keeps a package off PyPI."""
+    classifiers = package.pyproject.get("project", {}).get("classifiers", [])
+    return any(str(item).startswith("Private ::") for item in classifiers)
+
+
 def install_line(package: Package, cls: type) -> str:
     """With the extra that is named like the module of the class, if there is one."""
     module = cls.__module__.rsplit(".", 1)[-1]
     project = package.pyproject.get("project", {})
     extra = f"[{module}]" if module in project.get("optional-dependencies", {}) else ""
-    name = project.get("name", package.folder.name)
+    name = f"{project.get('name', package.folder.name)}{extra}"
+    if not _private(package):
+        return f'Install: `uv add "{name}"`' if extra else f"Install: `uv add {name}`"
     inside = _git(package.folder, "rev-parse", "--show-prefix").rstrip("/")
     folder = inside or f"packages/{package.folder.name}"
-    address = f"git+{_repository(package)}#subdirectory={folder}"
-    return f'Install: `uv add "{name}{extra} @ {address}"`'
+    return f'Install: `uv add "{name} @ git+{_repository(package)}#subdirectory={folder}"`'

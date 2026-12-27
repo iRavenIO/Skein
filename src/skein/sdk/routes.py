@@ -77,10 +77,11 @@ def matches(condition: Condition, result: Result, step: StepDef) -> bool:
                 ">=": value >= literal,
             }[condition.op]
         )
+    wanted = convert(literal, "str")  # `true` is written so, not as Python writes it
     if isinstance(value, str):
-        return str(literal) in value
+        return wanted in value
     if isinstance(value, list):
-        return any(item == literal or item == str(literal) for item in value)
+        return any(item in (literal, wanted) for item in value)
     return False
 
 

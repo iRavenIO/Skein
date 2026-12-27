@@ -37,7 +37,7 @@ Prints `passed`. The run uses the inline executor and a temporary runs folder.
 
 ## Dependencies
 
-- Imports: `skein.api`, `skein.executors`, `skein.worker`, `skein.env`, `skein.storage`, `skein.sdk`, `skein.model`.
+- Imports: `skein.api`, `skein.executors`, `skein.worker`, `skein.builtin`, `skein.registry`, `skein.env`, `skein.storage`, `skein.sdk`, `skein.model`.
 - Imported by: `skein.lint`, and the tests of this repository and of step and driver packages.
 
 ## Rules

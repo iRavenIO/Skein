@@ -54,7 +54,7 @@ flowchart LR
    | Linux on Btrfs or XFS, macOS on APFS | a **copy-on-write clone** (`FICLONE` on Linux, `clonefile` on macOS): the copy shares the blocks until either side is written | instant, no extra space |
    | any other local file system, list file | a full copy, written during the index read | one extra write (indexing reads the file anyway) |
    | any other local file system, byte source | **no copy**: size and modification time are recorded and checked on every read; a change fails the pass without retry | nothing |
-   | S3 (next version) | the object's **version id** is pinned and every read asks for that version (with versioning on); otherwise its ETag is pinned and every read uses `If-Match`, so a change fails the pass | nothing |
+   | S3 | the object's **version id** is pinned and every read asks for that version (with versioning on); otherwise its ETag is pinned and every read uses `If-Match`, so a change fails the pass | nothing |
 
    A list is snapshotted by its index job (rows), a byte source when the `RUN` line starts (the engine asks the run store to clone it, which succeeds only where a clone is free). `Rows.source` and `Chunk.source` point to the snapshot when there is one. The original may then change or disappear; resume reads the same snapshot. The `files` driver setting `snapshot: false` turns snapshots off for lists (then the check of the last two rows applies).
 6. **A stored record is one line.** The snapshot of a CSV, TSV, JSON or YAML file is written as JSONL, one record per line, so a record never splits. A quoted CSV or TSV field may hold line breaks. A file that is not valid CSV, such as one with an open quote, fails the index job, which names the line where the record starts.
@@ -164,11 +164,11 @@ The first `call` record of a `RUN` line of an outline also records `source` (`li
 
 ## The `files` driver
 
-Three capabilities and one setting are added to the `files` driver (an addition, interface 0). Full specification: skein-drivers `docs/files.md`.
+Three capabilities and one setting are added to the `files` driver (an addition to the contract). Full specification: [skein-drivers, files](https://github.com/iRavenIO/skein-drivers/blob/main/docs/files.md).
 
 | Capability | Flags | What it does |
 |---|---|---|
-| `index(path, out_dir, format="", at="item") -> dict` | `idempotent` | One read of the file: writes the snapshot (unless `snapshot: false`) and the offsets file into `out_dir`; returns the fields of `Rows`. Fails on a multi-line CSV/TSV record. |
+| `index(path, out_dir, format="", at="item") -> dict` | `idempotent` | One read of the file: writes the snapshot (unless `snapshot: false`) and the offsets file into `out_dir`; returns the fields of `Rows`. Fails on a file that is not valid CSV or TSV ([rule 6](#the-rules)). |
 | `slice(rows: dict, start: int, stop: int) -> Iterable[Any]` | `read_only` | Unless `source` is a snapshot, checks its size and modification time; seeks to the offset of `start`; yields rows `start` to `stop − 1`, parsed. |
 | `read_range(chunk: dict) -> bytes` | `read_only` | Unless `source` is a snapshot, checks size and modification time; returns bytes `start` to `stop − 1`. |
 
@@ -178,7 +178,7 @@ Three capabilities and one setting are added to the `files` driver (an addition,
 
 ## The steps
 
-skein-steps adds `index_rows`, `join_files` and `hash_chunk` in `data`; `classify_slice` and `ask_file` in `ai`; `list_files` writes its list to a file and returns its `Rows`; and every data-file parameter becomes `file`. Full specification: skein-steps `docs/steps.md`.
+skein-steps adds `index_rows`, `join_files` and `hash_chunk` in `data`; `classify_slice` and `ask_file` in `ai`; `list_files` writes its list to a file and returns its `Rows`; and every data-file parameter becomes `file`. Full specification: [skein-steps, steps](https://github.com/iRavenIO/skein-steps/blob/main/docs/steps.md).
 
 ## Remote storage (S3)
 
@@ -211,4 +211,3 @@ A scheme without a plugin is `P038`. A plugin that two packages register, or tha
 - `range` as a source.
 - Parquet, Excel, compressed files.
 - Re-indexing a changed file (with no snapshot). A changed file fails the pass; run the index step again.
-- S3 (above).

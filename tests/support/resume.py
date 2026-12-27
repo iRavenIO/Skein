@@ -1,4 +1,4 @@
-"""Stop a finished run's journal early, as if the engine had died there (Stage 11 tests)."""
+"""Stop a finished run's journal early, as if the engine had died there."""
 
 from __future__ import annotations
 

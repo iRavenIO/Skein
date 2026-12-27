@@ -95,7 +95,7 @@ def _skein_requirement(package: Package) -> str | None:
     for text in package.pyproject.get("project", {}).get("dependencies", []):
         match = re.match(r"\s*skein-core\s*(?![\w.-])(.*)$", str(text), re.IGNORECASE)
         if match:
-            return match.group(1).strip()
+            return re.sub(r"^\[[^\]]*\]\s*", "", match.group(1).strip())  # without extras
     return None
 
 

@@ -1,4 +1,4 @@
-"""The `PER` line of an outline against its source; slice and chunk parameters (T11.2, T13.7)."""
+"""The `PER` line of an outline against its source; slice and chunk parameters."""
 
 import dataclasses
 
@@ -113,8 +113,7 @@ def _plan(text: str, sample: int | None = None) -> Plan:
 
 
 def test_a_sampled_plan_has_another_hash() -> None:
-    # In 0.2.0 a plan without batches or chunks kept the hash of 0.1.1; docs/20 · From 0.2.0
-    # to 0.2.1 gives that up. A plan records `--sample`, so the two runs have two hashes.
+    # A plan records `--sample`, so the two runs have two hashes.
     text = feature("make_list.items")
     assert plan_hash(_plan(text)) == plan_hash(_plan(text))
     assert plan_hash(_plan(text, 5)) != plan_hash(_plan(text))

@@ -1,4 +1,4 @@
-"""`Skein.parts`: what each job of a CI is (D98, D109, D113)."""
+"""`Skein.parts`: what each job of a CI is."""
 
 from __future__ import annotations
 

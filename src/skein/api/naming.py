@@ -61,5 +61,5 @@ def _line_feature(text: str, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     name = hashlib.sha256(text.encode()).hexdigest()[:12]
     path = folder / f"step-{name}{FEATURE_SUFFIX}"
-    path.write_text(f"FLOW: skein step\n  {text.strip()}\n")
+    path.write_text(f"FLOW: skein step\n  {text.strip()}\n", encoding="utf-8")
     return path

@@ -1,4 +1,4 @@
-"""The built-in steps of outlines (T13.8, T13.9)."""
+"""The built-in steps of outlines."""
 
 import json
 from pathlib import Path

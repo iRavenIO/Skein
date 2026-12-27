@@ -1,4 +1,4 @@
-"""One planner-level test for each problem code that only had tests at other layers (T10.11)."""
+"""One planner-level test for each problem code that only had tests at other layers."""
 
 from dataclasses import replace
 from pathlib import Path

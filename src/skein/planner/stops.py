@@ -76,7 +76,7 @@ def resolve_stop(
     wanted = text.strip()
     file = plan.feature.location.file
     found: BoundLine | Problem
-    if wanted.isdigit():
+    if wanted.isascii() and wanted.isdecimal():
         found = _by_number(plan, int(wanted), source)
     else:
         keyed = next((b for b in plan.lines if b.key is not None and b.key == wanted), None)

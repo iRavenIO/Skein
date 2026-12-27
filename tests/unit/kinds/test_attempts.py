@@ -119,3 +119,9 @@ def test_not_safe_default_makes_one_attempt() -> None:
 def test_attempt_job_without_logdir() -> None:
     job = attempt_job(replace(JOB, options={}), 2)
     assert job.job_id == "run/1/run/2" and job.attempt == 2 and "logdir" not in job.options
+
+
+def test_a_backoff_that_overflows_gives_the_maximum_wait() -> None:
+    rt = FakeRuntime([ERROR] * 1100 + [Result(0)])
+    assert run(rt, RetryPolicy(1101, 1.0, backoff=2.0, max_delay_s=30.0)).code == 0
+    assert rt.sleeps[-1] == 30.0

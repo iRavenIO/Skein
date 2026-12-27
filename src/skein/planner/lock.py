@@ -36,7 +36,7 @@ def read_lock(root: str | Path) -> Lock:
     path = Path(root) / LOCK_NAME
     if not path.is_file():
         return {}
-    data = tomllib.loads(path.read_text())
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
     return {
         feature: {
             number: {"step": str(entry.get("step", "")), "hash": str(entry.get("hash", ""))}
@@ -53,7 +53,7 @@ def write_lock(root: str | Path, feature: str, entries: Entries) -> Path:
     lock = read_lock(root)
     lock[feature] = entries
     path = Path(root) / LOCK_NAME
-    path.write_text(lock_text(lock))
+    path.write_text(lock_text(lock), encoding="utf-8")
     return path
 
 

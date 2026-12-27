@@ -46,3 +46,13 @@ def test_wrong_use(
     assert main(["runs", "summary", "no-such-run"]) == 2
     assert "no-such-run" in capsys.readouterr().err
     assert main(["runs"]) == 0
+
+
+def test_a_run_is_named_by_the_end_of_its_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    run_id = str(Skein(tmp_path).run("flows/good.skein").id)
+    assert main(["runs", "summary", run_id.rsplit("-", 1)[1], "--json"]) == 0
+    assert [row["run_id"] for row in json.loads(capsys.readouterr().out)] == [run_id]

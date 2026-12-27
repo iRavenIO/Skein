@@ -12,6 +12,8 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `plan.py` | `plan`: flow file to `Plan`. |
 | `match.py` | Matches a line to a step. |
 | `bind.py` | Binds parameters to literals and references. |
+| `needs.py` | The calls of a scenario with `NEEDS`: which value each input gets. |
+| `withs.py` | The `WITH` lines: which binding each driver of a step gets. |
 | `checks.py` | Checks that matching, binding and data flow do not cover. |
 | `serve.py` | The services of a flow: `SERVE`, their contracts and places. |
 | `secrets.py` | Asks each executor which secrets of its lines it does not have. |

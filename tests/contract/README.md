@@ -17,7 +17,7 @@ uv run pytest tests/contract -q
 
 ## Dependencies
 
-- `skein.testing`, `skein.sdk` and `skein_sample.drivers`.
+- `skein.testing` and `skein_sample.drivers`.
 
 ## Rules
 

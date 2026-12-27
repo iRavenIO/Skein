@@ -292,7 +292,7 @@ def contracts(done: Run) -> dict[str, set[str | None]]:
 
 
 def test_a_call_names_the_contract_of_a_real_driver(project: Any) -> None:
-    """R23: before, only the span of a fake had it."""
+    """Before, only the span of a fake had it."""
     done = run(project('[tracing]\nuse = "file"\n'))
     assert contracts(done) == {"model": {"drivers:Model"}, "notes": {"drivers:Notes"}}
 
@@ -393,7 +393,7 @@ def got(done: Run) -> list[str]:
 
 
 def test_spans_that_are_lost_for_good_do_not_come_again(project: Any, tracers: None) -> None:
-    """R24: the others all arrive, each once, and the run says what is missing."""
+    """The others all arrive, each once, and the run says what is missing."""
     done = run(project('[tracing]\nuse = "picky"\n'))
     assert (done.status, done.exit_status) == ("passed", 0), done.explain()
     assert got(done) == [s["span_id"] for s in made(done) if s["name"] != "notes.add"]

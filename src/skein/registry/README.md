@@ -12,6 +12,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `discover.py` | Finds project folders and entry points. |
 | `package.py` | Loads a step or driver package from its folder. |
 | `sources.py` | Step sources and which one wins. |
+| `places.py` | The file and line of the source of a step, for editors. |
 | `bindings.py` | Driver bindings from `skein.toml`. |
 | `interface.py` | Compares the `SKEIN_INTERFACE` of a package with that of the core (`R008`). |
 | `services.py` | The classes of `[services.<name>]` and their resolved settings. |

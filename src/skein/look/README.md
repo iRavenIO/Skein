@@ -13,6 +13,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `table.py` | `table` and `Cell`: lines whose columns stand under each other, cut at the width of the terminal. `wraps` names the column that goes on below itself instead. |
 | `failures.py` | `failure`, `problem` and `problems`: a failure on the error stream. A program gets three lines; a person reads what to do before the reason. |
 | `say.py` | `say`: one sentence with its state, such as `ok  exported 1 file to out`. `ended`: how the whole ended, with its word in bold and the command to run next last. `done`: the same for a command with one line, also for a program. `heading`: a title, and with `group` one that stands over others. `Next`: the command to run next. |
+| `command.py` | `command`: a `skein` command as the person can run it, such as with `uv run`. |
 | `parser.py` | `Parser`: the argument parser of `skein`, its commands and the worker, with `--color`. A person sees a help in groups; a program gets the text of `argparse`. |
 | `trace.py` | The one line that a person sees for the frames of a Python traceback. |
 | `run.py` | `RunView`: what is done, what goes on now and what waits in a run. In a terminal it writes over its own lines. |

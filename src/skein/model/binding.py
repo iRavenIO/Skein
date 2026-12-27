@@ -11,7 +11,7 @@ from typing import Any
 class Reference:
     """A `{...}` in a flow line: a value read from the run context."""
 
-    namespace: str  # input | config | each | run | ref
+    namespace: str  # input | config | each | run | last | ref; the planner also writes others
     path: tuple[str, ...]
     optional: bool = False
 

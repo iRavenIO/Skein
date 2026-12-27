@@ -3,11 +3,16 @@
 import argparse
 import re
 from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
-from skein.cli import main
+from skein import Skein
+from skein.cli import controls, listing, main
 from skein.cli.arguments import FIRST, GROUPS, SENTENCES, TOLD, parser_of
+from skein.cli.common import run_inputs
 from skein.look.screen import set_color
 
 
@@ -79,3 +84,36 @@ def test_a_group_has_no_sentence_that_needs_two_lines_and_no_option_that_is_gone
     assert all(len(text) <= 62 for _, commands in GROUPS for text in commands.values())
     options = {name for one in COMMANDS.values() for name in one._option_string_actions}
     assert set(TOLD) <= options
+
+
+def test_an_input_file_that_is_no_text_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "data").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(SystemExit) as ended:
+        run_inputs([f"x=@{tmp_path / 'data'}"], argparse.ArgumentParser())
+    assert ended.value.code == 2
+    assert "--input x: cannot read" in capsys.readouterr().err
+
+
+def test_docs_into_a_file_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(listing, "build_pages", lambda folders: {"a.md": "text\n"})
+    (tmp_path / "out").write_text("")
+    assert listing.docs(["package"], str(tmp_path / "out"), False) == 2
+    assert "skein docs:" in capsys.readouterr().err
+
+
+def test_an_export_that_cannot_be_written_is_refused(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Refusing:
+        def show(self, run_id: str) -> Any:
+            return SimpleNamespace(data={"status": "passed"})
+
+        def export(self, run_id: str, folder: Path) -> list[Path]:
+            raise PermissionError("no permission")
+
+    assert controls.export_passed(cast(Skein, Refusing()), "a-run", Path("out")) == 2
+    assert "no permission" in capsys.readouterr().err

@@ -25,7 +25,7 @@ def row_tests() -> dict[int, list[str]]:
     return found
 
 
-# A row test must check something: an `assert`, or a call that runs or plans a feature
+# A row test must check something: an `assert`, or a call that runs or plans a flow
 # (`run_flow`, `plan_flow`, `Skein(...)`, or the `skein` CLI through `main` or a helper).
 RUNNERS = {"run_flow", "plan_flow", "Skein", "main", "skein", "skein_run", "run_cli"}
 

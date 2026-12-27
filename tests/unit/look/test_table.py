@@ -88,3 +88,9 @@ def test_what_a_row_is_about_goes_on_below_itself_and_no_column_is_cut(width: in
 def test_a_column_that_wraps_moves_nothing_where_it_has_room() -> None:
     assert table(screen(160), ROWS, wraps=2) == table(screen(160), ROWS)
     assert table(screen(None), ROWS, wraps=2) == table(screen(None), ROWS)
+
+
+def test_a_cut_value_keeps_its_dim_labels() -> None:
+    value = Cell("total: " + "1234567890" * 4, labels=((0, 6),))
+    (line,) = table(screen(30), [["a", value]])
+    assert plain(line).startswith("a  total: 12345") and plain(line).endswith("…")

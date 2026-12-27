@@ -137,7 +137,7 @@ def test_a_secret(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_secret_without_a_value(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(root).status == "passed"  # this feature does not read it
+    assert run(root).status == "passed"  # this flow does not read it
     refused = run(root, USE)
     assert refused.exit_status == 2 and [p.code for p in refused.problems] == ["C003"]
     planned = Skein(root).plan("flows/f.skein")

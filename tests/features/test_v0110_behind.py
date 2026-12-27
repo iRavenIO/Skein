@@ -1,4 +1,4 @@
-"""A job that is done again: it does nothing only when the run truly reached its stop (D111).
+"""A job that is done again: it does nothing only when the run truly reached its stop.
 
 A killed job is made from a whole one by cutting the journal."""
 

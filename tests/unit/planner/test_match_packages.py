@@ -1,4 +1,4 @@
-"""One sentence in two step packages (R17, docs/05 · The same sentence in two packages)."""
+"""One sentence in two step packages (docs/05 · The same sentence in two packages)."""
 
 from collections.abc import Mapping
 from pathlib import Path

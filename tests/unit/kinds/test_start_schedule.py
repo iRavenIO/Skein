@@ -1,4 +1,4 @@
-"""T20.5: the start steps of the core, `START every …` (docs/06 · Schedules)."""
+"""The start steps of the core, `START every …` (docs/06 · Schedules)."""
 
 from __future__ import annotations
 

@@ -43,9 +43,9 @@ It only prints. Read the text, and put the line into your crontab yourself.
 
 `{last.started}` is the start of the newest run that passed. The first run takes one day before now. [docs/09](../../docs/09-data-and-context.md#the-last-run) has the rules.
 
-## Not finished
+## Trigger files
 
-A command that writes the files of the installed trigger writers, `skein trigger init`, is planned in skein-tools.
+The command `skein trigger init` of [skein-tools](https://github.com/iRavenIO/skein-tools) writes the files of the installed trigger writers.
 
 ## Test
 

@@ -1,4 +1,4 @@
-"""Stage 13, T13.7: the root, scopes and keys, end to end."""
+"""The root, scopes and keys, end to end."""
 
 from pathlib import Path
 

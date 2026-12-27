@@ -71,7 +71,7 @@ def test_the_suite_finds_a_wrong_tracer(tmp_path: Path) -> None:
 
 
 def test_spans_that_are_lost() -> None:
-    """R24."""
+    """The error keeps the reason and the count."""
     lost = SpansLost("400: too large", 3)
     assert (lost.reason, lost.count) == ("400: too large", 3)
     assert str(lost) == "400: too large"

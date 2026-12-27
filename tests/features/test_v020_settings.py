@@ -1,4 +1,4 @@
-"""Stage 12, T12.3: settings in planning, in the job and at the worker."""
+"""Settings in planning, in the job and at the worker."""
 
 import json
 from pathlib import Path

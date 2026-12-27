@@ -141,6 +141,22 @@ def fixture_path(package: Package, contract: type[Driver]) -> Path:
     return package.folder / "fixtures" / f"{contract.__name__.lower()}.yaml"
 
 
+def _script(path: Path, contract: type[Driver]) -> tuple[dict[str, Any], str]:
+    """The data of a fixture, or what is wrong with it."""
+    try:
+        data: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeError) as error:
+        return {}, f"{path.name} is not valid YAML: {error}"
+    if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
+        return {}, f"{path.name} has no answers mapping"
+    known = {c.name for c in contract.contract().capabilities}
+    unknown = sorted(str(name) for name in set(data["answers"]) - known)
+    if unknown:
+        names = ", ".join(unknown)
+        return {}, f"{path.name} names {names}, not capabilities of {contract.__name__}"
+    return data, ""
+
+
 def l023(package: Package) -> list[Problem]:
     """fixtures/<contract>.yaml exists, loads as a fake script, names only its capabilities."""
     found: list[Problem] = []
@@ -150,27 +166,12 @@ def l023(package: Package) -> list[Problem]:
         if not path.is_file():
             found.append(problem("L023", f"{path.name} is missing", path, 1, hint))
             continue
-        try:
-            data: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except yaml.YAMLError as error:
-            found.append(problem("L023", f"{path.name} is not valid YAML: {error}", path, 1, hint))
-            continue
-        if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
-            found.append(problem("L023", f"{path.name} has no answers mapping", path, 1, hint))
-            continue
-        known = {c.name for c in contract.contract().capabilities}
-        unknown = sorted(set(data["answers"]) - known)
-        if unknown:
-            found.append(
-                problem(
-                    "L023",
-                    f"{path.name} names {', '.join(unknown)}, not capabilities of "
-                    f"{contract.__name__}",
-                    path,
-                    1,
-                    f"Use only: {', '.join(sorted(known))}.",
-                )
-            )
+        data, wrong = _script(path, contract)
+        if wrong:
+            if "not capabilities of" in wrong:
+                known = sorted(c.name for c in contract.contract().capabilities)
+                hint = f"Use only: {', '.join(known)}."
+            found.append(problem("L023", wrong, path, 1, hint))
     return found
 
 
@@ -182,8 +183,8 @@ def l024(package: Package) -> list[Problem]:
         if not path.is_file():
             continue  # L023 reports it
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
+            data, wrong = _script(path, contract)
+            if wrong:
                 continue  # L023 reports it
             samples = data.get("samples")
             # One fake for all tests: each test calls its own capability once, so every

@@ -33,6 +33,8 @@ IN_STRING = re.compile(r"(?m)(^[ \t]*|^[rbfuRBFU]*(?:\"\"\"|\'\'\'|\"|\')|\\n[ \
 GHERKIN = re.compile(r"(?ms)^([ \t]*)```gherkin\n.*?^\1```")
 COMMAND = re.compile(rf"(\bskein (?:run|check|plan) ){OLD_FOLDER}(?![\w./-])")
 SETTING = re.compile(r"(?m)^([ \t]*)features([ \t]*=)")
+# The setting that names the old folder without a slash, which the paths of the text do not match.
+FOLDER_SETTING = re.compile(rf"""(?m)^([ \t]*flows[ \t]*=[ \t]*["'](?:\./)?){OLD_FOLDER}(?=["'])""")
 
 
 def project_of(project: str | None) -> tuple[Path, dict[str, str], Path]:
@@ -42,7 +44,7 @@ def project_of(project: str | None) -> tuple[Path, dict[str, str], Path]:
     if not (root / "skein.toml").is_file():
         raise NoProject(f"skein: {root}: no skein.toml in this folder")
     try:
-        data = tomllib.loads((root / "skein.toml").read_text())
+        data = tomllib.loads((root / "skein.toml").read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeError) as error:
         raise NoProject(f"skein: {root / 'skein.toml'}: {error}") from None
     skein, store = (
@@ -117,8 +119,11 @@ def _flow_words(
             return re.sub(joined, rf"\1{FOLDER}\2", text) if path is not None else text
         if file.suffix == ".md":
             text = GHERKIN.sub(lambda m: HEADER.sub(r"\1FLOW:", m[0]), text)
-        elif file == root / "skein.toml" and "features" in settings:
-            text = SETTING.sub(r"\1flows\2", text, count=1)
+        elif file == root / "skein.toml":
+            if "features" in settings:
+                text = SETTING.sub(r"\1flows\2", text, count=1)
+            if path is not None:
+                text = FOLDER_SETTING.sub(rf"\1{FOLDER}", text, count=1)
         return paths(text)
 
     return change
