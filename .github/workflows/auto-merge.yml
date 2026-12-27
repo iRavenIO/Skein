@@ -1,0 +1,27 @@
+# A pull request of the owner merges by itself as soon as every required check is green.
+# Everybody else's waits for a person: other authors, forks and Dependabot never reach the step below.
+name: Merge when green
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Turn auto-merge on
+    if: >-
+      github.event.pull_request.user.login == 'koushamad' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge --auto --squash "$PR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
