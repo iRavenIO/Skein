@@ -26,6 +26,8 @@ passed   1 line in 0.3 s
 
 ## Quickstart
 
+The first release on PyPI is being prepared. Until it is there, install it with `pip install git+https://github.com/iRavenIO/Skein`.
+
 You need Python 3.11 or later. In a virtual environment, run `pip install skein-core`. Get the example with `git clone https://github.com/iRavenIO/Skein`, then `cd Skein/examples/quickstart`.
 
 The project has three files. The flow above is `flows/hello.skein`. `skein.toml` names the step folder:
