@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import threading
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Iterable, Iterator
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 MASK = "***"
@@ -16,23 +17,54 @@ JSON_DEPTH = 4
 OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
 
 
-def _json_forms(value: str) -> set[str]:
-    """The value as it stands in JSON nested 1 to `JSON_DEPTH` deep, each level with
-    `ensure_ascii` on or off. Most of the 30 ways give the same text: at most 14 differ."""
-    forms: set[str] = set()
+# The characters that JSON never escapes: a run of them stands unchanged in every JSON form.
+_UNCHANGED = re.compile(r"[ !#-\[\]-~]+")
+
+
+class _Form(NamedTuple):
+    text: str
+    body: str  # the text without the backslashes it begins with
+    lead: int  # how many those are
+    unit: int  # before them, a neighbour in JSON has a multiple of this many
+    trail: int  # the backslashes that the next occurrence may share
+
+
+def _form(text: str, unit: int = 1) -> _Form:
+    body = text.lstrip("\\")
+    if not body:  # backslashes only
+        return _Form(text, text, 0, 1, 0)
+    return _Form(text, body, len(text) - len(body), unit, len(body) - len(body.rstrip("\\")))
+
+
+def _json_forms(value: str) -> dict[str, int]:
+    """The value as it stands in JSON nested 0 to `JSON_DEPTH` deep, each level with
+    `ensure_ascii` on or off; at most 14 nested forms differ. With each form, 2 to the power
+    of its lowest depth: a backslash beside the secret is at least that many in the text."""
+    forms = {value: 1}
     level = {value}
-    for _ in range(JSON_DEPTH):
+    for depth in range(1, JSON_DEPTH + 1):
         level = {json.dumps(text, ensure_ascii=a)[1:-1] for text in level for a in (True, False)}
-        forms |= level
+        for text in level:
+            forms.setdefault(text, 2**depth)
     return forms
 
 
-def _forms(value: str) -> set[str]:
-    """The texts that show a secret; none for one that is too short to look for."""
-    if len(value) < MIN_SECRET_LENGTH:
-        return set()
+def _pieces(value: str) -> tuple[str, ...]:
+    """Texts of which every JSON form of a value holds one, so that one search, or two,
+    can rule all those forms out. `""`, which every text holds, when there is no such text."""
+    piece = max(_UNCHANGED.findall(value), key=len, default="")
+    if piece:
+        return (piece,)
+    for char in value:
+        if ord(char) > 127:  # as it is, or as its `\\uXXXX`
+            return (char, json.dumps(char)[2:7])
+    return ("",)
+
+
+def _other_forms(value: str) -> set[str]:
+    """The URL and base64 forms, and the long lines of a secret with newlines."""
     raw = value.encode()
-    forms = {value, quote(value, safe=""), *_json_forms(value)}
+    forms = {quote(value, safe="")}
     for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
         text = encoded.decode()
         forms |= {text, text.rstrip("=")}
@@ -40,6 +72,26 @@ def _forms(value: str) -> set[str]:
         lines = (line.strip() for line in value.splitlines())
         forms |= {line for line in lines if len(line) >= MIN_LINE_LENGTH}
     return forms
+
+
+def _spans(text: str, form: _Form) -> Iterator[tuple[int, int]]:
+    """Where a form stands in a text. The backslashes it begins with are part of the place
+    only if those left before them can all belong to a neighbour; if not, they stay."""
+    whole, body, lead, unit, trail = form
+    at = text.find(body)
+    while at != -1:
+        start = at - lead
+        if lead and (start < 0 or not text.startswith(whole, start)):
+            at = text.find(body, at + 1)
+            continue
+        if lead and unit > 1:
+            before = start
+            while before >= unit and text.startswith("\\" * unit, before - unit):
+                before -= unit
+            if before and text[before - 1] == "\\":
+                start = at
+        yield start, at + len(body)
+        at = text.find(body, at + len(body) - trail)
 
 
 class Masker:
@@ -53,33 +105,79 @@ class Masker:
 
     def __init__(self, secret_values: Iterable[str]) -> None:
         self._lock = threading.Lock()
+        self.secrets: list[str] = []  # the values that have forms
         self.forms: list[str] = []
-        self._extend(form for value in secret_values for form in _forms(value))
+        self._plain: list[str] = []  # the forms without a backslash
+        # Per secret: its `_pieces` and its JSON forms.
+        self._groups: list[tuple[tuple[str, ...], list[_Form]]] = []
+        self._others: list[str] = []  # URL, base64 and line forms: no escapes to line up
+        self._extend(secret_values)
 
     def add(self, value: str) -> None:
         """One more secret, which a driver made while its step runs (docs/10 · Secrets)."""
-        self._extend(_forms(value))
+        self._extend([value])
 
-    def _extend(self, forms: Iterable[str]) -> None:
+    def _extend(self, values: Iterable[str]) -> None:
         with self._lock:
-            # Longest first, so a form that contains another is replaced whole. A new list: other
-            # threads may be masking with the old one.
-            self.forms = sorted({*self.forms, *forms}, key=len, reverse=True)
+            secrets, forms, groups = dict.fromkeys(self.secrets), set(self.forms), [*self._groups]
+            plain_others = set(self._others)
+            for value in values:
+                if len(value) < MIN_SECRET_LENGTH or value in secrets:
+                    continue
+                secrets[value] = None
+                nested, others = _json_forms(value), _other_forms(value)
+                forms |= nested.keys() | others
+                json_forms = [_form(text, unit) for text, unit in nested.items()]
+                groups.append((_pieces(value), json_forms))
+                plain_others |= others
+            # New lists: other threads may be masking with the old ones. Longest first.
+            self.secrets = list(secrets)
+            self.forms = sorted(forms, key=len, reverse=True)
+            self._plain = [form for form in self.forms if "\\" not in form]
+            self._groups = groups
+            self._others = list(plain_others)
 
     def __bool__(self) -> bool:
         return bool(self.forms)
 
     def mask(self, text: str) -> str:
-        # Each level of nesting doubles the backslashes. `run` grows until the text does not
-        # have that many side by side; a form that has them cannot be in the text, so there
-        # is no search for it.
-        run = "\\\\"
-        while run in text:
-            run += run
-        for form in self.forms:
-            if run not in form:
+        if "\\" not in text:  # no escapes, so there is nothing to line up
+            for form in self._plain:
                 text = text.replace(form, MASK)
-        return text
+            return text
+        # All places are found in the text as it came, then masked together: replacing one
+        # form first would hide from another what stands beside it.
+        # Only the forms that are in the text get the slower look at their neighbours.
+        there = [_form(other) for other in self._others if other in text]
+        run = ""
+        for pieces, forms in self._groups:
+            if pieces[0] in text or (len(pieces) > 1 and pieces[1] in text):
+                if not run:  # grows until the text does not have that many side by side
+                    run = "\\\\"
+                    while run in text:
+                        run += run
+                there += [f for f in forms if run not in f.text and f.body in text]
+        if not there:
+            return text
+        found = [span for form in there for span in _spans(text, form)]
+        if not found:
+            return text
+        found.sort()
+        parts: list[str] = []
+        done = 0
+        start, end = found[0]
+        for next_start, next_end in found[1:]:
+            if next_start < end:
+                more = text[end:next_end]
+                # A quotation mark just after a masked secret closes a text: a secret that
+                # ends in one and lies inside a longer one does not take it.
+                if '"' not in more or more.strip('\\"'):
+                    end = max(end, next_end)
+            else:
+                parts += (text[done:start], MASK)
+                done, start, end = end, next_start, next_end
+        parts += (text[done:start], MASK, text[end:])
+        return "".join(parts)
 
     def mask_json(self, obj: Any) -> tuple[Any, bool]:
         """Mask every string in a JSON value, keys included. Reports whether anything changed."""

@@ -1,6 +1,7 @@
 import base64
 import itertools
 import json
+import random
 from urllib.parse import quote
 
 import pytest
@@ -128,3 +129,57 @@ def test_nested_forms_are_replaced_longest_first() -> None:
     masker = Masker(["abc\\"])
     assert masker.forms == sorted(masker.forms, key=len, reverse=True)
     assert masker.mask("abc" + "\\" * 8) == "***"
+
+
+def test_a_backslash_beside_a_secret_keeps_the_json_whole() -> None:
+    masker = Masker(["étoile12"])
+    assert masker.mask(json.dumps("C:\\étoile12")) == json.dumps("C:\\***")
+
+
+@pytest.mark.parametrize(
+    ("secrets", "value"),
+    [
+        (["KQXZ\\", "\\WJVV"], "KQXZ\\\\WJVV"),
+        (['"KQXZ\\'], '\\"KQXZ\\"KQXZ\\\\'),
+        (["\\KQXZ\\"], "\\KQXZ\\\\KQXZ\\"),
+    ],
+)
+def test_secrets_that_touch_are_all_masked(secrets: list[str], value: str) -> None:
+    for levels in NESTED:
+        masked: str = Masker(secrets).mask(_nest(value, levels))
+        for _ in levels:
+            masked = json.loads(masked)["body"]
+        assert not set("KQXZWJV") & set(masked), (levels, masked)
+
+
+def test_random_secrets_and_neighbours() -> None:
+    chance = random.Random(3)
+    pieces = ['"', "\\", "\\\\", "é", "\U0001f600", "\n", "\t", "%41", "/", "\\n"]
+    beside = ["", "a", "\\", "\\\\", '"', "\n", "é", " "]
+    letters = "KQZXJVW"
+
+    def secret() -> str:
+        parts = [
+            chance.choice(pieces) if chance.random() < 0.5 else chance.choice(letters) * 2
+            for _ in range(chance.randint(2, 6))
+        ]
+        return "".join([chance.choice(letters) * 2, *parts][chance.randint(0, 1) :])
+
+    for _ in range(1500):
+        secrets = [s for s in (secret(), secret()) if len(s) >= 4 and set(s) & set(letters)]
+        if not secrets:
+            continue
+        value = chance.choice(beside)
+        for _ in range(3):
+            value += chance.choice(secrets) + chance.choice(beside) * chance.randint(0, 2)
+        levels = chance.choice(NESTED)
+        masked: str = Masker(secrets).mask(_nest(value, levels))
+        for _ in levels:
+            masked = json.loads(masked)["body"]  # it still parses
+        assert not set(letters) & set(masked), (secrets, value, levels, masked)
+
+
+def test_a_secret_without_ascii_letters_is_masked_however_it_is_written() -> None:
+    for secret in ["пароль", "\U0001f600\U0001f601\U0001f602\U0001f603", '""\\\\""']:
+        for levels in NESTED:
+            assert Masker([secret]).mask(_nest(secret, levels)) == _nest("***", levels)

@@ -30,7 +30,9 @@ Not masked:
 - JSON that another program escapes differently, for example `\/` for `/`, or capital letters in `\u00E9`.
 - Other encodings, for example hex, HTML entities, compressed text, or base64 or URL encoding of a longer text that holds the secret.
 - A secret cut in two, for example split over two records or shortened.
-- One line of a multi-line secret, if JSON or another encoding changes that line. The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
+- One line of a multi-line secret, if JSON or another encoding changes that line.
+
+The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
 
 ## Untrusted data
 
