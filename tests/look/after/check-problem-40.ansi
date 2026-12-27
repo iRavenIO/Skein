@@ -1,0 +1,21 @@
+[31mfailed[0m   [1mbroken/words.skein:3:3[0m  [2mP002[0m
+         no THEN step matches 'the
+         letter for ann is written'
+         Closest patterns:
+           the letter to {name}
+             is written
+           the total of {count} orders
+             is made
+           the parcel to {name}
+             is sent
+         [2mEach step line is the sentence[0m
+         [2mof one step.[0m
+
+[31mfailed[0m   [1mbroken/words.skein:5:3[0m  [2mD001[0m
+         no line produces letter
+         Read an output of a line, named
+         by AS or by the step name.
+         [2mA line can read only what an[0m
+         [2mearlier line gave.[0m
+
+[1m[31mfailed[0m[0m   2 problems in 1 file

@@ -1,0 +1,9 @@
+flows/orders.skein  2 scenarios, 4 lines
+
+ok       line  3  the orders of {input.file}                               0.5 s
+         read 3 orders
+
+paused   1 line in 0.6 s
+         see it with: skein show 20261224-215740-2156
+
+Enter next line   c to the end   s show the line   q quit

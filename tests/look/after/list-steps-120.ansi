@@ -1,0 +1,13 @@
+[2mkeyword[0m    [2msentence[0m                                 [2mwhat it does[0m
+START      every {interval:duration}                [2mThe flow is meant to run again and again, with this time between tw…[0m
+START      every day at {time}                      [2mThe flow is meant to run once a day, in the time zone of the projec…[0m
+START      an order for {what} comes in             [2mOnly for what is asked for.[0m
+THEN       the letter to {name} is written          [2mWrite one letter.[0m
+GIVEN      the orders of {file:file}                [2mRead one name from each line.[0m
+THEN       the parcel to {name} is sent             [2mSend a parcel. It is not safe to do it twice.[0m
+WHEN       pick {value:json}                        [2mTake one value, such as a field of a row, so that routes and later…[0m
+WHEN       the total of {count:int} orders is made  [2mTen for each order.[0m
+WAIT       until {name} says yes in {file}          [2mThe answer is in a file.[0m
+OTHERWISE  the letter is written by hand            [2mA person writes it.[0m
+OTHERWISE  the line is done again                   [2mAfter a lost answer the line stays failed in this run, and the next…[0m
+OTHERWISE  the line is skipped                      [2mThe line counts as skipped, with its failure as the reason, and the…[0m

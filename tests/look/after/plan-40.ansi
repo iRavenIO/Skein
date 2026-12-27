@@ -1,0 +1,37 @@
+[1mflows/orders.skein[0m  [2minputs: file[0m
+
+line  3  GIVEN the orders
+         of {input.file}
+         [2mname orders, runs on local[0m
+
+line  5  WHEN the total of
+         {orders.count} orders is made
+         [2mname total, runs on local[0m
+
+line  9  RUN a letter for each customer
+         [Write letters]
+         [2mname letters, runs on local[0m
+
+line 11  RETURN {letters.results} AS
+         [letters] AND {total.total}
+         AS [total]
+         [2mruns on local[0m
+
+line 14  THEN the letter to {name}
+         is written
+         [2mname letter, runs on local[0m
+
+line 16  RETURN {letter.letter}
+         [2mruns on local[0m
+
+line 22  FAIL "more than 5 orders"
+         [2mruns on local[0m
+
+[1m[31mfailed[0m[0m   [1mflows/orders.skein:3:3[0m  [2mP012[0m
+         input file was not given
+         [2mA line of the flow reads[0m
+         [2mthis input.[0m
+         [2mrun it with:[0m
+
+skein run flows/orders.skein \
+  --input file=<value>

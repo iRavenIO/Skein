@@ -1,0 +1,1 @@
+{"binding": "model", "capability": "ask", "started": "2026-12-22T05:49:34.186Z", "duration_s": 0.001319, "outcome": "ok", "kind": null, "retries": 0, "dropped": [], "input_tokens": null, "output_tokens": null, "extra": {}, "line": 8, "branch": null, "span_id": "b025955f20e58b6d", "parent_span_id": "82dddd621ac31163"}

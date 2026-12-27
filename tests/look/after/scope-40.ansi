@@ -1,0 +1,10 @@
+[2mname[0m              [2mwhat it is[0m
+{orders.count}    [2mint[0m
+{orders.names}    [2mlist[0m
+{total.total}     [2mint[0m
+[large]           [2mcode of total[0m
+{name}            [2mPER variable[0m
+{input.file}      [2minput of the flow[0m
+{config.channel}  [2mstr[0m
+[Write letters]   [2moutline[0m
+[Large order]     [2mscenario[0m

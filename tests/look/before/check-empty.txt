@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/data:1:1: no flow files found
+  Give an existing flow file or folder.
+--- error stream
+--- end

@@ -1,0 +1,8 @@
+exit: 2
+--- output
+<folder>/shop/broken/words.skein:3:3: no THEN step matches 'the letter for ann is written'
+  Closest patterns: the letter to {name} is written; the total of {count} orders is made; the parcel to {name} is sent
+<folder>/shop/broken/words.skein:5:3: no line produces letter
+  Read an output of a line, named by AS or by the step name.
+--- error stream
+--- end

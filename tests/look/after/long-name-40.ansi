@@ -1,0 +1,12 @@
+[1mflows/send-the-monthly-statement-of-[0m
+[1maccount-to-every-customer-who-asked-for-[0m
+[1mit-on-paper.skein[0m  [2m2 lines[0m
+
+[32mok[0m       line 3                    [2m0.3 s[0m
+         the parcel 1 is on the table
+[32mok[0m       line 4                    [2m0.5 s[0m
+         the parcel 1 has its label
+
+[1m[32mpassed[0m[0m   2 lines in 0.8 s
+         [2msee it with:[0m
+         skein show 20261224-215835-6d80

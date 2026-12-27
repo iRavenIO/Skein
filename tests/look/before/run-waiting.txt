@@ -1,0 +1,13 @@
+exit: 3
+--- output
+scenario: (root)
+line 3: GIVEN the orders of data/orders.txt
+orders | read 3 orders
+line 5: WAIT until Mira says yes in {input.answer}
+Run paused (exit status 3)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+--- error stream
+--- end

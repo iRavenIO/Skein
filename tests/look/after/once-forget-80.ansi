@@ -1,0 +1,6 @@
+[2mstate[0m    [2mhash[0m      [2mkey[0m                                 [2mrun[0m          [2mwritten[0m
+found    [2ma5923803[0m  shop / Send a parcel once / parcel  [2m034330-84a8[0m  [2m25 Dec 03:43[0m
+                   / ann
+
+Nothing is removed.
+[2mremove it with:[0m skein once forget a5923803 --yes

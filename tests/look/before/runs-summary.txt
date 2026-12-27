@@ -1,0 +1,7 @@
+exit: 0
+--- output
+run                   flow               status  exit  time   calls  errors  tokens  failed
+<run 1>  flows/greet.skein  passed  0     <n> s  0      0       -       0
+<run 2>  flows/greet.skein  failed  1     <n> s  0      0       -       0
+--- error stream
+--- end

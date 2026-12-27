@@ -1,0 +1,111 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: GIVEN the orders of data/orders.txt
+orders | read 3 orders
+line 5: WAIT until Mira says yes in {input.answer}
+line 7: THEN the parcel to ann is sent
+line 11: RETURN {parcel.parcel}
+Run passed (exit status 0)
+  path: (root)
+  executions: 4, retries: 0
+  metrics: driver_calls 1
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "shop@example.com to ann"
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+line 7: RETURN {letter.letter}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 2>
+  returned value: "Dear ann"
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+line 7: THEN the letter to ann is written
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 3>
+scenario: (root)
+service desk: started
+line 6: THEN the letter to ann is written
+service desk: stopped
+Run passed (exit status 0)
+  path: (root)
+  executions: 1, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 4>
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+line 5: RETURN {greeting.letter}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 5>
+  returned value: "Dear ann"
+scenario: (root)
+line 3: GIVEN the orders of {input.file}
+orders | read 3 orders
+line 5: WHEN the total of {orders.count} orders is made
+line 9: RUN a letter for each customer [Write letters]
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+line 11: RETURN {letters.results} AS [letters] AND {total.total} AS [total]
+Run passed (exit status 0)
+  path: (root) > Write letters > Write letters > Write letters
+  executions: 10, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 6>
+  returned letters: ["Dear ann", "Dear bob", "Dear cas"]
+  returned total: 30
+scenario: (root)
+line 3: THEN the parcel to {input.name} is sent
+line 7: RETURN {parcel.parcel}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: driver_calls 1
+  folder: <folder>/shop/.runs/<run 7>
+  returned value: "shop@example.com to ann"
+line 3: START an order for tea comes in
+scenario: (root)
+line 4: THEN the letter to ann is written
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 8>
+scenario: (root)
+line 3: GIVEN the orders of data/orders.txt
+orders | read 3 orders
+line 5: RUN a letter for each customer [Write letters]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:1]
+line 12: RETURN {letter.letter} [5:1]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:2]
+line 12: RETURN {letter.letter} [5:2]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:3]
+line 12: RETURN {letter.letter} [5:3]
+line 7: RETURN {letters.results}
+Run passed (exit status 0)
+  path: (root) > Write letters > Write letters > Write letters
+  executions: 9, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 9>
+  parallel: Write letters (line 5) 3 passes, at most 1 at once, <n> s saved
+  returned value: ["Dear ann", "Dear bob", "Dear cas"]
+--- error stream
+--- end

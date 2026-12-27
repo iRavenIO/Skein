@@ -1,0 +1,17 @@
+exit: 0
+--- output
+usage: python -m skein.worker [-h] [--project PROJECT] --store STORE
+                              [--access {direct,sync}] [--job JOB]
+                              [job_id]
+
+positional arguments:
+  job_id                the form of 0.7: the id of the job
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT     the project folder; else SKEIN_PROJECT_ROOT
+  --store STORE         the URL of the run store
+  --access {direct,sync}
+  --job JOB             the folder of the job in the store: <run id>/steps/…
+--- error stream
+--- end

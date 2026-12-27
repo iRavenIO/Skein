@@ -1,0 +1,26 @@
+flows/together.skein
+1 scenario, 3 lines
+
+ok       line  3                   0.6 s
+         the orders of data/orders.txt
+         read 3 orders
+ok       line  5                   1.9 s
+         RUN a letter for each customer
+         [Write letters]
+ok       line 10                   0.6 s
+           the letter to {name}
+           is written  Write letters 1
+ok       line 10                   0.8 s
+           the letter to {name}
+           is written  Write letters 2
+ok       line 10                   0.5 s
+           the letter to {name}
+           is written  Write letters 3
+
+passed   3 lines in 2.5 s
+         parallel: line 5, 3 passes, 1
+         at once, 0.0 s saved
+         returned value: ["Dear ann",
+         "Dear bob", "Dear cas"]
+         see it with:
+         skein show 20261224-215728-c02b

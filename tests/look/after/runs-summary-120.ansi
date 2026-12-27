@@ -1,0 +1,3 @@
+[2mstate[0m    [2mrun[0m                   [2mflow[0m               [2mcalls[0m  [2merrors[0m  [2mtokens[0m   [2mtime[0m
+[32mpassed[0m   [2m20261224-215809-faff[0m  [1mflows/greet.skein[0m      0       0       -  [2m0.2 s[0m
+[31mfailed[0m   [2m20261224-215810-832c[0m  [1mflows/greet.skein[0m      0       0       -  [2m0.3 s[0m

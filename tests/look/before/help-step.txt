@@ -1,0 +1,14 @@
+exit: 0
+--- output
+usage: skein step [-h] [--input INPUT] [--env ENV] [--root FOLDER] line
+
+positional arguments:
+  line
+
+options:
+  -h, --help     show this help message and exit
+  --input INPUT
+  --env ENV
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

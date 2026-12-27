@@ -1,0 +1,26 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: GIVEN the orders of {input.file}
+orders | read 3 orders
+line 5: WHEN the total of {orders.count} orders is made
+line 9: RUN a letter for each customer [Write letters]
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+scenario: Write letters
+line 14: THEN the letter to {name} is written
+line 16: RETURN {letter.letter}
+line 11: RETURN {letters.results} AS [letters] AND {total.total} AS [total]
+Run passed (exit status 0)
+  path: (root) > Write letters > Write letters > Write letters
+  executions: 10, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned letters: ["Dear ann", "Dear bob", "Dear cas"]
+  returned total: 30
+--- error stream
+--- end

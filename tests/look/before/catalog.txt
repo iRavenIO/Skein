@@ -1,0 +1,228 @@
+exit: 0
+--- output
+# Steps
+
+## Start
+
+### every
+
+    START every {interval:duration}
+
+The flow is meant to run again and again, with this time between two starts.
+
+| Parameter | Type | Description |
+|---|---|---|
+| interval | duration | the time between two starts, 1 minute or more |
+
+Outputs: none
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `skein.builtin.start:Every`
+
+### every_day
+
+    START every day at {time}
+
+The flow is meant to run once a day, in the time zone of the project.
+
+| Parameter | Type | Description | Rules |
+|---|---|---|---|
+| time | str | the time of the day, from 00:00 to 23:59 | required\|regex:([01]\d\|2[0-3]):[0-5]\d |
+
+Outputs: none
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `skein.builtin.start:EveryDay`
+
+### order
+
+    START an order for {what} comes in
+
+Only for what is asked for.
+
+| Parameter | Type | Description |
+|---|---|---|
+| what | str | what the flow packs |
+
+Outputs: none
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:order`
+
+## Task
+
+### letter
+
+    THEN the letter to {name} is written
+
+Write one letter.
+
+| Parameter | Type | Description |
+|---|---|---|
+| name | str |  |
+
+| Output | Type |
+|---|---|
+| letter | str |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:letter`
+
+### orders
+
+    GIVEN the orders of {file:file}
+
+Read one name from each line.
+
+| Parameter | Type | Description |
+|---|---|---|
+| file | file |  |
+
+| Output | Type |
+|---|---|
+| count | int |
+| names | list |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:orders`
+
+### parcel
+
+    THEN the parcel to {name} is sent
+
+Send a parcel. It is not safe to do it twice.
+
+| Parameter | Type | Description |
+|---|---|---|
+| name | str |  |
+
+| Output | Type |
+|---|---|
+| parcel | str |
+
+- Codes: 0 ok, 1 failed
+- Drivers: post (send)
+- Key of a bare `ONCE`: `{name}`
+- Safe: no
+- Id: `_skein_project_<hash>:parcel`
+
+### pick
+
+    WHEN pick {value:json}
+
+Take one value, such as a field of a row, so that routes and later lines can read it.
+
+| Parameter | Type | Description |
+|---|---|---|
+| value | json |  |
+
+| Output | Type |
+|---|---|
+| value | any |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `skein.builtin.pick:Pick`
+
+### total
+
+    WHEN the total of {count:int} orders is made
+
+Ten for each order.
+
+| Parameter | Type | Description |
+|---|---|---|
+| count | int |  |
+
+| Output | Type |
+|---|---|
+| total | int |
+
+- Codes: 0 ok, 1 failed, 3 large
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:total`
+
+## Wait
+
+### says_yes
+
+    WAIT until {name} says yes in {file}
+
+The answer is in a file.
+
+| Parameter | Type | Description |
+|---|---|---|
+| name | str |  |
+| file | str |  |
+
+| Output | Type |
+|---|---|
+| answer | str |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:says_yes`
+
+## Otherwise
+
+### by_hand
+
+    OTHERWISE the letter is written by hand
+
+A person writes it.
+
+Parameters: none
+
+| Output | Type |
+|---|---|
+| letter | str |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:by_hand`
+
+### the_line_is_done_again
+
+    OTHERWISE the line is done again
+
+After a lost answer the line stays failed in this run, and the next run does it again. The thing may then happen twice. Only under a line with ONCE.
+
+Parameters: none
+
+Outputs: none
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `skein.builtin.otherwise:LineIsDoneAgain`
+
+### the_line_is_skipped
+
+    OTHERWISE the line is skipped
+
+The line counts as skipped, with its failure as the reason, and the flow goes on.
+
+Parameters: none
+
+Outputs: none
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `skein.builtin.otherwise:LineIsSkipped`
+--- error stream
+--- end

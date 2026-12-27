@@ -1,0 +1,16 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/together.skein · passed · <n> s
+inputs: none
+returned value: ["Dear ann", "Dear bob", "Dear cas"]
+
+  #  line  key                   step    status  tries  time   outputs
+
+branch root · <clock> to <clock> · done in <n> s · 5 lines
+  1  3     orders                orders  passed  1      <n> s  count: 3, names: ["ann", "bob", "cas"]
+  2  5     letters               RUN     passed  -      <n> s  3 passes, 0 failed
+
+branch 5:1 · Write letters, pass 1 (line 5 of root) · <clock> to <clock> · done in <n> s · 1 lines
+  3  10    write_letters.letter  letter  passed  1      <n> s  letter: "Dear ann"
+--- error stream
+--- end

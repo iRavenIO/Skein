@@ -1,0 +1,6 @@
+exit: 2
+--- output
+changed flows/greet.skein: line 6
+not changed: flows/greet.skein:9: two WITH lines under 'THEN the two write together', a step not known here; a WITH line needs a `using` sentence of the step to say which gets which
+--- error stream
+--- end

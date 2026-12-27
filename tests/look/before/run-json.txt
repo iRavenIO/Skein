@@ -1,0 +1,33 @@
+exit: 0
+--- output
+{
+  "run_id": "<run 1>",
+  "feature": "flows/greet.skein",
+  "status": "passed",
+  "exit_status": 0,
+  "folder": "<folder>/shop/.runs/<run 1>",
+  "returns": {
+    "value": "Dear ann"
+  },
+  "totals": {
+    "calls": 0,
+    "errors": {},
+    "retries": 0,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "failure": null,
+  "settled": [],
+  "problems": []
+}
+--- error stream
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+line 5: RETURN {greeting.letter}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "Dear ann"
+--- end

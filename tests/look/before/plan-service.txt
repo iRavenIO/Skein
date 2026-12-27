@@ -1,0 +1,10 @@
+exit: 0
+--- output
+6: THEN the letter to ann is written -> _skein_project_<hash>:letter
+Required inputs: none
+Placement: line | step | executor instance | tags | settings
+6 | letter | local | - | {}
+Services: line | name | contract | executor instance | tags | settings
+4 | desk | skein.testing.services:Echo | local | - | {}
+--- error stream
+--- end

@@ -1,0 +1,18 @@
+exit: 0
+--- output
+[
+  {
+    "run_id": "<run 1>",
+    "feature": "flows/greet.skein",
+    "status": "passed",
+    "exit_status": 0,
+    "seconds": <n>,
+    "calls": 0,
+    "errors": {},
+    "input_tokens": null,
+    "output_tokens": null,
+    "failed_passes": 0
+  }
+]
+--- error stream
+--- end

@@ -1,0 +1,11 @@
+FLOW: Ask before a parcel is sent
+
+  GIVEN the orders of data/orders.txt
+    AS [orders]
+  WAIT until Mira says yes in {input.answer}
+    AS [answer]
+  THEN the parcel to ann is sent
+    AS [parcel]
+    WITH the post of the shop [mail]
+    ONCE for this customer
+  RETURN {parcel.parcel}

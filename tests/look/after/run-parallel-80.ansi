@@ -1,0 +1,13 @@
+[1mflows/together.skein[0m  [2m1 scenario, 3 lines[0m
+
+[32mok[0m       line  3  the orders of data/orders.txt                            [2m0.7 s[0m
+         [2mread 3 orders[0m
+[32mok[0m       line  5  RUN a letter for each customer [Write letters]           [2m2.2 s[0m
+[32mok[0m       line 10    the letter to {name} is written  [2mWrite letters 1[0m       [2m0.7 s[0m
+[32mok[0m       line 10    the letter to {name} is written  [2mWrite letters 2[0m       [2m0.9 s[0m
+[32mok[0m       line 10    the letter to {name} is written  [2mWrite letters 3[0m       [2m0.5 s[0m
+
+[1m[32mpassed[0m[0m   3 lines in 2.8 s
+         [2mparallel: line 5, 3 passes, 1 at once, 0.0 s saved[0m
+         [2mreturned value:[0m ["Dear ann", "Dear bob", "Dear cas"]
+         [2msee it with:[0m skein show 20261224-215728-7ce6

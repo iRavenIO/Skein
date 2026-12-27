@@ -1,0 +1,8 @@
+exit: 2
+--- output
+--- error stream
+usage: python -m skein.worker [-h] [--project PROJECT] --store STORE
+                              [--access {direct,sync}] [--job JOB]
+                              [job_id]
+python -m skein.worker: error: --job needs the folder of a job: <run id>/steps/…
+--- end

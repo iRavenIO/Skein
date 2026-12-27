@@ -1,0 +1,5 @@
+exit: 0
+--- output
+the result cache is empty
+--- error stream
+--- end

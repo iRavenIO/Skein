@@ -1,0 +1,6 @@
+exit: 2
+--- output
+changed flows/greet.skein: line 3, 4
+not changed: flows/note.skein:1: @needs:gpu: no line stands below it
+--- error stream
+--- end

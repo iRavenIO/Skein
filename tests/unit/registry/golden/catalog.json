@@ -1,0 +1,662 @@
+[
+  {
+    "id": "skein.builtin.start:Every",
+    "name": "every",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "every {interval:duration}",
+    "description": "The flow is meant to run again and again, with this time between two starts.",
+    "params": [
+      {
+        "name": "interval",
+        "type": "duration",
+        "description": "the time between two starts, 1 minute or more",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.start:EveryDay",
+    "name": "every_day",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "every day at {time}",
+    "description": "The flow is meant to run once a day, in the time zone of the project.",
+    "params": [
+      {
+        "name": "time",
+        "type": "str",
+        "description": "the time of the day, from 00:00 to 23:59",
+        "rules": "required|regex:([01]\\d|2[0-3]):[0-5]\\d"
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.merge_request_opened:merge_request_opened",
+    "name": "merge_request_opened",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "a merge request is opened in {repo}",
+    "description": "Match a pipeline for a newly opened merge request.",
+    "params": [
+      {
+        "name": "repo",
+        "type": "str",
+        "description": "the repository path, for example group/app",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "START a merge request is opened in group/app"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.assign:assign",
+    "name": "assign",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "assign {n:int} reviewers from {group}",
+    "description": "Assign generated sample reviewers to merge request 42.",
+    "params": [
+      {
+        "name": "n",
+        "type": "int",
+        "description": "how many reviewers to assign",
+        "rules": ""
+      },
+      {
+        "name": "group",
+        "type": "str",
+        "description": "the group the reviewers come from",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "reviewers": "list[str]"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "assign_reviewers"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN assign 2 reviewers from platform"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.checklist:checklist",
+    "name": "checklist",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "post the checklist on {mr:int}",
+    "description": "Post a checklist from a data table (columns item and state) on a merge request.",
+    "params": [
+      {
+        "name": "mr",
+        "type": "int",
+        "description": "the merge request number",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "items": "int"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "post_note"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": false,
+    "examples": [
+      "THEN post the checklist on 42"
+    ],
+    "table": true
+  },
+  {
+    "id": "skein_sample.steps.classify:classify",
+    "name": "classify",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "classify the risk of {diff:file} as {levels:list}",
+    "description": "Classify a patch into one of the supplied risk levels.",
+    "params": [
+      {
+        "name": "diff",
+        "type": "file",
+        "description": "the patch to read",
+        "rules": ""
+      },
+      {
+        "name": "levels",
+        "type": "list",
+        "description": "the allowed labels, lowest first",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "risk": "str",
+      "reason": "str"
+    },
+    "output_rules": {},
+    "codes": {
+      "2": "high_risk"
+    },
+    "drivers": {
+      "model": [
+        "classify"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN classify the risk of {collect.diff} as low, medium, high"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.collect:collect",
+    "name": "collect",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "collect the changed files of {mr:int}",
+    "description": "Collect changed paths and the merge request patch.",
+    "params": [
+      {
+        "name": "mr",
+        "type": "int",
+        "description": "the merge request number",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "files": "list[str]",
+      "diff": "File"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "changed_files",
+        "diff"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN collect the changed files of 42"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.comment:Comment",
+    "name": "comment",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "comment {text} on {mr:int}",
+    "description": "Post a note on a merge request.",
+    "params": [
+      {
+        "name": "text",
+        "type": "str",
+        "description": "what the note says",
+        "rules": ""
+      },
+      {
+        "name": "mr",
+        "type": "int",
+        "description": "the merge request number",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "gitlab": [
+        "post_note"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": false,
+    "examples": [
+      "THEN comment looks good on 42"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.fix:fix",
+    "name": "fix",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "fix the failing checks",
+    "description": "Write the model's scripted sample fix.",
+    "params": [],
+    "outputs": {
+      "patch": "File"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "model": [
+        "propose_fix"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN fix the failing checks"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.judge:judge",
+    "name": "judge",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "judge the fix with the rubric",
+    "description": "Judge the scripted sample fix against the doc-string rubric.",
+    "params": [],
+    "outputs": {
+      "reason": "str"
+    },
+    "output_rules": {},
+    "codes": {
+      "2": "rejected"
+    },
+    "drivers": {
+      "model": [
+        "judge"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN judge the fix with the rubric"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.list_checks:list_checks",
+    "name": "list_checks",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "list the checks in {f:file}",
+    "description": "Read a YAML list of checks.",
+    "params": [
+      {
+        "name": "f",
+        "type": "file",
+        "description": "the YAML file that lists the checks",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "checks": "list[str]"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN list the checks in checks.yaml"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.notify:notify",
+    "name": "notify",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "notify the channel {channel} about {text}",
+    "description": "Post a notification about the named workflow failure.",
+    "params": [
+      {
+        "name": "channel",
+        "type": "str",
+        "description": "the channel to post in",
+        "rules": ""
+      },
+      {
+        "name": "text",
+        "type": "str",
+        "description": "what to tell it",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "chat": [
+        "post"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": false,
+    "examples": [
+      "THEN notify the channel ops about the failed run"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.pick:Pick",
+    "name": "pick",
+    "keyword": "When",
+    "kind": "task",
+    "pattern": "pick {value:json}",
+    "description": "Take one value, such as a field of a row, so that routes and later lines can read it.",
+    "params": [
+      {
+        "name": "value",
+        "type": "json",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "value": "any"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.score:score",
+    "name": "score",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "score the check {check}",
+    "description": "Score one readiness check.",
+    "params": [
+      {
+        "name": "check",
+        "type": "str",
+        "description": "the check to score",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "value": "int"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "model": [
+        "score"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN score the check tests"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.sum:sum",
+    "name": "sum",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "sum {values:json}",
+    "description": "Sum the scores returned by the check passes.",
+    "params": [
+      {
+        "name": "values",
+        "type": "json",
+        "description": "a JSON list of whole numbers",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "total": "int"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "THEN sum [1, 2, 3]"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.wait_duration:WaitDuration",
+    "name": "wait_duration",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "{d:duration}",
+    "description": "Wait for the supplied duration.",
+    "params": [
+      {
+        "name": "d",
+        "type": "duration",
+        "description": "how long to wait",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "WAIT 2s"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.wait_file:wait_file",
+    "name": "wait_file",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "until {f} exists",
+    "description": "Wait until the named file appears.",
+    "params": [
+      {
+        "name": "f",
+        "type": "str",
+        "description": "the path of the file",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "WAIT until ready.txt exists"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.wait_for_approval:WaitForApproval",
+    "name": "wait_for_approval",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "for approval from {user}",
+    "description": "Ask a person to approve and wait for the answer.",
+    "params": [
+      {
+        "name": "user",
+        "type": "str",
+        "description": "the person who must approve",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "approved_by": "str"
+    },
+    "output_rules": {},
+    "codes": {
+      "2": "rejected"
+    },
+    "drivers": {
+      "chat": [
+        "ask_approval",
+        "approval_state"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "WAIT for approval from lead"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.watch_budget:watch_budget",
+    "name": "watch_budget",
+    "keyword": "Watch",
+    "kind": "watch",
+    "pattern": "the budget before each step",
+    "description": "Stop the run when its token budget is used up.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "WATCH the budget before each step"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein_sample.steps.watch_steps:watch_steps",
+    "name": "watch_steps",
+    "keyword": "Watch",
+    "kind": "watch",
+    "pattern": "every step",
+    "description": "Log each completed step event.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [
+      "WATCH every step"
+    ],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.otherwise:LineIsDoneAgain",
+    "name": "the_line_is_done_again",
+    "keyword": "Otherwise",
+    "kind": "otherwise",
+    "pattern": "the line is done again",
+    "description": "After a lost answer the line stays failed in this run, and the next run does it again. The thing may then happen twice. Only under a line with ONCE.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.otherwise:LineIsSkipped",
+    "name": "the_line_is_skipped",
+    "keyword": "Otherwise",
+    "kind": "otherwise",
+    "pattern": "the line is skipped",
+    "description": "The line counts as skipped, with its failure as the reason, and the flow goes on.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  }
+]

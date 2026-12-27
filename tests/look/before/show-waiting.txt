@@ -1,0 +1,10 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/approve.skein · paused (exit 3) · <n> s
+inputs: answer
+
+  #  line  key     step      status  tries  time   outputs
+  1  3     orders  orders    passed  1      <n> s  count: 3, names: ["ann", "bob", "cas"]
+  2  5     answer  says_yes  passed  1      <n> s
+--- error stream
+--- end

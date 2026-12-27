@@ -1,0 +1,9 @@
+found    shop / Send a parcel once /
+         parcel / ann
+         [2mhash a5923803[0m
+         [2mrun 20261225-034331-9561[0m
+         [2mwritten 25 Dec 03:43[0m
+
+Nothing is removed.
+[2mremove it with:[0m
+skein once forget a5923803 --yes

@@ -1,0 +1,10 @@
+FLOW: Greet
+
+  @needs:gpu
+  THEN the letter to ann is written
+    AS [letter]
+    WITH post = mail
+
+  THEN the two write together
+    WITH writer = one
+    WITH judge = two

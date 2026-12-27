@@ -1,0 +1,13 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: THEN the parcel to {input.name} is sent
+line 7: RETURN {parcel.parcel}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "shop@example.com to ann"
+--- error stream
+--- end

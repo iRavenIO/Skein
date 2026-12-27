@@ -1,0 +1,6 @@
+exit: 2
+--- output
+features/ cannot be renamed: flows/ exists
+nothing was changed
+--- error stream
+--- end

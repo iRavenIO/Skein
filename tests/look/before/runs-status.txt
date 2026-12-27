@@ -1,0 +1,5 @@
+exit: 0
+--- output
+<run 1> | <folder>/shop/flows/greet.skein | failed | <time> | -
+--- error stream
+--- end

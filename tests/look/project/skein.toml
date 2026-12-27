@@ -1,0 +1,24 @@
+[project]
+name = "shop"
+
+[config]
+channel = "orders"
+
+[use]
+steps = ["steps/"]
+
+[drivers.mail]
+use = "post:PostImpl"
+
+[drivers.quiet]
+use = "post:QuietImpl"
+
+[drivers.fallen]
+extends = "mail"
+
+[executors.local]
+type = "local"
+
+[services.desk]
+use = "skein.testing:EchoService"
+port = 18937

@@ -1,0 +1,32 @@
+# flows/route-new-mr.skein
+FLOW: Route new merge requests
+  REQUIRES the internal network [network:internal]
+  Sends each new merge request to the right reviewers.
+
+  BACKGROUND:
+    WATCH every step
+    WATCH the budget before each step
+    ON the run has [failed]
+      GO and tell the team [Report the failure]
+
+  SCENARIO: Main
+    START a merge request is opened in {input.repo}
+    THEN collect the changed files of {input.mr_iid}
+      AS [collect]
+      RETRY 5 TIMES EVERY 10 s
+    AND classify the risk of {collect.diff} as low, medium, high
+      ON a change with a [high_risk]
+        GO to a person [Ask for approval]
+    GO and find reviewers [Assign reviewers]
+
+  SCENARIO: Ask for approval
+    WAIT for approval from {config.owners.lead}
+      TIMEOUT 2 h
+    GO and find reviewers [Assign reviewers]
+
+  SCENARIO: Assign reviewers
+    THEN assign 2 reviewers from {config.gitlab.group}
+    AND comment {classify.reason} on {input.mr_iid}
+
+  SCENARIO: Report the failure
+    THEN notify the channel {config.team.channel} about {run.failure.step}

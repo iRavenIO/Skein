@@ -1,0 +1,9 @@
+[1mflows/sentence.skein[0m  [2m2 lines[0m
+
+[32mok[0m       line 3  the parcel 1 is on the table                              [2m0.2 s[0m
+[32mok[0m       line 4  the parcels of the winter sale are packed in brown        [2m0.3 s[0m
+                 paper with a card in each of them, and stand in the
+                 hall beside the door where the driver sees them
+
+[1m[32mpassed[0m[0m   2 lines in 0.5 s
+         [2msee it with:[0m skein show 20261224-215843-b944

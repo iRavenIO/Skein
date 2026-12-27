@@ -1,0 +1,85 @@
+[1mmail[0m  [2mpost:Post, from skein.toml[0m
+  can
+    send
+  sender
+    [2mstr, required:[0m who the letter
+    is from
+  token
+    [2mstr, default "none":[0m the key of
+    the service
+  size
+    [2mint, default 1:[0m letters in one go
+  call_retries
+    [2mint, default 3:[0m how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    [2mfloat, default 60.0:[0m the longest
+    wait between two tries
+  max_concurrent
+    [2mint, default 0:[0m how many calls run
+    at a time; 0 is no limit
+  capture
+    [2mstr, default "meta":[0m what a tracer
+    gets of a call: meta, or full
+    with content
+
+[1mquiet[0m  [2mpost:Post, from skein.toml[0m
+  can
+    send
+  call_retries
+    [2mint, default 3:[0m how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    [2mfloat, default 60.0:[0m the longest
+    wait between two tries
+  max_concurrent
+    [2mint, default 0:[0m how many calls run
+    at a time; 0 is no limit
+  capture
+    [2mstr, default "meta":[0m what a tracer
+    gets of a call: meta, or full
+    with content
+
+[1mfallen[0m  [2mpost:Post, from skein.toml[0m
+  can
+    send
+  sender
+    [2mstr, required:[0m who the letter
+    is from
+  token
+    [2mstr, default "none":[0m the key of
+    the service
+  size
+    [2mint, default 1:[0m letters in one go
+  call_retries
+    [2mint, default 3:[0m how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    [2mfloat, default 60.0:[0m the longest
+    wait between two tries
+  max_concurrent
+    [2mint, default 0:[0m how many calls run
+    at a time; 0 is no limit
+  capture
+    [2mstr, default "meta":[0m what a tracer
+    gets of a call: meta, or full
+    with content
+
+[1mchat[0m
+[2mskein_sample.drivers:Chat, from[0m
+[2minstalled[0m
+  can
+    post, ask_approval, approval_state
+
+[1mgitlab[0m
+[2mskein_sample.drivers:GitLab, from[0m
+[2minstalled[0m
+  can
+    changed_files, diff,
+    assign_reviewers, post_note
+
+[1mmodel[0m
+[2mskein_sample.drivers:Model, from[0m
+[2minstalled[0m
+  can
+    classify, score, judge, propose_fix

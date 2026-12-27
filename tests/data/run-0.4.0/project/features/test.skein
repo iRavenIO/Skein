@@ -1,0 +1,13 @@
+FEATURE: Test
+  RUN [Ask all]
+    AS [asked]
+  THEN shout {input.question}
+    AS [again]
+
+  SCENARIO OUTLINE: Ask all
+    THEN ask {q}
+      AS [answer]
+    THEN shout {answer.text}
+      AS [loud]
+    RETURN {loud.text}
+    PER [q] IN {input.questions}

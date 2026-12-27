@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein show: P033 the stop matches no line: no line starts on line 99
+--- error stream
+--- end

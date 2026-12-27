@@ -1,0 +1,18 @@
+exit: 2
+--- output
+[
+  {
+    "folder": "../bad",
+    "problems": [
+      {
+        "code": "L020",
+        "message": "capability Notes.read has no docstring",
+        "file": "<folder>/bad/src/lintdemo/contract.py",
+        "line": 6,
+        "hint": "Say in one sentence what the capability does."
+      }
+    ]
+  }
+]
+--- error stream
+--- end

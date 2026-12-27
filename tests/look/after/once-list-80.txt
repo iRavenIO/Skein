@@ -1,0 +1,3 @@
+state    hash      key                                 run          written
+done     a5923803  shop / Send a parcel once / parcel  215824-6df8  24 Dec 21:58
+                   / ann

@@ -1,0 +1,20 @@
+flows/approve.skein
+run 20261224-215757-cbab,
+24 December, 21:57
+
+ok       line 3                    0.3 s
+         orders
+         count: 3, names: ["ann",
+         "bob", "cas"]
+
+waiting  line 5
+         answer
+         until 26 December, 21:57 at
+         the latest
+
+paused   1 line in 0.6 s
+         inputs: answer
+         nothing runs while it waits; go
+         on later with:
+
+skein resume 20261224-215757-cbab

@@ -1,0 +1,11 @@
+[33mwarning[0m  [1mwarned/steps/second.py:2:1[0m
+         [2mR009[0m
+         steps/second.py imports the
+         step file steps/first.py; it is
+         then loaded twice
+         Put shared code
+         in steps/_<name>.py.
+         [2mWhat the file keeps is then[0m
+         [2mthere twice, with two values.[0m
+
+[1m[32mok[0m[0m       1 warning, no problems

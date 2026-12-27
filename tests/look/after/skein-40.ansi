@@ -1,0 +1,16 @@
+Skein runs the steps of a flow file and
+keeps what each step gave.
+
+  [1mskein check[0m
+    see whether the flows of this
+    project are right
+  [1mskein list steps[0m
+    see the sentences that a flow
+    can use
+  [1mskein run <flow>[0m
+    run a flow, such
+    as flows/greet.skein
+  [1mskein show[0m
+    see what the last run did
+
+[2mall commands:[0m skein --help

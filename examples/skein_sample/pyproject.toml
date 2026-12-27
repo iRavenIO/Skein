@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skein-sample"
+version = "0.0.1"
+description = "Sample Skein workflows using scripted drivers."
+requires-python = ">=3.11"
+dependencies = ["skein-core>=0.9,<2"]
+
+[project.urls]
+Repository = "https://github.com/iRavenIO/Skein"
+
+[project.entry-points."skein.drivers"]
+chat = "skein_sample.drivers:Chat"
+gitlab = "skein_sample.drivers:GitLab"
+model = "skein_sample.drivers:Model"
+
+[project.entry-points."skein.steps"]
+assign = "skein_sample.steps.assign"
+checklist = "skein_sample.steps.checklist"
+classify = "skein_sample.steps.classify"
+collect = "skein_sample.steps.collect"
+comment = "skein_sample.steps.comment"
+fix = "skein_sample.steps.fix"
+judge = "skein_sample.steps.judge"
+list_checks = "skein_sample.steps.list_checks"
+merge_request_opened = "skein_sample.steps.merge_request_opened"
+notify = "skein_sample.steps.notify"
+score = "skein_sample.steps.score"
+sum = "skein_sample.steps.sum"
+wait_duration = "skein_sample.steps.wait_duration"
+wait_file = "skein_sample.steps.wait_file"
+wait_for_approval = "skein_sample.steps.wait_for_approval"
+watch_budget = "skein_sample.steps.watch_budget"
+watch_steps = "skein_sample.steps.watch_steps"
+
+[tool.hatch.build.targets.wheel]
+packages = ["skein_sample"]
+
+[tool.uv.sources]
+# In this repository the sample runs on the core next to it, not on a release from PyPI.
+skein-core = { path = "../..", editable = true }

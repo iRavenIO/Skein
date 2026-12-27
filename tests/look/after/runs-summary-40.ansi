@@ -1,0 +1,7 @@
+[32mpassed[0m   [1mflows/greet.skein[0m
+         [2mrun 20261224-215808-8e07[0m
+         [2mcalls 0, errors 0, time 0.3 s[0m
+
+[31mfailed[0m   [1mflows/greet.skein[0m
+         [2mrun 20261224-215809-8550[0m
+         [2mcalls 0, errors 0, time 0.3 s[0m

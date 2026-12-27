@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<project>:1:1: --on local: the run store is the folder <folder>/shop/.runs, which only this machine sees
+  Give [store] a url that the instance can reach, and do not replace it with --runs.
+--- error stream
+--- end

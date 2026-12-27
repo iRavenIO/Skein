@@ -1,0 +1,75 @@
+import base64
+import json
+from urllib.parse import quote
+
+from skein.env.masking import Masker
+
+SECRET = "changeme/value+x"
+
+
+def test_masks_the_value_and_its_base64_and_url_forms() -> None:
+    masker = Masker([SECRET])
+    encoded = base64.b64encode(SECRET.encode()).decode()
+    text = f"plain {SECRET} b64 {encoded} url {quote(SECRET, safe='')}"
+    assert masker.mask(text) == "plain *** b64 *** url ***"
+
+
+def test_short_values_are_not_masked() -> None:
+    masker = Masker(["abc", ""])
+    assert not masker
+    assert masker.mask("abc abc") == "abc abc"
+    assert Masker(["abcd"]).mask("xabcdx") == "x***x"
+
+
+def test_mask_json_reports_changes() -> None:
+    masker = Masker([SECRET])
+    value = {"a": [SECRET, 1, None], SECRET: {"b": "safe"}, "n": 2.5}
+    masked, changed = masker.mask_json(value)
+    assert changed
+    assert masked == {"a": ["***", 1, None], "***": {"b": "safe"}, "n": 2.5}
+    assert masker.mask_json({"a": ["safe"]}) == ({"a": ["safe"]}, False)
+
+
+def test_a_secret_with_json_special_characters_is_masked_in_json_text() -> None:
+    for secret in ['pa"ss-word', "pa\\ss-word", "line1\nline2"]:
+        masker = Masker([secret])
+        text = json.dumps({"out": f"token={secret}"}, ensure_ascii=False)
+        assert secret not in json.loads(masker.mask(text))["out"]
+
+
+def test_url_safe_and_unpadded_base64_are_masked() -> None:
+    secret = "ab?>cd~~~~"
+    raw = secret.encode()
+    masker = Masker([secret])
+    for form in (
+        base64.urlsafe_b64encode(raw).decode(),
+        base64.b64encode(raw).decode().rstrip("="),
+        base64.urlsafe_b64encode(raw).decode().rstrip("="),
+    ):
+        assert masker.mask(f"x {form} y") == "x *** y", form
+
+
+def test_each_long_line_of_a_multi_line_secret_is_masked() -> None:
+    secret = "-----BEGIN-----\nabcdefghijklmnop\nshort\n-----END-----\n"
+    masker = Masker([secret])
+    assert masker.mask("abcdefghijklmnop") == "***"
+    assert masker.mask("short") == "short"
+
+
+def test_a_secret_added_later_is_masked_in_every_form() -> None:
+    masker = Masker(["first-secret"])
+    mask = masker.mask  # the callers hold the method
+    assert not Masker([]) and mask("later/secret") == "later/secret"
+    masker.add("later/secret")
+    masker.add("abc")  # too short, as for any secret
+    encoded = base64.b64encode(b"later/secret").decode()
+    assert mask(f"first-secret later/secret {encoded} later%2Fsecret abc") == "*** *** *** *** abc"
+    empty = Masker([])
+    empty.add("later/secret")
+    assert empty
+
+
+def test_a_longer_secret_added_later_is_replaced_whole() -> None:
+    masker = Masker(["ghs_1234"])
+    masker.add("ghs_1234567")
+    assert masker.mask("ghs_1234567") == "***"

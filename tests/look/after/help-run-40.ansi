@@ -1,0 +1,64 @@
+[1musage:[0m skein run [options] flow
+
+Run a flow, or every flow of a folder.
+
+[1marguments[0m
+  flow
+    the path of a flow file, or of a
+    folder with --all
+
+[1moptions[0m
+  -h, --help
+    show this help
+  --input NAME=VALUE
+    an input of the flow, name=value, or
+    name=@file for the text of a file
+  --env FILE
+    a file with variables, one
+    NAME=value in each line
+  --driver NAME=fake:FILE
+    answers of a driver from a file
+  --wait [MODE]
+    at a WAIT line: block or exit;
+    follow, with --on: until the
+    run ends
+  --on INSTANCE
+    run the engine as a job on
+    this executor
+  --all
+    run every flow of the folder
+  --dry-run
+    run only the steps that
+    change nothing
+  --sample N
+    only N passes of each PER line, the
+    same each time
+  --max-parallel N
+    the most jobs at the same time
+  --no-cache
+    use no kept result of a step
+  --json
+    one JSON object on stdout
+  --rehash
+    read each input file of a cached
+    step again
+  --strict
+    exit 5 when a step passed after a
+    driver error
+  --to STOP
+    pause after this line (number
+    or key)
+  --pause
+    pause after every line
+  --ci-sections MODE
+    fold the lines in the log of a CI
+    job: off, github, gitlab or auto
+  --export DIR
+    copy the returned values of a
+    passed run
+  --root FOLDER
+    the project root, instead of looking
+    for it
+  --color WHEN
+    colours: auto (in a terminal),
+    always or never

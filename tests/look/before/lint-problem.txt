@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/bad/src/lintdemo/contract.py:6: L020 capability Notes.read has no docstring
+  Say in one sentence what the capability does.
+--- error stream
+--- end

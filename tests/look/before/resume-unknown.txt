@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<project>:1:1: no run '<run 1>' in <folder>/shop/.runs
+  See skein runs.
+--- error stream
+--- end

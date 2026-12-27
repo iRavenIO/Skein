@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: --pause works on one flow; it cannot be used with --all
+--- error stream
+--- end

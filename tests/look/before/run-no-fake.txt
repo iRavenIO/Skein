@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/skein.toml:1:1: cannot bind driver mail: fake answer file does not exist: <folder>/shop/none.yaml
+  Correct the project configuration or installed packages.
+--- error stream
+--- end

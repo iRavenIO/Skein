@@ -1,0 +1,13 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+line 7: THEN the letter to ann is written
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+line 11 did not run
+--- error stream
+--- end

@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: --to and --pause work on one run; give its run id
+--- error stream
+--- end

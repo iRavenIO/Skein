@@ -1,0 +1,14 @@
+exit: 0
+--- output
+usage: skein [-h] [--version]
+             {run,resume,rerun,export,show,config,lint,docs,cache,once,runs,plan,migrate,scope,check,catalog,describe,step,list}
+             ...
+
+positional arguments:
+  {run,resume,rerun,export,show,config,lint,docs,cache,once,runs,plan,migrate,scope,check,catalog,describe,step,list}
+
+options:
+  -h, --help            show this help message and exit
+  --version             show program's version number and exit
+--- error stream
+--- end

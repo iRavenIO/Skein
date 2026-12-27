@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein docs: <folder>/none: cannot build the pages: FileNotFoundError: [Errno 2] No such file or directory: '<folder>/none/pyproject.toml'
+--- end

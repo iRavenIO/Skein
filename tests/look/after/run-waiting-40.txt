@@ -1,0 +1,19 @@
+flows/approve.skein  3 lines
+
+ok       line 3                    0.3 s
+         the orders of data/orders.txt
+         read 3 orders
+
+waiting  line 5
+         WAIT until Mira says yes
+         in {input.answer}
+         until 26 December, 21:57 at
+         the latest
+
+paused   1 line in 0.6 s
+         see it with:
+         skein show 20261224-215736-5d6a
+         nothing runs while it waits; go
+         on later with:
+
+skein resume 20261224-215736-5d6a

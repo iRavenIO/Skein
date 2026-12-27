@@ -1,0 +1,11 @@
+[project]
+name = "locked"
+
+[skein]
+colour = "green"
+
+[use]
+steps = ["steps/"]
+
+[drivers.mail]
+use = "post:LockedImpl"

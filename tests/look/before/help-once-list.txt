@@ -1,0 +1,10 @@
+exit: 0
+--- output
+usage: skein once list [-h] [--flow FLOW] [--json]
+
+options:
+  -h, --help   show this help message and exit
+  --flow FLOW
+  --json
+--- error stream
+--- end

@@ -1,0 +1,19 @@
+exit: 0
+--- output
+usage: skein part list [-h] [--env ENV] [--root FOLDER] [--json]
+                       [--color WHEN]
+                       flow
+
+show the parts of a flow
+
+positional arguments:
+  flow           the path of a flow file
+
+options:
+  -h, --help     show this help message and exit
+  --env ENV      a file with variables, one NAME=value in each line
+  --root FOLDER  the project root, instead of looking for it
+  --json         write JSON
+  --color WHEN   show colour: auto (in a terminal), always or never
+--- error stream
+--- end

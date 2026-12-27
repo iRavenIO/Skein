@@ -1,0 +1,6 @@
+exit: 0
+--- output
+run <run 1>: passed
+{"run": "<run 1>", "state": "passed", "exit": 0, "stopped": null}
+--- error stream
+--- end

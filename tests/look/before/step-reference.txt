@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/.runs/.steps/step-a47165526646.skein:2:3: skein step reads only input and config, not {other.name}
+  Give the value as --input instead.
+--- error stream
+--- end

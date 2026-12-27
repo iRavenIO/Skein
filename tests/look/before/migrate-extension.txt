@@ -1,0 +1,7 @@
+exit: 0
+--- output
+renamed features/greet.feature to greet.skein
+renamed features/note.feature to note.skein
+changed README.md: line 1
+--- error stream
+--- end

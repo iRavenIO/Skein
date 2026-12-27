@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein config: no driver binding or service named 'none'; known: drivers.mail, drivers.quiet, drivers.fallen, services.desk, services.log
+--- end

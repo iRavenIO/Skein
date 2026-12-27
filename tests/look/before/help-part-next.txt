@@ -1,0 +1,24 @@
+exit: 0
+--- output
+usage: skein part next [-h] [--to STOP]
+                       [--ci-sections {off,github,gitlab,auto}] [--env ENV]
+                       [--root FOLDER] [--dotenv FILE] [--color WHEN]
+                       run
+
+go on with the run of an earlier job
+
+positional arguments:
+  run                   a run id or last
+
+options:
+  -h, --help            show this help message and exit
+  --to STOP             pause after this line (number or key)
+  --ci-sections {off,github,gitlab,auto}
+                        fold the lines in the log of a CI job: off, github,
+                        gitlab or auto
+  --env ENV             a file with variables, one NAME=value in each line
+  --root FOLDER         the project root, instead of looking for it
+  --dotenv FILE         write run, state and exit here
+  --color WHEN          show colour: auto (in a terminal), always or never
+--- error stream
+--- end

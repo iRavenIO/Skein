@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein config: drivers.quiet: QuietImpl has no probe
+--- end

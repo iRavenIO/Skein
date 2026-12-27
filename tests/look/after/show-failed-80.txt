@@ -1,0 +1,10 @@
+flows/greet.skein  run 20261225-034252-1069, 25 December, 03:42
+
+failed   line 3  greeting                                                  1.0 s
+         log file:
+         .runs/20261225-034252-1069/steps/0001-greeting/attempt-1/step.log
+
+failed   1 line in 1.0 s
+         because: nobody has no address
+         inputs: name
+         see all of it with: skein show 20261225-034252-1069 3

@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<project>:1:1: no step is named 'nothing' and no step matches it as a line
+  Give a step name from skein list steps, or a line with its keyword.
+--- error stream
+--- end

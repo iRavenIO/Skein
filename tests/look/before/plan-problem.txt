@@ -1,0 +1,14 @@
+exit: 2
+--- output
+3: THEN the letter for ann is written -> control
+5: THEN the parcel to {letter.nothing} is sent -> _skein_project_<hash>:parcel
+Required inputs: none
+Placement: line | step | executor instance | tags | settings
+3 | - | local | - | {}
+5 | parcel | local | - | {}
+<folder>/shop/broken/words.skein:3:3: no THEN step matches 'the letter for ann is written'
+  Closest patterns: the letter to {name} is written; the total of {count} orders is made; the parcel to {name} is sent
+<folder>/shop/broken/words.skein:5:3: no line produces letter
+  Read an output of a line, named by AS or by the step name.
+--- error stream
+--- end

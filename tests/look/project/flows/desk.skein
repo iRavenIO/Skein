@@ -1,0 +1,7 @@
+FLOW: Ask the desk
+
+  BACKGROUND:
+    SERVE the desk [desk]
+
+  THEN the letter to ann is written
+    AS [letter]

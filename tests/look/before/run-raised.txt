@@ -1,0 +1,26 @@
+exit: 1
+--- output
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+greeting | Traceback (most recent call last):
+greeting | RuntimeError: the printer has no paper
+greeting | 
+greeting: run attempt 1 failed: error: the printer has no paper
+greeting: retrying in 2 s
+greeting | Traceback (most recent call last):
+greeting | RuntimeError: the printer has no paper
+greeting | 
+greeting: run attempt 2 failed: error: the printer has no paper
+greeting: retrying in 4 s
+greeting | Traceback (most recent call last):
+greeting | RuntimeError: the printer has no paper
+greeting | 
+greeting: run attempt 3 failed: error: the printer has no paper
+Run failed (exit status 1)
+  path: (root)
+  executions: 1, retries: 2
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  failure: error: the printer has no paper
+--- error stream
+--- end

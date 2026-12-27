@@ -1,0 +1,25 @@
+exit: 1
+--- output
+missing: Home.md
+missing: driver-chat.md
+missing: driver-gitlab.md
+missing: driver-model.md
+missing: step-assign.md
+missing: step-checklist.md
+missing: step-classify.md
+missing: step-collect.md
+missing: step-comment.md
+missing: step-fix.md
+missing: step-judge.md
+missing: step-list_checks.md
+missing: step-merge_request_opened.md
+missing: step-notify.md
+missing: step-score.md
+missing: step-sum.md
+missing: step-wait_duration.md
+missing: step-wait_file.md
+missing: step-wait_for_approval.md
+missing: step-watch_budget.md
+missing: step-watch_steps.md
+--- error stream
+--- end

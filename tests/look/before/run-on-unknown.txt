@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<project>:1:1: --on moon: no executor instance has this name
+  The instances of this project: local.
+--- error stream
+--- end

@@ -1,0 +1,8 @@
+exit: 2
+--- output
+--- error stream
+usage: python -m skein.worker [-h] [--project PROJECT] --store STORE
+                              [--access {direct,sync}] [--job JOB]
+                              [job_id]
+python -m skein.worker: error: the following arguments are required: --store
+--- end

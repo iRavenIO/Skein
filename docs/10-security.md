@@ -1,0 +1,58 @@
+# 10 · Security
+
+Skein pipelines read content that nobody on the team wrote (a diff, an issue, a model answer) and then act with real credentials. This document says what the design guarantees, and what it does not.
+
+## Secrets
+
+| Rule | How |
+|---|---|
+| A secret is an environment variable declared with `:secret` by a step, a driver or the settings of a [binding](17-settings-and-services.md#variables-of-a-binding) or a [service](17-settings-and-services.md#variables-of-a-service), or a setting of either declared with `secret=True`. | `env = ["GITLAB_TOKEN:secret"]`; `token: str = setting(secret=True)` |
+| Secrets come only from the environment. | shell > `--env` file > nothing. `[env]` in `skein.toml` is for non-secret defaults; a secret name there is plan problem `P027`, using the source name after a driver's `env` map. |
+| A step job never holds a secret value. | `job.env` maps the name the step sees to the name to read; the worker reads values where it runs. A secret setting travels the same way: `job.json` holds only the variable name (`secret_settings`), the worker reads the value and gives it to the driver as `self.config`. |
+| A secret setting is never written in a file. | It comes only from the environment (`SKEIN_DRIVERS__<BINDING>__<FIELD>`). A secret in `config/drivers/<binding>.yaml` is plan problem `C004`. Its value is masked in `step.jsonl`, the run log, outputs and error messages like every secret ([17](17-settings-and-services.md#masking)). |
+| A step that writes to an input is found, not stopped. | At the end of a run each input is compared with the start ([09](09-data-and-context.md#inputs-stay-unchanged)). A read-only mount comes with the container executor. |
+| A step gets only what it declared. | The local executor builds the subprocess environment from the declared names. |
+| Before a run starts, every secret of its lines is known to be defined where the line runs. | The planner asks each executor instance by name (`check_secrets`); a missing one is `P048`, and beside the engine `P017` or `C003`. No value is compared or shown ([16](16-placement.md#secrets-of-an-instance)). |
+| A flow can name a secret, never show it. | There is no `{env.…}`. A secret project setting (`{config.token}`) goes only to a parameter of a step line, as the name of its variable ([17](17-settings-and-services.md#project-settings)). Run inputs are non-secret by definition. |
+| Secrets do not reach the run folder. | The worker replaces every secret value with `***` in outputs, metric names, the result message, logs and the driver store before writing them. Outputs, metric names and driver-store values are masked as values (each string of the JSON value), never as serialized JSON text. Forms masked for each secret: the value; standard, URL-safe and unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped form. A multi-line secret also masks each of its lines of 8 or more characters, so a key printed line by line is masked. Secrets shorter than 4 characters are not masked. An output that needed masking also raises a warning. |
+| A secret that a driver makes itself is masked too. | A driver that gets a short-lived token for a key calls `self.secret(token)` before it uses it. From then on the token is masked everywhere in that job, in the same forms ([08](08-drivers.md#secrets-a-driver-makes)). |
+| Secrets do not reach the console. | The same masking is applied to log lines printed when a job ends. Live streaming is not implemented in V1. |
+
+Masking by value is a safety net, not a proof: a step that transforms a secret before printing it defeats it. The real control is the declaration: review what each step declares in `env`.
+
+The URL-encoded form uses `urllib.parse.quote(value, safe="")`. Masking also covers dictionary keys. The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
+
+## Untrusted data
+
+```mermaid
+flowchart LR
+    U["Untrusted content<br/>a diff, a comment, a model answer"] --> O["Step outputs<br/>typed values"]
+    O --> A["Arguments of later steps"]
+    O --> R["Routes<br/>compare one output with a fixed value"]
+    O -. "never" .-> X["Which step a line runs"]
+    O -. "never" .-> Y["Which scenario a jump goes to"]
+    O -. "never" .-> Z["The text of a line"]
+```
+
+| Guarantee | Why it holds |
+|---|---|
+| Data cannot change the workflow's shape. | Lines are matched at plan time, as written. Scenario names in jumps and calls are fixed text. |
+| Data cannot inject syntax. | A reference is passed as a typed value and never parsed again. |
+| Data can only pick between edges the author wrote. | A route compares one output of its own step with a literal. |
+| A loop driven by data ends. | Every jump back has a cap. |
+| A step cannot use a capability it did not declare. | `ctx.drivers` exposes only declared capabilities; the catalog shows them. |
+
+The engine's responsibility ends there. Skein is a workflow system: it keeps the shape of a workflow fixed. Judging the **content** of a value (is this model answer sensible, is this text safe to post) is the job of a step, written with the drivers it declares, and placed in the flow by its author like any other line.
+
+## Not enforced in V1
+
+| Gap | Planned |
+|---|---|
+| Step code can open sockets and files by itself. | Docker executor with network policy tags (phase 3). `skein check --strict` flags direct network imports now. |
+| Step packages are trusted code. | Only packages listed in `[use]` are loaded; `skein.lock` pins which step answers each line. |
+| Files written by steps (a `File` output, the work directory) are not masked. | Out of scope for V1; a step must not write a secret to a file. |
+| The inline executor does not isolate the environment. | It is for tests only: it can be chosen through `skein.testing` and the Python API, never in `skein.toml` or on the command line. Configuring it gives project problem `R005`. |
+
+## The run folder
+
+`.runs/` holds inputs, outputs and logs of real work. It contains no secrets by the rules above, but it can contain private data (a diff, a model answer). Treat it like build artifacts: do not publish it, and set an expiry where CI stores it.

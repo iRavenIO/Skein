@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<project>:1:1: the run already finished, so it is not paused or interrupted
+  Check the run with skein runs.
+--- error stream
+--- end

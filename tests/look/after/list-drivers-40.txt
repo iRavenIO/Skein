@@ -1,0 +1,85 @@
+mail  post:Post, from skein.toml
+  can
+    send
+  sender
+    str, required: who the letter
+    is from
+  token
+    str, default "none": the key of
+    the service
+  size
+    int, default 1: letters in one go
+  call_retries
+    int, default 3: how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    float, default 60.0: the longest
+    wait between two tries
+  max_concurrent
+    int, default 0: how many calls run
+    at a time; 0 is no limit
+  capture
+    str, default "meta": what a tracer
+    gets of a call: meta, or full
+    with content
+
+quiet  post:Post, from skein.toml
+  can
+    send
+  call_retries
+    int, default 3: how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    float, default 60.0: the longest
+    wait between two tries
+  max_concurrent
+    int, default 0: how many calls run
+    at a time; 0 is no limit
+  capture
+    str, default "meta": what a tracer
+    gets of a call: meta, or full
+    with content
+
+fallen  post:Post, from skein.toml
+  can
+    send
+  sender
+    str, required: who the letter
+    is from
+  token
+    str, default "none": the key of
+    the service
+  size
+    int, default 1: letters in one go
+  call_retries
+    int, default 3: how often one call
+    is tried; 1 turns retries off
+  call_retry_max_wait_s
+    float, default 60.0: the longest
+    wait between two tries
+  max_concurrent
+    int, default 0: how many calls run
+    at a time; 0 is no limit
+  capture
+    str, default "meta": what a tracer
+    gets of a call: meta, or full
+    with content
+
+chat
+skein_sample.drivers:Chat, from
+installed
+  can
+    post, ask_approval, approval_state
+
+gitlab
+skein_sample.drivers:GitLab, from
+installed
+  can
+    changed_files, diff,
+    assign_reviewers, post_note
+
+model
+skein_sample.drivers:Model, from
+installed
+  can
+    classify, score, judge, propose_fix

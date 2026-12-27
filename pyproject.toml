@@ -1,0 +1,132 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skein-core"
+version = "0.11.0"
+description = "Run AI and data pipelines from checked feature files."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{ name = "iRaven" }]
+keywords = ["skein", "workflow", "pipeline", "ai", "data"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+dependencies = ["PyYAML>=6"]
+
+[project.urls]
+Homepage = "https://skein.iraven.io"
+Source = "https://github.com/iRavenIO/Skein"
+
+[project.scripts]
+skein = "skein.cli:main"
+
+[project.entry-points."skein.kinds"]
+start = "skein.kinds.start:StartKind"
+task = "skein.kinds.task:TaskKind"
+scenario = "skein.kinds.scenario:ScenarioKind"
+wait = "skein.kinds.wait:WaitKind"
+watch = "skein.kinds.watch:WatchKind"
+
+[project.entry-points."skein.executors"]
+local = "skein.executors.local:LocalExecutor"
+inline = "skein.executors.inline:InlineExecutor"
+remote-test = "skein.testing.remote_executor:RemoteTestExecutor"
+
+[project.entry-points."skein.stores"]
+memory = "skein.testing.stores:MemoryStore"
+
+[project.entry-points."skein.triggers"]
+crontab = "skein.builtin.crontab:Crontab"
+
+[project.entry-points."skein.tracers"]
+file = "skein.builtin.file_tracer:FileTracer"
+
+[project.entry-points.pytest11]
+skein = "skein.testing.plugin"
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML", "skein-sample"]
+
+[tool.uv]
+# Python from uv itself. The one from python.org for macOS cannot load SQLite extensions.
+python-preference = "only-managed"
+
+[tool.uv.sources]
+skein-sample = { path = "examples/skein_sample", editable = true }
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/CHANGELOG.md"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skein"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.md", "tests/unit/lint/packages", "tests/data", "tests/look/project"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+exclude = ["tests/unit/lint/packages/", "tests/data/", "tests/look/project/"]
+
+[[tool.mypy.overrides]]
+module = ["skein", "skein.*"]
+strict = true
+
+[[tool.mypy.overrides]]
+# The sample package is example code without type information; tests import it.
+module = ["skein_sample", "skein_sample.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "smoke: runs the real CLI and subprocesses",
+    "own_executor: about the result cache, the process of the test or files that jobs share; SKEIN_TEST_EXECUTOR leaves it as it is",
+]
+[tool.importlinter]
+root_packages = ["skein"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: static imports point down only"
+type = "layers"
+layers = [
+    "skein.cli",
+    "skein.lint | skein.wiki",
+    "skein.testing",
+    "skein.api",
+    "skein.planner | skein.engine",
+    "skein.registry",
+    "skein.kinds | skein.executors | skein.tracing",
+    "skein.worker | skein.services | skein.builtin",
+    "skein.rows",
+    "skein.sdk",
+    "skein.language | skein.env | skein.storage",
+    "skein.look",
+    "skein.model",
+]
+
+[[tool.importlinter.contracts]]
+name = "The registry loads kinds and executors through entry points only"
+type = "forbidden"
+source_modules = ["skein.registry"]
+forbidden_modules = ["skein.kinds", "skein.executors"]
+
+[[tool.importlinter.contracts]]
+name = "The engine reads no rows: only the worker and the built-in steps import skein.rows"
+type = "forbidden"
+source_modules = ["skein.engine", "skein.kinds", "skein.planner", "skein.api"]
+forbidden_modules = ["skein.rows"]
+allow_indirect_imports = true

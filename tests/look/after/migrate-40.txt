@@ -1,0 +1,7 @@
+ok       changed README.md: line 1
+ok       changed skein.toml: line 5
+ok       changed features/greet.feature:
+         line 1
+ok       renamed features/ to flows/
+
+ok       4 changes

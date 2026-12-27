@@ -1,0 +1,10 @@
+name              what it is
+{orders.count}    int
+{orders.names}    list
+{total.total}     int
+[large]           code of total
+{name}            PER variable
+{input.file}      input of the flow
+{config.channel}  str
+[Write letters]   outline
+[Large order]     scenario

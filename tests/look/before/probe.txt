@@ -1,0 +1,7 @@
+exit: 0
+--- output
+MODE        WORKS  SECONDS  ERROR  DETAIL
+one by one  yes    0.25     -      1 letter in one call
+in one go   no     1.50     auth   the key may not do this
+--- error stream
+--- end

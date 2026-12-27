@@ -1,0 +1,5 @@
+FLOW: Pack the tea
+
+  START an order for tea comes in
+  THEN the letter to ann is written
+    AS [letter]

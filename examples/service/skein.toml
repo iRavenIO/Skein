@@ -1,0 +1,15 @@
+[project]
+name = "sales-trend"
+
+[use]
+steps = ["steps/"]
+
+# What `SERVE … [trend]` in a flow starts. The keys after `ready_timeout` are its settings.
+[services.trend]
+use = "trend:TrendServer"
+ready_timeout = "30 s"
+port = 18931
+
+# Every run writes its spans to .runs/<run>/spans.jsonl. A tracer of a package sends them elsewhere.
+[tracing]
+use = "file"

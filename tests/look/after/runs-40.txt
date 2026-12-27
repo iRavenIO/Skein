@@ -1,0 +1,14 @@
+passed   flows/greet.skein
+         run 20261225-034259-6198
+         started 25 Dec 03:42
+
+failed   flows/greet.skein
+         run 20261225-034303-542d
+         started 25 Dec 03:43
+
+paused   flows/approve.skein
+         run 20261225-034305-caa3
+         started 25 Dec 03:43
+         WAIT until Mira says yes in
+         {input.answer}, until 27
+         Dec 03:43

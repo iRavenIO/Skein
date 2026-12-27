@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/none:1: L003 cannot lint none: the lint process failed: FileNotFoundError: [Errno 2] No such file or directory: '<folder>/none/pyproject.toml'
+  Run the package's own tests and correct the import error first.
+--- error stream
+--- end

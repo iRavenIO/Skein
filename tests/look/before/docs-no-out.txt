@@ -1,0 +1,6 @@
+exit: 2
+--- output
+--- error stream
+usage: skein docs [-h] --out OUT [--check] folder [folder ...]
+skein docs: error: the following arguments are required: --out
+--- end

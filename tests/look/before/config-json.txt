@@ -1,0 +1,65 @@
+exit: 0
+--- output
+{
+  "settings": [
+    {
+      "address": "drivers.mail.sender",
+      "type": "str",
+      "value": "shop@example.com",
+      "source": "file",
+      "secret": false,
+      "doc": "who the letter is from"
+    },
+    {
+      "address": "drivers.mail.token",
+      "type": "str",
+      "value": "none",
+      "source": "default",
+      "secret": false,
+      "doc": "the key of the service"
+    },
+    {
+      "address": "drivers.mail.size",
+      "type": "int",
+      "value": 1,
+      "source": "default",
+      "secret": false,
+      "doc": "letters in one go"
+    },
+    {
+      "address": "drivers.mail.call_retries",
+      "type": "int",
+      "value": 3,
+      "source": "default",
+      "secret": false,
+      "doc": "How often one call is tried; 1 turns retries off."
+    },
+    {
+      "address": "drivers.mail.call_retry_max_wait_s",
+      "type": "float",
+      "value": 60.0,
+      "source": "default",
+      "secret": false,
+      "doc": "The longest wait between two tries."
+    },
+    {
+      "address": "drivers.mail.max_concurrent",
+      "type": "int",
+      "value": 0,
+      "source": "default",
+      "secret": false,
+      "doc": "How many calls run at a time; 0 is no limit."
+    },
+    {
+      "address": "drivers.mail.capture",
+      "type": "str",
+      "value": "meta",
+      "source": "default",
+      "secret": false,
+      "doc": "What a tracer gets of a call: meta, or full with content."
+    }
+  ],
+  "problems": []
+}
+--- error stream
+--- end

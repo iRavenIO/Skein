@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: none cannot be exported; name one or more of returns, outputs, logs, journal, plan, or all
+--- error stream
+--- end

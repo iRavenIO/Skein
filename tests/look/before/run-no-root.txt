@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein: --root data: no skein.toml in this folder
+--- end

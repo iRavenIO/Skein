@@ -1,0 +1,9 @@
+exit: 3
+--- output
+Run paused (exit status 3)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+--- error stream
+--- end

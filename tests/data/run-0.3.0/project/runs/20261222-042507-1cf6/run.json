@@ -1,0 +1,20 @@
+{
+  "id": "20261222-042507-1cf6",
+  "feature": "/private/tmp/gen030/project/features/test.feature",
+  "status": "passed",
+  "exit_status": 0,
+  "path": [
+    "(root)"
+  ],
+  "started": "2026-12-22T03:25:07.203549+00:00",
+  "finished": "2026-12-22T03:25:07.758328+00:00",
+  "metrics": {},
+  "dry_run": false,
+  "sample": null,
+  "failure": null,
+  "log": "/tmp/gen030/logs/test/20261222-042507-1cf6.jsonl",
+  "controls": {
+    "to": null,
+    "pause": false
+  }
+}

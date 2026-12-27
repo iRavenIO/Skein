@@ -1,0 +1,12 @@
+exit: 0
+--- output
+usage: skein once [-h] [--root FOLDER] {list,forget} ...
+
+positional arguments:
+  {list,forget}
+
+options:
+  -h, --help     show this help message and exit
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

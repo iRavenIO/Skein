@@ -1,0 +1,14 @@
+flows/by-hand.skein  1 line
+
+settled  line 3                    1.7 s
+         the letter to {input.name}
+         is written
+         try 1 failed: nobody has no
+         address, so the letter is
+         written by hand
+
+passed   1 line in 1.8 s, 1 settled
+         by OTHERWISE
+         returned value: "by hand"
+         see it with:
+         skein show 20261225-034239-11a1

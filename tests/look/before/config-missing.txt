@@ -1,0 +1,19 @@
+exit: 2
+--- output
+drivers.mail.token = <missing> (missing)
+drivers.mail.sender = <missing> (missing)
+drivers.mail.call_retries = 3 (default)
+drivers.mail.call_retry_max_wait_s = 60.0 (default)
+drivers.mail.max_concurrent = 0 (default)
+drivers.mail.capture = meta (default)
+services.log.dir = logs (default)
+services.log.level = info (default)
+services.log.fields = {} (default)
+services.log.sink = jsonl (default)
+executors.local.secrets.SKEIN_DRIVERS__MAIL__TOKEN = <missing> (the engine's environment)
+<folder>/shop/locked/skein.toml:1:1: drivers.mail.token is required and has no value
+  Set SKEIN_DRIVERS__MAIL__TOKEN in the environment.
+<folder>/shop/locked/skein.toml:1:1: drivers.mail.sender is required and has no value
+  Write sender in <folder>/shop/locked/config/drivers/mail.yaml, or set SKEIN_DRIVERS__MAIL__SENDER in the environment.
+--- error stream
+--- end

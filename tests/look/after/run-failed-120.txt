@@ -1,0 +1,10 @@
+flows/greet.skein  1 line
+
+failed   line 3  the letter to {input.name} is written                     0.3 s
+
+failed   1 line in 0.3 s
+         see it with: skein show 20261224-215734-6e3f
+
+         flows/greet.skein:3:3  nobody has no address
+         The step says that it could not do it.
+         correct it, then run from this line: skein rerun 20261224-215734-6e3f --from 3

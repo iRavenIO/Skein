@@ -1,0 +1,13 @@
+exit: 0
+--- output
+{orders.count}: int
+{orders.names}: list
+{total.total}: int
+[large]: code of total
+{name}: PER variable
+{input.file}
+{config.channel}: str
+[Write letters]: outline
+[Large order]
+--- error stream
+--- end

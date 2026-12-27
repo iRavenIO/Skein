@@ -1,0 +1,7 @@
+[use]
+steps = ["steps/"]
+
+[drivers.model]
+use = "fake:fixtures/model.yaml"
+contract = "drivers:Model"
+

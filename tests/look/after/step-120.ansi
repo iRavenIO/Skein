@@ -1,0 +1,6 @@
+[1mTHEN the letter to {input.name} is written[0m  [2m1 line[0m
+
+[32mok[0m               the letter to {input.name} is written                     [2m0.2 s[0m
+
+[1m[32mpassed[0m[0m   1 line in 0.2 s
+         [2msee it with:[0m skein show 20261224-215819-6b85

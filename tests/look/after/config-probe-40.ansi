@@ -1,0 +1,7 @@
+[32mok[0m       one by one
+         [2mdetail 1 letter in one call,[0m
+         [2mtime 0.2 s[0m
+
+[31mfailed[0m   in one go
+         [2merror auth, detail the key may[0m
+         [2mnot do this, time 1.5 s[0m

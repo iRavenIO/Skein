@@ -1,0 +1,12 @@
+exit: 0
+--- output
+usage: skein lint [-h] [--json] folder [folder ...]
+
+positional arguments:
+  folder
+
+options:
+  -h, --help  show this help message and exit
+  --json
+--- error stream
+--- end

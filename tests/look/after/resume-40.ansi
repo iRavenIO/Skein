@@ -1,0 +1,26 @@
+[1mflows/orders.skein[0m  [2m2 scenarios, 4 lines[0m
+
+[2mkept     line  3[0m
+[2m         the orders of {input.file}[0m
+[32mok[0m       line  5                   [2m0.6 s[0m
+         the total of {orders.count}
+         orders is made
+[32mok[0m       line  9                   [2m1.9 s[0m
+         RUN a letter for each customer
+         [Write letters]
+[32mok[0m       line 14                   [2m0.7 s[0m
+           the letter to {name}
+           is written  [2mWrite letters 1[0m
+[32mok[0m       line 14                   [2m0.8 s[0m
+           the letter to {name}
+           is written  [2mWrite letters 2[0m
+[32mok[0m       line 14                   [2m0.4 s[0m
+           the letter to {name}
+           is written  [2mWrite letters 3[0m
+
+[1m[32mpassed[0m[0m   4 lines in 2.6 s
+         [2mreturned letters:[0m ["Dear ann",
+         "Dear bob", "Dear cas"]
+         [2mreturned total:[0m 30
+         [2msee it with:[0m
+         skein show 20261224-215742-cc8d

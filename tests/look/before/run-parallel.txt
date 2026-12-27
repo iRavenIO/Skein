@@ -1,0 +1,25 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: GIVEN the orders of data/orders.txt
+orders | read 3 orders
+line 5: RUN a letter for each customer [Write letters]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:1]
+line 12: RETURN {letter.letter} [5:1]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:2]
+line 12: RETURN {letter.letter} [5:2]
+scenario: Write letters
+line 10: THEN the letter to {name} is written [5:3]
+line 12: RETURN {letter.letter} [5:3]
+line 7: RETURN {letters.results}
+Run passed (exit status 0)
+  path: (root) > Write letters > Write letters > Write letters
+  executions: 9, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  parallel: Write letters (line 5) 3 passes, at most 1 at once, <n> s saved
+  returned value: ["Dear ann", "Dear bob", "Dear cas"]
+--- error stream
+--- end

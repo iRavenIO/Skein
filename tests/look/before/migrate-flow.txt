@@ -1,0 +1,8 @@
+exit: 0
+--- output
+changed README.md: line 1
+changed skein.toml: line 5
+changed features/greet.feature: line 1
+renamed features/ to flows/
+--- error stream
+--- end

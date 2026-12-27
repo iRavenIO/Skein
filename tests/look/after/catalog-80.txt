@@ -1,0 +1,130 @@
+Start  3 steps
+────────────────────────────────────────────────────────────────────────────────
+
+every
+  START every {interval:duration}
+  The flow is meant to run again and again, with this time between two starts.
+  parameter  type      what it is
+  interval   duration  the time between two starts, 1 minute or more
+  outputs: none
+  id: skein.builtin.start:Every
+
+every_day
+  START every day at {time}
+  The flow is meant to run once a day, in the time zone of the project.
+  parameter  type  what it is
+  time       str   the time of the day, from 00:00 to 23:59
+    rules: required|regex:([01]\d|2[0-3]):[0-5]\d
+  outputs: none
+  id: skein.builtin.start:EveryDay
+
+order
+  START an order for {what} comes in
+  Only for what is asked for.
+  parameter  type  what it is
+  what       str   what the flow packs
+  outputs: none
+  id: _skein_project_ad0424f15bf963c1008c7…03c645ffcf86f9c11477034b7f4f671:order
+
+
+Task  5 steps
+────────────────────────────────────────────────────────────────────────────────
+
+letter
+  THEN the letter to {name} is written
+  Write one letter.
+  parameter  type
+  name       str
+
+  output     type
+  letter     str
+  id: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:letter
+
+orders
+  GIVEN the orders of {file:file}
+  Read one name from each line.
+  parameter  type
+  file       file
+
+  output     type
+  count      int
+  names      list
+  id: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:orders
+
+parcel
+  THEN the parcel to {name} is sent
+  Send a parcel. It is not safe to do it twice.
+  parameter  type
+  name       str
+
+  output     type
+  parcel     str
+  drivers: post (send)
+  key of a bare ONCE: {name}
+  safe: no
+  id: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:parcel
+
+pick
+  WHEN pick {value:json}
+  Take one value, such as a field of a row, so that routes and later lines can
+  read it.
+  parameter  type
+  value      json
+
+  output     type
+  value      any
+  id: skein.builtin.pick:Pick
+
+total
+  WHEN the total of {count:int} orders is made
+  Ten for each order.
+  parameter  type
+  count      int
+
+  output     type
+  total      int
+  codes: 0 ok, 1 failed, 3 large
+  id: _skein_project_ad0424f15bf963c1008c7…03c645ffcf86f9c11477034b7f4f671:total
+
+
+Wait  1 step
+────────────────────────────────────────────────────────────────────────────────
+
+says_yes
+  WAIT until {name} says yes in {file}
+  The answer is in a file.
+  parameter  type
+  name       str
+  file       str
+
+  output     type
+  answer     str
+  id: _skein_project_ad0424f15bf963c1008c7…645ffcf86f9c11477034b7f4f671:says_yes
+
+
+Otherwise  3 steps
+────────────────────────────────────────────────────────────────────────────────
+
+by_hand
+  OTHERWISE the letter is written by hand
+  A person writes it.
+  parameters: none
+  output  type
+  letter  str
+  id: _skein_project_ad0424f15bf963c1008c7…c645ffcf86f9c11477034b7f4f671:by_hand
+
+the_line_is_done_again
+  OTHERWISE the line is done again
+  After a lost answer the line stays failed in this run, and the next run does
+  it again. The thing may then happen twice. Only under a line with ONCE.
+  parameters: none
+  outputs: none
+  id: skein.builtin.otherwise:LineIsDoneAgain
+
+the_line_is_skipped
+  OTHERWISE the line is skipped
+  The line counts as skipped, with its failure as the reason, and the flow
+  goes on.
+  parameters: none
+  outputs: none
+  id: skein.builtin.otherwise:LineIsSkipped

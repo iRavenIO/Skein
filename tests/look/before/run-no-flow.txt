@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/flows/none.skein:1:1: cannot read <folder>/shop/flows/none.skein: [Errno 2] No such file or directory: '<folder>/shop/flows/none.skein'
+  Give the path of a UTF-8 flow file.
+--- error stream
+--- end

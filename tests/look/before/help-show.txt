@@ -1,0 +1,17 @@
+exit: 0
+--- output
+usage: skein show [-h] [--pass N] [--log] [--json] [--root FOLDER]
+                  [run] [stop]
+
+positional arguments:
+  run
+  stop
+
+options:
+  -h, --help     show this help message and exit
+  --pass N
+  --log          all of each step.log
+  --json
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

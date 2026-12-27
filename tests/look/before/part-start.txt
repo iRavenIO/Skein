@@ -1,0 +1,15 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: GIVEN the orders of {input.file}
+orders | read 3 orders
+line 3: ok in <n> s
+Run paused
+  path: (root)
+  executions: 1, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+stopped after line 3 [orders]; continue: skein part next <run 1>
+{"run": "<run 1>", "state": "paused", "exit": 0, "stopped": 3}
+--- error stream
+--- end

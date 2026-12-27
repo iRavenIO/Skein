@@ -1,0 +1,8 @@
+exit: 2
+--- output
+{"run": "<run 1>", "state": "paused", "exit": 2, "stopped": 3}
+--- error stream
+skein part end: run <run 1> is still paused
+  Only a run that is over has an exit status.
+  Go on with: skein part next <run 1>
+--- end

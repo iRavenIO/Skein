@@ -1,0 +1,17 @@
+flows/orders.skein  run 20261224-215800-4ec5, 24 December, 21:58
+
+ok       line  3  orders                                                   0.5 s
+         step: steps/shop.py:orders
+           file: {input.file}
+         attempt 1: passed in 0.4 s, code 0
+           log: 1 line
+             read 3 orders
+         outputs:
+           {
+             "count": 3,
+             "names": [
+               "ann",
+               "bob",
+               "cas"
+             ]
+           }

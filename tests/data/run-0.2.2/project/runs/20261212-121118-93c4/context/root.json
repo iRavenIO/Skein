@@ -1,0 +1,1 @@
+{"run_id": "20261212-121118-93c4", "frame": "root", "version": 2, "inputs": {"a": "x"}, "config": {}, "outputs": {"one": {"value": "x"}}, "metrics": {"work": 1}, "path": ["(root)"], "each": {}, "failure": null}

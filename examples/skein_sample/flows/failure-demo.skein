@@ -1,0 +1,8 @@
+FLOW: Failure demo
+  BACKGROUND:
+    ON the run has [failed]
+      GO and tell the team [Report the failure]
+  SCENARIO: Main
+    FAIL with "sample failure"
+  SCENARIO: Report the failure
+    THEN notify the channel {config.team.channel} about {run.failure.step}

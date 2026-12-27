@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: --export with --on needs --wait: the run is not over when it is submitted
+--- error stream
+--- end

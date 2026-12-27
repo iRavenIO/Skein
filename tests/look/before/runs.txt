@@ -1,0 +1,7 @@
+exit: 0
+--- output
+<run 1> | <folder>/shop/flows/greet.skein | passed | <time> | -
+<run 2> | <folder>/shop/flows/greet.skein | failed | <time> | -
+<run 3> | <folder>/shop/flows/approve.skein | paused | <time> | WAIT until Mira says yes in {input.answer}
+--- error stream
+--- end

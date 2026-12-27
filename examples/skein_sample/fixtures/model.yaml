@@ -1,0 +1,15 @@
+answers:
+  classify:
+    label: low
+    reason: changes one amount
+    tokens: 120
+  score:
+    $sequence:
+      - {value: 8, tokens: 10}
+      - {value: 5, tokens: 10}
+      - {value: 9, tokens: 10}
+  judge:
+    $sequence:
+      - {accepted: false, reason: another pass needed, tokens: 50}
+      - {accepted: true, reason: checks pass, tokens: 50}
+  propose_fix: "sample patch"

@@ -1,0 +1,14 @@
+flows/driver.skein  2 lines
+
+ok       line 3  the parcel 1 is on the table                              0.2 s
+failed   line 4  the driver has the parcels                                0.2 s
+
+failed   2 lines in 0.4 s
+         see it with: skein show 20261224-215845-22d4
+
+         flows/driver.skein:4:3
+         The driver did not take the parcels. Two of them have no label, and one
+         is open. The office is closed until Monday, so nobody can print a
+         label today.
+         The step says that it could not do it.
+         correct it, then run from this line: skein rerun 20261224-215845-22d4 --from 4

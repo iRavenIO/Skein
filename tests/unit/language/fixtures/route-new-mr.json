@@ -1,0 +1,354 @@
+{
+  "name": "Route new merge requests",
+  "description": "Sends each new merge request to the right reviewers.",
+  "tags": [],
+  "background": {
+    "watch_lines": [
+      {
+        "keyword": "WATCH",
+        "written_keyword": "WATCH",
+        "kind": "watch",
+        "text": "every step",
+        "control": null,
+        "sublines": {
+          "as_name": null,
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "doc_string": null,
+          "table": null
+        },
+        "tags": [],
+        "location": {
+          "file": "route-new-mr.skein",
+          "line": 7,
+          "column": 5
+        }
+      },
+      {
+        "keyword": "WATCH",
+        "written_keyword": "WATCH",
+        "kind": "watch",
+        "text": "the budget before each step",
+        "control": null,
+        "sublines": {
+          "as_name": null,
+          "retry": null,
+          "timeout": null,
+          "with_drivers": {},
+          "routes": [],
+          "doc_string": null,
+          "table": null
+        },
+        "tags": [],
+        "location": {
+          "file": "route-new-mr.skein",
+          "line": 8,
+          "column": 5
+        }
+      }
+    ],
+    "handler": "Report the failure",
+    "location": {
+      "file": "route-new-mr.skein",
+      "line": 6,
+      "column": 3
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Main",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "START",
+          "written_keyword": "START",
+          "kind": "start",
+          "text": "a merge request is opened in {input.repo}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 13,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "collect the changed files of {input.mr_iid}",
+          "control": null,
+          "sublines": {
+            "as_name": "collect",
+            "retry": {
+              "attempts": 5,
+              "every": 10.0
+            },
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 14,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "AND",
+          "kind": "task",
+          "text": "classify the risk of {collect.diff} as low, medium, high",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "true",
+                  "name": "high_risk",
+                  "op": "",
+                  "value": null
+                },
+                "target": "Ask for approval",
+                "cap": null,
+                "location": {
+                  "file": "route-new-mr.skein",
+                  "line": 18,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 17,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "GO",
+          "written_keyword": "GO",
+          "kind": "scenario",
+          "text": "and find reviewers [Assign reviewers]",
+          "control": {
+            "type": "GoTo",
+            "target": "Assign reviewers",
+            "cap": null
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 20,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.skein",
+        "line": 12,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Ask for approval",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "WAIT",
+          "written_keyword": "WAIT",
+          "kind": "wait",
+          "text": "for approval from {config.owners.lead}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": 7200.0,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 23,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "GO",
+          "written_keyword": "GO",
+          "kind": "scenario",
+          "text": "and find reviewers [Assign reviewers]",
+          "control": {
+            "type": "GoTo",
+            "target": "Assign reviewers",
+            "cap": null
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 25,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.skein",
+        "line": 22,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Assign reviewers",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "assign 2 reviewers from {config.gitlab.group}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 28,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "AND",
+          "kind": "task",
+          "text": "comment {classify.reason} on {input.mr_iid}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 29,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.skein",
+        "line": 27,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Report the failure",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "notify the channel {config.team.channel} about {run.failure.step}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "route-new-mr.skein",
+            "line": 32,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "route-new-mr.skein",
+        "line": 31,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    }
+  ],
+  "location": {
+    "file": "route-new-mr.skein",
+    "line": 2,
+    "column": 1
+  },
+  "root": null,
+  "requires": {
+    "tags": [
+      "network:internal"
+    ],
+    "location": {
+      "file": "route-new-mr.skein",
+      "line": 3,
+      "column": 3
+    }
+  }
+}

@@ -1,0 +1,75 @@
+exit: 0
+--- output
+{
+  "names": [
+    {
+      "name": "orders",
+      "line": 3,
+      "outputs": {
+        "count": "int",
+        "names": "list"
+      },
+      "always": true
+    },
+    {
+      "name": "total",
+      "line": 5,
+      "outputs": {
+        "total": "int"
+      },
+      "always": true,
+      "codes": [
+        "large"
+      ]
+    }
+  ],
+  "loop_variables": [
+    {
+      "name": "name",
+      "fields": null
+    }
+  ],
+  "inputs": [
+    "file"
+  ],
+  "config": [
+    {
+      "name": "channel",
+      "type": "str"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Write letters",
+      "line": 13,
+      "outline": true
+    },
+    {
+      "name": "Large order",
+      "line": 21,
+      "outline": false
+    }
+  ],
+  "stops": [
+    {
+      "line": 3,
+      "key": "orders"
+    },
+    {
+      "line": 5,
+      "key": "total"
+    },
+    {
+      "line": 9,
+      "key": "letters"
+    },
+    {
+      "line": 14,
+      "key": "write_letters.letter"
+    }
+  ],
+  "partial_from": null,
+  "needs": []
+}
+--- error stream
+--- end

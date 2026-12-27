@@ -1,0 +1,16 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+letter: run attempt 1 failed: failed: nobody has no address
+letter: failed, by_hand runs instead
+line 7: RETURN {letter.letter}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "by hand"
+  warning: OTHERWISE settled 1 failed line
+--- error stream
+--- end

@@ -1,0 +1,13 @@
+# Predicts sales with a model that runs only while the flow runs.
+FLOW: Predict the sales
+
+  BACKGROUND:
+    SERVE the trend model [trend]
+
+  THEN the next 3 months after {input.north} are predicted
+    WITH the model of this run [trend]
+    AS [north]
+  THEN the next 3 months after {input.south} are predicted
+    WITH the model of this run [trend]
+    AS [south]
+  RETURN {north.values} AS [north] AND {south.values} AS [south]

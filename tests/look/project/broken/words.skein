@@ -1,0 +1,7 @@
+FLOW: Ask for what is not there
+
+  THEN the letter for ann is written
+    AS [letter]
+  THEN the parcel to {letter.nothing} is sent
+    AS [parcel]
+    WITH the post [mail]

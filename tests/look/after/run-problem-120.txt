@@ -1,0 +1,13 @@
+failed   broken/words.skein:3:3  P002
+         no THEN step matches 'the letter for ann is written'
+         Closest patterns:
+           the letter to {name} is written
+           the total of {count} orders is made
+           the parcel to {name} is sent
+         Each step line is the sentence of one step.
+
+failed   broken/words.skein:5:3  D001  no line produces letter
+         Read an output of a line, named by AS or by the step name.
+         A line can read only what an earlier line gave.
+
+failed   2 problems in 1 file

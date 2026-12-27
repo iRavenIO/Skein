@@ -1,0 +1,20 @@
+exit: 0
+--- output
+usage: skein rerun [-h] --from STOP [--to STOP] [--pause] [--no-cache]
+                   [--env ENV] [--wait {block,exit}] [--root FOLDER]
+                   run
+
+positional arguments:
+  run                  a run id or last
+
+options:
+  -h, --help           show this help message and exit
+  --from STOP
+  --to STOP            pause after this line (number or key)
+  --pause              pause after every line
+  --no-cache
+  --env ENV
+  --wait {block,exit}
+  --root FOLDER        the project root, instead of looking for it
+--- error stream
+--- end

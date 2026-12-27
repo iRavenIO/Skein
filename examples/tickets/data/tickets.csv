@@ -1,0 +1,4 @@
+id,subject,issue,email
+1,Two invoices,Why does my billing page show two invoices?,ann@example.org
+2,Password,My login fails after I changed the password.,bob@example.org
+3,Hello,Do you like cats?,eve@example.org

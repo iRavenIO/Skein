@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/flows/greet.skein:3:3: input name was not given
+  Run it with --input name=<value>.
+--- error stream
+--- end

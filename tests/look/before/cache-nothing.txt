@@ -1,0 +1,6 @@
+exit: 2
+--- output
+--- error stream
+usage: skein cache [-h] [--root FOLDER] {clear}
+skein cache: error: the following arguments are required: action
+--- end

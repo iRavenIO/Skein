@@ -1,0 +1,4 @@
+FLOW: The monthly statement
+
+  GIVEN the parcel 1 is on the table
+  THEN the parcel 1 has its label

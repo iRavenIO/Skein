@@ -1,0 +1,9 @@
+exit: 2
+--- output
+--- error stream
+usage: skein runs [-h] [--flow PATH] [--json]
+                  [--status {submitted,running,passed,failed,skipped,paused}]
+                  [--root FOLDER]
+                  [{summary}] [run-id|last ...]
+skein runs: error: argument --status: invalid choice: 'lost' (choose from submitted, running, passed, failed, skipped, paused)
+--- end

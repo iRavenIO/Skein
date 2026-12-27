@@ -1,0 +1,6 @@
+exit: 2
+--- output
+--- error stream
+usage: skein once [-h] [--root FOLDER] {list,forget} ...
+skein once: error: the following arguments are required: action
+--- end

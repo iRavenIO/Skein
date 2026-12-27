@@ -1,0 +1,11 @@
+exit: 0
+--- output
+drivers.mail.sender = shop@example.com (file)
+drivers.mail.token = none (default)
+drivers.mail.size = 1 (default)
+drivers.mail.call_retries = 3 (default)
+drivers.mail.call_retry_max_wait_s = 60.0 (default)
+drivers.mail.max_concurrent = 0 (default)
+drivers.mail.capture = meta (default)
+--- error stream
+--- end

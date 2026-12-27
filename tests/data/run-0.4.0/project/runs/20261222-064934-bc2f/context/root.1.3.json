@@ -1,0 +1,1 @@
+{"run_id": "20261222-064934-bc2f", "frame": "root/1.3", "version": 3, "inputs": {"question": "what?", "questions": ["a?", "b?", "c?"]}, "config": {}, "outputs": {"ask_all.answer": {"text": "forty-two"}, "ask_all.loud": {"text": "FORTY-TWO"}}, "metrics": {"driver_calls": 1.0}, "path": ["(root)", "Ask all", "Ask all"], "each": {"q": "c?"}, "failure": null}

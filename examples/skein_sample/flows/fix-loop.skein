@@ -1,0 +1,9 @@
+FLOW: Fix loop
+  SCENARIO: Main
+    THEN fix the failing checks
+    AND judge the fix with the rubric
+      """
+      Pass if every check passes.
+      """
+      ON the judge has [rejected] it
+        GO back and try again [Main] AT MOST 3 TIMES

@@ -1,0 +1,213 @@
+exit: 0
+--- output
+{
+  "run": "<run 1>",
+  "feature": "<folder>/shop/flows/orders.skein",
+  "status": "passed",
+  "exit_status": 0,
+  "seconds": <n>,
+  "inputs": [
+    "file"
+  ],
+  "rerun_of": null,
+  "stopped": null,
+  "metrics": {},
+  "settled": [],
+  "totals": {
+    "calls": 0,
+    "errors": {},
+    "retries": 0,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "line": null,
+  "branches": [
+    {
+      "id": "root",
+      "caller": null,
+      "line": null,
+      "scenario": null,
+      "pass": null,
+      "status": "done",
+      "started": "<time>",
+      "ended": "<time>",
+      "seconds": <n>,
+      "lines": 6,
+      "usage": {
+        "calls": 0,
+        "errors": {},
+        "retries": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "span_id": "<hash>",
+      "parent_span_id": null
+    }
+  ],
+  "executions": [
+    {
+      "branch": "root",
+      "execution": 1,
+      "line": 3,
+      "key": "orders",
+      "step": "orders",
+      "step_id": "_skein_project_<hash>:orders",
+      "status": "passed",
+      "fallback": null,
+      "cache_miss": null,
+      "kept_from": null,
+      "tries": 1,
+      "seconds": <n>,
+      "passes": [],
+      "outputs": {
+        "count": 3,
+        "names": [
+          "ann",
+          "bob",
+          "cas"
+        ]
+      },
+      "usage": {
+        "calls": 0,
+        "errors": {},
+        "retries": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "driver_errors": false,
+      "dropped": [],
+      "otherwise": null,
+      "attempts": [
+        {
+          "job_id": "<run 1>/1/run/1",
+          "phase": "run",
+          "attempt": 1,
+          "status": "passed",
+          "seconds": <n>,
+          "code": 0,
+          "reason": null,
+          "message": null
+        }
+      ]
+    },
+    {
+      "branch": "root",
+      "execution": 2,
+      "line": 5,
+      "key": "total",
+      "step": "total",
+      "step_id": "_skein_project_<hash>:total",
+      "status": "passed",
+      "fallback": null,
+      "cache_miss": null,
+      "kept_from": null,
+      "tries": 1,
+      "seconds": <n>,
+      "passes": [],
+      "outputs": {
+        "total": 30
+      },
+      "usage": {
+        "calls": 0,
+        "errors": {},
+        "retries": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "driver_errors": false,
+      "dropped": [],
+      "otherwise": null,
+      "attempts": [
+        {
+          "job_id": "<run 1>/2/run/1",
+          "phase": "run",
+          "attempt": 1,
+          "status": "passed",
+          "seconds": <n>,
+          "code": 0,
+          "reason": null,
+          "message": null
+        }
+      ]
+    },
+    {
+      "branch": "root",
+      "execution": 3,
+      "line": 9,
+      "key": "letters",
+      "step": "RUN",
+      "step_id": null,
+      "status": "passed",
+      "fallback": null,
+      "cache_miss": null,
+      "kept_from": null,
+      "tries": null,
+      "seconds": <n>,
+      "passes": [],
+      "outputs": {
+        "results": [
+          "Dear ann",
+          "Dear bob",
+          "Dear cas"
+        ],
+        "failed": 0,
+        "rejected": null
+      },
+      "usage": {
+        "calls": 0,
+        "errors": {},
+        "retries": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "driver_errors": false,
+      "dropped": [],
+      "otherwise": null,
+      "attempts": []
+    },
+    {
+      "branch": "root",
+      "execution": 4,
+      "line": 14,
+      "key": "write_letters.letter",
+      "step": "letter",
+      "step_id": "_skein_project_<hash>:letter",
+      "status": "passed",
+      "fallback": null,
+      "cache_miss": null,
+      "kept_from": null,
+      "tries": 1,
+      "seconds": <n>,
+      "passes": [
+        1
+      ],
+      "outputs": {
+        "letter": "Dear ann"
+      },
+      "usage": {
+        "calls": 0,
+        "errors": {},
+        "retries": 0,
+        "input_tokens": null,
+        "output_tokens": null
+      },
+      "driver_errors": false,
+      "dropped": [],
+      "otherwise": null,
+      "attempts": [
+        {
+          "job_id": "<run 1>/4/run/1",
+          "phase": "run",
+          "attempt": 1,
+          "status": "passed",
+          "seconds": <n>,
+          "code": 0,
+          "reason": null,
+          "message": null
+        }
+      ]
+    }
+  ]
+}
+--- error stream
+--- end

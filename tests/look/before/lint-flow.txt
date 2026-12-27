@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+lint takes a package folder; to check a flow use: skein check flows/greet.skein
+--- end

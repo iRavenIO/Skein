@@ -1,0 +1,10 @@
+exit: 2
+--- output
+<folder>/shop/syntax/lines.skein:3:3: 'then' is not written in capitals
+  Write the keyword in capitals: THEN.
+<folder>/shop/syntax/lines.skein:4:4: the line is indented by 3 spaces
+  Indent with two spaces per level.
+<folder>/shop/syntax/lines.skein:5:3: this RUN line has a missing mark or too many
+  Write RUN [<scenario>].
+--- error stream
+--- end

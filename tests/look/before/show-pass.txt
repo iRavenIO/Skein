@@ -1,0 +1,18 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/orders.skein · passed · <n> s
+inputs: file
+returned letters: ["Dear ann", "Dear bob", "Dear cas"]
+returned total: 30
+
+line 14 [write_letters.letter] · pass 2, item 1 · passed · <n> s
+step: steps/shop.py:letter
+  name: {each.name}
+attempt run 1: passed in <n> s · code 0
+  step.log (0 lines)
+outputs:
+  {
+    "letter": "Dear bob"
+  }
+--- error stream
+--- end

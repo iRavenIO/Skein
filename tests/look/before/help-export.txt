@@ -1,0 +1,18 @@
+exit: 0
+--- output
+usage: skein export [-h] [--include LIST] [--archive] [--force]
+                    [--root FOLDER]
+                    run dir
+
+positional arguments:
+  run             a run id or last
+  dir
+
+options:
+  -h, --help      show this help message and exit
+  --include LIST
+  --archive       one .tar.gz instead of files
+  --force
+  --root FOLDER   the project root, instead of looking for it
+--- error stream
+--- end

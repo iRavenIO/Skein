@@ -1,0 +1,9 @@
+flows/orders.skein  2 scenarios, 4 lines
+
+ok       line  3  the orders of {input.file}                               1.0 s
+         read 3 orders
+ok       line  5  the total of {orders.count} orders is made               0.5 s
+running  line  9  RUN a letter for each customer [Write letters]
+ok       line 14    the letter to {name} is written  Write letters 1       0.7 s
+ok       line 14    the letter to {name} is written  Write letters 2       0.5 s
+ok       line 14    the letter to {name} is written  Write letters 3       0.8 s

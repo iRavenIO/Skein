@@ -1,0 +1,7 @@
+exit: 2
+--- output
+--- error stream
+usage: skein migrate [-h] [--root FOLDER]
+                     {extension,flow,requires,with} [project]
+skein migrate: error: argument what: invalid choice: 'all' (choose from extension, flow, requires, with)
+--- end

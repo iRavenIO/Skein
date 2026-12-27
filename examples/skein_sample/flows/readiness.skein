@@ -1,0 +1,26 @@
+FLOW: Readiness score
+
+  SCENARIO: Main
+    THEN list the checks in {config.checks_file}
+    RUN the score of each check [Score one check]
+      AS [scores]
+    THEN sum {scores.results}
+      ON a low score [total < 60]
+        GO and correct it [Fix]
+
+  SCENARIO OUTLINE: Score one check
+    THEN score the check {check}
+    RETURN {score.value}
+
+    PER [check] IN {list_checks.checks}
+      STOP ON FAILURE
+
+  SCENARIO: Fix
+    THEN fix the failing checks
+      AS [fix_patch]
+    AND judge the fix with the rubric
+      """
+      Pass if every failing check passes and none was removed.
+      """
+      ON the judge has [rejected] it
+        GO and correct it [Fix] AT MOST 3 TIMES

@@ -1,0 +1,112 @@
+exit: 2
+--- output
+{
+  "settings": [
+    {
+      "address": "drivers.mail.token",
+      "type": "str",
+      "value": null,
+      "source": "missing",
+      "secret": true,
+      "doc": "the key of the service"
+    },
+    {
+      "address": "drivers.mail.sender",
+      "type": "str",
+      "value": null,
+      "source": "missing",
+      "secret": false,
+      "doc": "who the letter is from"
+    },
+    {
+      "address": "drivers.mail.call_retries",
+      "type": "int",
+      "value": 3,
+      "source": "default",
+      "secret": false,
+      "doc": "How often one call is tried; 1 turns retries off."
+    },
+    {
+      "address": "drivers.mail.call_retry_max_wait_s",
+      "type": "float",
+      "value": 60.0,
+      "source": "default",
+      "secret": false,
+      "doc": "The longest wait between two tries."
+    },
+    {
+      "address": "drivers.mail.max_concurrent",
+      "type": "int",
+      "value": 0,
+      "source": "default",
+      "secret": false,
+      "doc": "How many calls run at a time; 0 is no limit."
+    },
+    {
+      "address": "drivers.mail.capture",
+      "type": "str",
+      "value": "meta",
+      "source": "default",
+      "secret": false,
+      "doc": "What a tracer gets of a call: meta, or full with content."
+    },
+    {
+      "address": "services.log.dir",
+      "type": "str",
+      "value": "logs",
+      "source": "default",
+      "secret": false,
+      "doc": "Where run logs go, relative to the project root."
+    },
+    {
+      "address": "services.log.level",
+      "type": "str",
+      "value": "info",
+      "source": "default",
+      "secret": false,
+      "doc": "The lowest level written: debug, info, warning or error."
+    },
+    {
+      "address": "services.log.fields",
+      "type": "dict[str, str]",
+      "value": {},
+      "source": "default",
+      "secret": false,
+      "doc": "Static fields added to every record's fields."
+    },
+    {
+      "address": "services.log.sink",
+      "type": "str",
+      "value": "jsonl",
+      "source": "default",
+      "secret": false,
+      "doc": "\"jsonl\", or \"module:Class\" implementing LogSink."
+    },
+    {
+      "address": "executors.local.secrets.SKEIN_DRIVERS__MAIL__TOKEN",
+      "type": "str",
+      "value": null,
+      "source": "the engine's environment",
+      "secret": true,
+      "doc": ""
+    }
+  ],
+  "problems": [
+    {
+      "code": "C003",
+      "message": "drivers.mail.token is required and has no value",
+      "file": "<folder>/shop/locked/skein.toml",
+      "line": 1,
+      "hint": "Set SKEIN_DRIVERS__MAIL__TOKEN in the environment."
+    },
+    {
+      "code": "C003",
+      "message": "drivers.mail.sender is required and has no value",
+      "file": "<folder>/shop/locked/skein.toml",
+      "line": 1,
+      "hint": "Write sender in <folder>/shop/locked/config/drivers/mail.yaml, or set SKEIN_DRIVERS__MAIL__SENDER in the environment."
+    }
+  ]
+}
+--- error stream
+--- end

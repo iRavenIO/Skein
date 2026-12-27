@@ -1,0 +1,9 @@
+[1mflows/orders.skein[0m  [2m2 scenarios, 4 lines[0m
+
+[32mok[0m       line  3  the orders of {input.file}                               [2m0.5 s[0m
+         [2mread 3 orders[0m
+
+[1m[33mpaused[0m[0m   1 line in 0.5 s
+         [2msee it with:[0m skein show 20261224-215738-2966
+
+[1mEnter[0m [2mnext line[0m   [1mc[0m [2mto the end[0m   [1ms[0m [2mshow the line[0m   [1mq[0m [2mquit[0m

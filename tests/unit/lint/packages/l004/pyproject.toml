@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lintdemo"
+version = "0.1.0"
+description = "A small package for the lint tests."
+requires-python = ">=3.11"
+dependencies = ["skein"]
+
+[project.entry-points."skein.drivers"]
+notes = "lintdemo.contract:Notes"
+
+[project.entry-points."skein.steps"]
+read_note = "lintdemo.steps.read_note"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lintdemo"]

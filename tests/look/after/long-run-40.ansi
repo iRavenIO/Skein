@@ -1,0 +1,66 @@
+[1mflows/thirty.skein[0m  [2m30 lines[0m
+
+[32mok[0m       line  3                   [2m0.4 s[0m
+         the parcel 1 is on the table
+[32mok[0m       line  5                   [2m0.5 s[0m
+         the parcel 1 is weighed
+[32mok[0m       line  7                   [2m0.3 s[0m
+         the parcel 1 has its label
+[32mok[0m       line  9                   [2m0.6 s[0m
+         the parcel 2 is on the table
+[32mok[0m       line 11                   [2m0.4 s[0m
+         the parcel 2 is weighed
+[32mok[0m       line 13                   [2m0.7 s[0m
+         the parcel 2 has its label
+[32mok[0m       line 15                   [2m0.5 s[0m
+         the parcel 3 is on the table
+[32mok[0m       line 17                   [2m0.6 s[0m
+         the parcel 3 is weighed
+[32mok[0m       line 19                   [2m0.4 s[0m
+         the parcel 3 has its label
+[32mok[0m       line 21                   [2m0.3 s[0m
+         the parcel 4 is on the table
+[32mok[0m       line 23                   [2m0.3 s[0m
+         the parcel 4 is weighed
+[32mok[0m       line 25                   [2m0.3 s[0m
+         the parcel 4 has its label
+[32mok[0m       line 27                   [2m0.3 s[0m
+         the parcel 5 is on the table
+[32mok[0m       line 29                   [2m0.4 s[0m
+         the parcel 5 is weighed
+[32mok[0m       line 31                   [2m0.3 s[0m
+         the parcel 5 has its label
+[32mok[0m       line 33                   [2m0.3 s[0m
+         the parcel 6 is on the table
+[32mok[0m       line 35                   [2m0.2 s[0m
+         the parcel 6 is weighed
+[32mok[0m       line 37                   [2m0.3 s[0m
+         the parcel 6 has its label
+[32mok[0m       line 39                   [2m0.2 s[0m
+         the parcel 7 is on the table
+[32mok[0m       line 41                   [2m0.2 s[0m
+         the parcel 7 is weighed
+[32mok[0m       line 43                   [2m0.3 s[0m
+         the parcel 7 has its label
+[32mok[0m       line 45                   [2m0.2 s[0m
+         the parcel 8 is on the table
+[32mok[0m       line 47                   [2m0.3 s[0m
+         the parcel 8 is weighed
+[32mok[0m       line 49                   [2m0.3 s[0m
+         the parcel 8 has its label
+[32mok[0m       line 51                   [2m0.3 s[0m
+         the parcel 9 is on the table
+[32mok[0m       line 53                   [2m0.3 s[0m
+         the parcel 9 is weighed
+[32mok[0m       line 55                   [2m0.2 s[0m
+         the parcel 9 has its label
+[32mok[0m       line 57                   [2m0.3 s[0m
+         the parcel 10 is on the table
+[32mok[0m       line 59                   [2m0.2 s[0m
+         the parcel 10 is weighed
+[32mok[0m       line 61                   [2m0.2 s[0m
+         the parcel 10 has its label
+
+[1m[32mpassed[0m[0m   30 lines in 9.9 s
+         [2msee it with:[0m
+         skein show 20261224-215834-81d0

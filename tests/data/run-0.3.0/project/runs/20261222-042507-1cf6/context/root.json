@@ -1,0 +1,1 @@
+{"run_id": "20261222-042507-1cf6", "frame": "root", "version": 4, "inputs": {"question": "why"}, "config": {}, "outputs": {"answer": {"text": "forty-two"}, "loud": {"text": "FORTY-TWO"}, "again": {"text": "FORTY-TWO"}}, "metrics": {}, "path": ["(root)"], "each": {}, "failure": null}

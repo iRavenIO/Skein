@@ -1,0 +1,20 @@
+exit: 0
+--- output
+{
+  "ok": true,
+  "problems": [
+    {
+      "code": "R009",
+      "severity": "warning",
+      "message": "steps/second.py imports the step file steps/first.py; it is then loaded twice",
+      "hint": "Put shared code in steps/_<name>.py.",
+      "file": "<folder>/shop/warned/steps/second.py",
+      "line": 2,
+      "column": 1,
+      "end_line": 2,
+      "end_column": 29
+    }
+  ]
+}
+--- error stream
+--- end

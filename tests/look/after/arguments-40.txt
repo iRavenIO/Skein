@@ -1,0 +1,3 @@
+failed   'go' is not a command of skein
+         see all of them with:
+         skein --help

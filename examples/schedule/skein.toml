@@ -1,0 +1,11 @@
+[project]
+name = "daily-orders"
+
+[skein]
+timezone = "UTC"      # of `START every day at …`
+
+[use]
+steps = ["steps/"]
+
+[config]
+orders = "data/orders.csv"

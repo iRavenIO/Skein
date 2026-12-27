@@ -1,0 +1,14 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+letter: run attempt 1 failed: failed: nobody has no address
+scenario: Note
+line 11: THEN the letter to bob is written
+Run passed (exit status 0)
+  path: (root) > Note
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+--- error stream
+--- end

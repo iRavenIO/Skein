@@ -1,0 +1,9 @@
+[1mflows/orders.skein[0m  [2m2 scenarios, 4 lines[0m
+
+[32mok[0m       line  3  the orders of {input.file}                               [2m1.0 s[0m
+         [2mread 3 orders[0m
+[32mok[0m       line  5  the total of {orders.count} orders is made               [2m0.5 s[0m
+running  line  9  RUN a letter for each customer [Write letters]
+[32mok[0m       line 14    the letter to {name} is written  [2mWrite letters 1[0m       [2m0.7 s[0m
+[32mok[0m       line 14    the letter to {name} is written  [2mWrite letters 2[0m       [2m0.5 s[0m
+[32mok[0m       line 14    the letter to {name} is written  [2mWrite letters 3[0m       [2m0.8 s[0m

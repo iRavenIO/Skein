@@ -1,0 +1,5 @@
+exit: 0
+--- output
+wrote 21 pages to wiki
+--- error stream
+--- end

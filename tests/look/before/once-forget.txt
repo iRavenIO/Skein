@@ -1,0 +1,6 @@
+exit: 0
+--- output
+would remove <hash> | shop / Send a parcel once / parcel / ann | done | <run 1> | <time>
+nothing is removed; add --yes to remove
+--- error stream
+--- end

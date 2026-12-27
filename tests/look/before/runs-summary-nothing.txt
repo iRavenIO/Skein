@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: name the runs (ids or last), or a flow with --flow
+--- error stream
+--- end

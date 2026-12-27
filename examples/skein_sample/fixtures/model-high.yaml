@@ -1,0 +1,5 @@
+answers:
+  classify:
+    label: high
+    reason: changes the payment flow
+    tokens: 120

@@ -1,0 +1,37 @@
+exit: 0
+--- output
+usage: skein run [-h] [--input INPUT] [--env ENV] [--driver DRIVER]
+                 [--wait [{block,exit,follow}]] [--on INSTANCE] [--all]
+                 [--dry-run] [--sample N] [--max-parallel N] [--no-cache]
+                 [--json] [--rehash] [--strict] [--to STOP] [--pause]
+                 [--ci-sections {off,github,gitlab,auto}] [--export DIR]
+                 [--root FOLDER]
+                 flow
+
+positional arguments:
+  flow
+
+options:
+  -h, --help            show this help message and exit
+  --input INPUT
+  --env ENV
+  --driver DRIVER
+  --wait [{block,exit,follow}]
+                        what a WAIT line does; alone, with --on: follow the
+                        run until it ends
+  --on INSTANCE         run the engine as a job on this executor
+  --all
+  --dry-run
+  --sample N
+  --max-parallel N      the most jobs at the same time
+  --no-cache
+  --json                one JSON object on stdout
+  --rehash
+  --strict              exit 5 when a step passed after a driver error
+  --to STOP             pause after this line (number or key)
+  --pause               pause after every line
+  --ci-sections {off,github,gitlab,auto}
+  --export DIR          copy the returned values of a passed run
+  --root FOLDER         the project root, instead of looking for it
+--- error stream
+--- end

@@ -1,0 +1,28 @@
+flows/orders.skein  2 scenarios, 4 lines
+
+kept     line  3
+         the orders of {input.file}
+ok       line  5                   0.3 s
+         the total of {orders.count}
+         orders is made
+ok       line  9                   1.3 s
+         RUN a letter for each customer
+         [Write letters]
+ok       line 14                   0.3 s
+           the letter to {name}
+           is written  Write letters 1
+ok       line 14                   0.5 s
+           the letter to {name}
+           is written  Write letters 2
+ok       line 14                   0.4 s
+           the letter to {name}
+           is written  Write letters 3
+
+passed   4 lines in 1.6 s
+         kept from
+         run 20261224-215744-23c6
+         returned letters: ["Dear ann",
+         "Dear bob", "Dear cas"]
+         returned total: 30
+         see it with:
+         skein show 20261224-215748-0e50

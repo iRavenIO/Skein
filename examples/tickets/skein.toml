@@ -1,0 +1,23 @@
+[project]
+name = "help-desk"
+
+[use]
+steps = ["steps/"]
+
+[drivers.model_fast]
+use = "desk:Model"
+
+[drivers.model_smart]
+use = "desk:Model"
+
+[drivers.post]
+use = "desk:Post"
+
+[executors.local]
+type = "local"
+offers = ["container"]
+
+[config]
+labels = ["billing", "login"]
+channel = "#support"
+alerts = "#alerts"

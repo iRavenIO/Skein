@@ -1,0 +1,12 @@
+flows/send-the-monthly-statement-of-
+account-to-every-customer-who-asked-for-
+it-on-paper.skein  2 lines
+
+ok       line 3                    0.3 s
+         the parcel 1 is on the table
+ok       line 4                    0.5 s
+         the parcel 1 has its label
+
+passed   2 lines in 0.8 s
+         see it with:
+         skein show 20261224-215835-6d80

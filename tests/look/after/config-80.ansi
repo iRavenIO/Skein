@@ -1,0 +1,38 @@
+[1mdrivers.mail[0m
+  sender                 shop@example.com           from drivers/mail.yaml
+  token                  none                       [2mdefault[0m
+  size                   1                          [2mdefault[0m
+  call_retries           3                          [2mdefault[0m
+  call_retry_max_wait_s  60.0                       [2mdefault[0m
+  max_concurrent         0                          [2mdefault[0m
+  capture                meta                       [2mdefault[0m
+
+[1mdrivers.quiet[0m
+  call_retries           3                          [2mdefault[0m
+  call_retry_max_wait_s  60.0                       [2mdefault[0m
+  max_concurrent         0                          [2mdefault[0m
+  capture                meta                       [2mdefault[0m
+
+[1mdrivers.fallen[0m
+  sender                 shop@example.com           from drivers.mail
+  token                  none                       [2mdefault[0m
+  size                   99                         from drivers/fallen.yaml
+  call_retries           3                          [2mdefault[0m
+  call_retry_max_wait_s  60.0                       [2mdefault[0m
+  max_concurrent         0                          [2mdefault[0m
+  capture                meta                       [2mdefault[0m
+
+[1mservices.desk[0m
+  use                    skein.testing:EchoService  from skein.toml
+  requires               []                         [2mdefault[0m
+  ready_timeout          120.0                      [2mdefault[0m
+  port                   18937                      from skein.toml
+  slow_s                 0.0                        [2mdefault[0m
+  never_ready            false                      [2mdefault[0m
+  fail                   false                      [2mdefault[0m
+
+[1mservices.log[0m
+  dir                    logs                       [2mdefault[0m
+  level                  info                       [2mdefault[0m
+  fields                 {}                         [2mdefault[0m
+  sink                   jsonl                      [2mdefault[0m

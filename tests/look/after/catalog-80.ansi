@@ -1,0 +1,130 @@
+[1mStart[0m  [2m3 steps[0m
+[2m────────────────────────────────────────────────────────────────────────────────[0m
+
+[1mevery[0m
+  START every {interval:duration}
+  The flow is meant to run again and again, with this time between two starts.
+  [2mparameter[0m  [2mtype[0m      [2mwhat it is[0m
+  interval   [2mduration[0m  the time between two starts, 1 minute or more
+  [2moutputs: none[0m
+  [2mid: skein.builtin.start:Every[0m
+
+[1mevery_day[0m
+  START every day at {time}
+  The flow is meant to run once a day, in the time zone of the project.
+  [2mparameter[0m  [2mtype[0m  [2mwhat it is[0m
+  time       [2mstr[0m   the time of the day, from 00:00 to 23:59
+    [2mrules: required|regex:([01]\d|2[0-3]):[0-5]\d[0m
+  [2moutputs: none[0m
+  [2mid: skein.builtin.start:EveryDay[0m
+
+[1morder[0m
+  START an order for {what} comes in
+  Only for what is asked for.
+  [2mparameter[0m  [2mtype[0m  [2mwhat it is[0m
+  what       [2mstr[0m   what the flow packs
+  [2moutputs: none[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…03c645ffcf86f9c11477034b7f4f671:order[0m
+
+
+[1mTask[0m  [2m5 steps[0m
+[2m────────────────────────────────────────────────────────────────────────────────[0m
+
+[1mletter[0m
+  THEN the letter to {name} is written
+  Write one letter.
+  [2mparameter[0m  [2mtype[0m
+  name       [2mstr[0m
+
+  [2moutput[0m     [2mtype[0m
+  letter     [2mstr[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:letter[0m
+
+[1morders[0m
+  GIVEN the orders of {file:file}
+  Read one name from each line.
+  [2mparameter[0m  [2mtype[0m
+  file       [2mfile[0m
+
+  [2moutput[0m     [2mtype[0m
+  count      [2mint[0m
+  names      [2mlist[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:orders[0m
+
+[1mparcel[0m
+  THEN the parcel to {name} is sent
+  Send a parcel. It is not safe to do it twice.
+  [2mparameter[0m  [2mtype[0m
+  name       [2mstr[0m
+
+  [2moutput[0m     [2mtype[0m
+  parcel     [2mstr[0m
+  [2mdrivers: post (send)[0m
+  [2mkey of a bare ONCE: {name}[0m
+  [2msafe: no[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…3c645ffcf86f9c11477034b7f4f671:parcel[0m
+
+[1mpick[0m
+  WHEN pick {value:json}
+  Take one value, such as a field of a row, so that routes and later lines can
+  read it.
+  [2mparameter[0m  [2mtype[0m
+  value      [2mjson[0m
+
+  [2moutput[0m     [2mtype[0m
+  value      [2many[0m
+  [2mid: skein.builtin.pick:Pick[0m
+
+[1mtotal[0m
+  WHEN the total of {count:int} orders is made
+  Ten for each order.
+  [2mparameter[0m  [2mtype[0m
+  count      [2mint[0m
+
+  [2moutput[0m     [2mtype[0m
+  total      [2mint[0m
+  [2mcodes: 0 ok, 1 failed, 3 large[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…03c645ffcf86f9c11477034b7f4f671:total[0m
+
+
+[1mWait[0m  [2m1 step[0m
+[2m────────────────────────────────────────────────────────────────────────────────[0m
+
+[1msays_yes[0m
+  WAIT until {name} says yes in {file}
+  The answer is in a file.
+  [2mparameter[0m  [2mtype[0m
+  name       [2mstr[0m
+  file       [2mstr[0m
+
+  [2moutput[0m     [2mtype[0m
+  answer     [2mstr[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…645ffcf86f9c11477034b7f4f671:says_yes[0m
+
+
+[1mOtherwise[0m  [2m3 steps[0m
+[2m────────────────────────────────────────────────────────────────────────────────[0m
+
+[1mby_hand[0m
+  OTHERWISE the letter is written by hand
+  A person writes it.
+  [2mparameters: none[0m
+  [2moutput[0m  [2mtype[0m
+  letter  [2mstr[0m
+  [2mid: _skein_project_ad0424f15bf963c1008c7…c645ffcf86f9c11477034b7f4f671:by_hand[0m
+
+[1mthe_line_is_done_again[0m
+  OTHERWISE the line is done again
+  After a lost answer the line stays failed in this run, and the next run does
+  it again. The thing may then happen twice. Only under a line with ONCE.
+  [2mparameters: none[0m
+  [2moutputs: none[0m
+  [2mid: skein.builtin.otherwise:LineIsDoneAgain[0m
+
+[1mthe_line_is_skipped[0m
+  OTHERWISE the line is skipped
+  The line counts as skipped, with its failure as the reason, and the flow
+  goes on.
+  [2mparameters: none[0m
+  [2moutputs: none[0m
+  [2mid: skein.builtin.otherwise:LineIsSkipped[0m

@@ -1,0 +1,15 @@
+FLOW: Write to three customers at the same time
+
+  GIVEN the orders of data/orders.txt
+    AS [orders]
+  RUN a letter for each customer [Write letters]
+    AS [letters]
+  RETURN {letters.results}
+
+  SCENARIO OUTLINE: Write letters
+    THEN the letter to {name} is written
+      AS [letter]
+    RETURN {letter.letter}
+
+    PER [name] IN {orders.names}
+      IN PARALLEL {3}

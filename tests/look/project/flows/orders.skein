@@ -1,0 +1,22 @@
+FLOW: Write to every customer
+
+  GIVEN the orders of {input.file}
+    AS [orders]
+  WHEN the total of {orders.count} orders is made
+    AS [total]
+    ON the total is [large]
+      GO and end it [Large order]
+  RUN a letter for each customer [Write letters]
+    AS [letters]
+  RETURN {letters.results} AS [letters] AND {total.total} AS [total]
+
+  SCENARIO OUTLINE: Write letters
+    THEN the letter to {name} is written
+      AS [letter]
+    RETURN {letter.letter}
+
+    PER [name] IN {orders.names}
+      ALLOW {50%} FAILURES
+
+  SCENARIO: Large order
+    FAIL "more than 5 orders"

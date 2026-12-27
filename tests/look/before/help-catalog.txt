@@ -1,0 +1,10 @@
+exit: 0
+--- output
+usage: skein catalog [-h] [--format {md,json}] [--root FOLDER]
+
+options:
+  -h, --help          show this help message and exit
+  --format {md,json}
+  --root FOLDER       the project root, instead of looking for it
+--- error stream
+--- end

@@ -1,0 +1,9 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/greet.skein · failed (exit 1) · <n> s
+inputs: name
+
+  #  line  key       step    status  tries  time   outputs
+  1  3     greeting  letter  failed  1      <n> s
+--- error stream
+--- end

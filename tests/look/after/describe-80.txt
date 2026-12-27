@@ -1,0 +1,12 @@
+letter
+  THEN the letter to {name} is written
+  Write one letter.
+  parameter  type
+  name       str
+
+  output     type
+  letter     str
+  codes: 0 ok, 1 failed
+  drivers: none
+  safe: yes
+  id: _skein_project_2f794e31092c2901c5f2a…d9f55106876b5845c6bfae0ecb4982:letter

@@ -1,0 +1,13 @@
+exit: 0
+--- output
+usage: skein docs [-h] --out OUT [--check] folder [folder ...]
+
+positional arguments:
+  folder
+
+options:
+  -h, --help  show this help message and exit
+  --out OUT
+  --check
+--- error stream
+--- end

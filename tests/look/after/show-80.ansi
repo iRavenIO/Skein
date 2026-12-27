@@ -1,0 +1,12 @@
+[1mflows/orders.skein[0m  [2mrun 20261224-215751-1c14, 24 December, 21:57[0m
+
+[32mok[0m       line  3  orders                [2mcount:[0m 3, [2mnames:[0m ["ann",           [2m0.2 s[0m
+                                        "bob", "cas"]
+[32mok[0m       line  5  total                 [2mtotal:[0m 30                          [2m0.3 s[0m
+[32mok[0m       line  9  letters               3 passes, 0 failed                 [2m0.8 s[0m
+[32mok[0m       line 14  write_letters.letter  [2mletter:[0m "Dear ann"                 [2m0.3 s[0m
+
+[1m[32mpassed[0m[0m   4 lines in 1.3 s
+         [2minputs: file[0m
+         [2mreturned letters:[0m ["Dear ann", "Dear bob", "Dear cas"]
+         [2mreturned total:[0m 30

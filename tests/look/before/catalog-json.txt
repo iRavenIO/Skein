@@ -1,0 +1,324 @@
+exit: 0
+--- output
+[
+  {
+    "id": "skein.builtin.start:Every",
+    "name": "every",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "every {interval:duration}",
+    "description": "The flow is meant to run again and again, with this time between two starts.",
+    "params": [
+      {
+        "name": "interval",
+        "type": "duration",
+        "description": "the time between two starts, 1 minute or more",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.start:EveryDay",
+    "name": "every_day",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "every day at {time}",
+    "description": "The flow is meant to run once a day, in the time zone of the project.",
+    "params": [
+      {
+        "name": "time",
+        "type": "str",
+        "description": "the time of the day, from 00:00 to 23:59",
+        "rules": "required|regex:([01]\\d|2[0-3]):[0-5]\\d"
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:order",
+    "name": "order",
+    "keyword": "Start",
+    "kind": "start",
+    "pattern": "an order for {what} comes in",
+    "description": "Only for what is asked for.",
+    "params": [
+      {
+        "name": "what",
+        "type": "str",
+        "description": "what the flow packs",
+        "rules": ""
+      }
+    ],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:letter",
+    "name": "letter",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "the letter to {name} is written",
+    "description": "Write one letter.",
+    "params": [
+      {
+        "name": "name",
+        "type": "str",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "letter": "str"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:orders",
+    "name": "orders",
+    "keyword": "Given",
+    "kind": "task",
+    "pattern": "the orders of {file:file}",
+    "description": "Read one name from each line.",
+    "params": [
+      {
+        "name": "file",
+        "type": "file",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "count": "int",
+      "names": "list"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:parcel",
+    "name": "parcel",
+    "keyword": "Then",
+    "kind": "task",
+    "pattern": "the parcel to {name} is sent",
+    "description": "Send a parcel. It is not safe to do it twice.",
+    "params": [
+      {
+        "name": "name",
+        "type": "str",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "parcel": "str"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {
+      "post": [
+        "send"
+      ]
+    },
+    "optional_drivers": [],
+    "using": "",
+    "once": "{name}",
+    "safe": false,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.pick:Pick",
+    "name": "pick",
+    "keyword": "When",
+    "kind": "task",
+    "pattern": "pick {value:json}",
+    "description": "Take one value, such as a field of a row, so that routes and later lines can read it.",
+    "params": [
+      {
+        "name": "value",
+        "type": "json",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "value": "any"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:total",
+    "name": "total",
+    "keyword": "When",
+    "kind": "task",
+    "pattern": "the total of {count:int} orders is made",
+    "description": "Ten for each order.",
+    "params": [
+      {
+        "name": "count",
+        "type": "int",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "total": "int"
+    },
+    "output_rules": {},
+    "codes": {
+      "3": "large"
+    },
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:says_yes",
+    "name": "says_yes",
+    "keyword": "Wait",
+    "kind": "wait",
+    "pattern": "until {name} says yes in {file}",
+    "description": "The answer is in a file.",
+    "params": [
+      {
+        "name": "name",
+        "type": "str",
+        "description": "",
+        "rules": ""
+      },
+      {
+        "name": "file",
+        "type": "str",
+        "description": "",
+        "rules": ""
+      }
+    ],
+    "outputs": {
+      "answer": "str"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "_skein_project_<hash>:by_hand",
+    "name": "by_hand",
+    "keyword": "Otherwise",
+    "kind": "otherwise",
+    "pattern": "the letter is written by hand",
+    "description": "A person writes it.",
+    "params": [],
+    "outputs": {
+      "letter": "str"
+    },
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.otherwise:LineIsDoneAgain",
+    "name": "the_line_is_done_again",
+    "keyword": "Otherwise",
+    "kind": "otherwise",
+    "pattern": "the line is done again",
+    "description": "After a lost answer the line stays failed in this run, and the next run does it again. The thing may then happen twice. Only under a line with ONCE.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  },
+  {
+    "id": "skein.builtin.otherwise:LineIsSkipped",
+    "name": "the_line_is_skipped",
+    "keyword": "Otherwise",
+    "kind": "otherwise",
+    "pattern": "the line is skipped",
+    "description": "The line counts as skipped, with its failure as the reason, and the flow goes on.",
+    "params": [],
+    "outputs": {},
+    "output_rules": {},
+    "codes": {},
+    "drivers": {},
+    "optional_drivers": [],
+    "using": "",
+    "once": "",
+    "safe": true,
+    "examples": [],
+    "table": false
+  }
+]
+--- error stream
+--- end

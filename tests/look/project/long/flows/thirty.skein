@@ -1,0 +1,62 @@
+FLOW: Ten parcels, thirty lines
+
+  GIVEN the parcel 1 is on the table
+    AS [parcel_1]
+  WHEN the parcel 1 is weighed
+    AS [weight_1]
+  THEN the parcel 1 has its label
+    AS [label_1]
+  GIVEN the parcel 2 is on the table
+    AS [parcel_2]
+  WHEN the parcel 2 is weighed
+    AS [weight_2]
+  THEN the parcel 2 has its label
+    AS [label_2]
+  GIVEN the parcel 3 is on the table
+    AS [parcel_3]
+  WHEN the parcel 3 is weighed
+    AS [weight_3]
+  THEN the parcel 3 has its label
+    AS [label_3]
+  GIVEN the parcel 4 is on the table
+    AS [parcel_4]
+  WHEN the parcel 4 is weighed
+    AS [weight_4]
+  THEN the parcel 4 has its label
+    AS [label_4]
+  GIVEN the parcel 5 is on the table
+    AS [parcel_5]
+  WHEN the parcel 5 is weighed
+    AS [weight_5]
+  THEN the parcel 5 has its label
+    AS [label_5]
+  GIVEN the parcel 6 is on the table
+    AS [parcel_6]
+  WHEN the parcel 6 is weighed
+    AS [weight_6]
+  THEN the parcel 6 has its label
+    AS [label_6]
+  GIVEN the parcel 7 is on the table
+    AS [parcel_7]
+  WHEN the parcel 7 is weighed
+    AS [weight_7]
+  THEN the parcel 7 has its label
+    AS [label_7]
+  GIVEN the parcel 8 is on the table
+    AS [parcel_8]
+  WHEN the parcel 8 is weighed
+    AS [weight_8]
+  THEN the parcel 8 has its label
+    AS [label_8]
+  GIVEN the parcel 9 is on the table
+    AS [parcel_9]
+  WHEN the parcel 9 is weighed
+    AS [weight_9]
+  THEN the parcel 9 has its label
+    AS [label_9]
+  GIVEN the parcel 10 is on the table
+    AS [parcel_10]
+  WHEN the parcel 10 is weighed
+    AS [weight_10]
+  THEN the parcel 10 has its label
+    AS [label_10]

@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein worker: cannot read the job: [Errno 2] No such file or directory: '<folder>/shop/.runs/none/steps/1/job.json'
+--- end

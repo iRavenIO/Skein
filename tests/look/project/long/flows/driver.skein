@@ -1,0 +1,4 @@
+FLOW: The driver comes
+
+  GIVEN the parcel 1 is on the table
+  THEN the driver has the parcels

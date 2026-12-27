@@ -1,0 +1,79 @@
+[1musage:[0m skein [options] <command>
+
+Skein runs the steps of a flow file and
+keeps what each step gave.
+
+[1mrun[0m
+  run
+    run a flow, or every flow of
+    a folder
+  resume
+    go on with a run that is paused or
+    was interrupted
+  rerun
+    run a flow again from one line, and
+    keep what is before it
+  part
+    run a flow in parts, one for each
+    job of a CI
+  step
+    run one line alone
+  export
+    copy what a run returned into
+    a folder
+
+[1mlook[0m
+  show
+    show what a run did, or all of one
+    of its lines
+  runs
+    list the runs of the project
+  check
+    check every flow of the project;
+    runs nothing
+  plan
+    show the step of each line, and
+    where it runs; runs nothing
+  scope
+    list the names that a line of a flow
+    can use
+  list
+    list the steps, drivers, kinds
+    or executors
+  describe
+    show one step: its values, its
+    outputs and its drivers
+  catalog
+    show every step of the project
+
+[1mproject[0m
+  config
+    show each setting, and where it
+    comes from
+  once
+    show or change the records of what
+    is done only once
+  cache
+    remove the results that are kept for
+    steps with a cache
+  lint
+    check a package of steps or drivers
+  docs
+    write the pages of a package of
+    steps or drivers
+  migrate
+    bring a project of an older Skein to
+    the forms of today
+
+[1moptions[0m
+  -h, --help
+    show this help
+  --color WHEN
+    colours: auto (in a terminal),
+    always or never
+  --version
+    show the version and the number of
+    the interface
+
+[2msee what one takes:[0m
+skein <command> --help

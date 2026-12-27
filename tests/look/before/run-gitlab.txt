@@ -1,0 +1,21 @@
+exit: 0
+--- output
+scenario: (root)
+[0Ksection_start:<unix time>:skein_line_3[collapsed=true]
+[0Kline 3 · the letter to {input.name} is written
+line 3: THEN the letter to {input.name} is written
+[0Ksection_end:<unix time>:skein_line_3
+[0K
+[0Ksection_start:<unix time>:skein_line_5[collapsed=true]
+[0Kline 5 · {greeting.letter}
+line 5: RETURN {greeting.letter}
+[0Ksection_end:<unix time>:skein_line_5
+[0K
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "Dear ann"
+--- error stream
+--- end

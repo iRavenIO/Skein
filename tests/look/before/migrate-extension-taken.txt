@@ -1,0 +1,6 @@
+exit: 2
+--- output
+flows/a.feature cannot be renamed: the .skein file exists
+nothing was changed
+--- error stream
+--- end

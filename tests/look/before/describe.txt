@@ -1,0 +1,22 @@
+exit: 0
+--- output
+## letter
+
+    THEN the letter to {name} is written
+
+Write one letter.
+
+| Parameter | Type | Description |
+|---|---|---|
+| name | str |  |
+
+| Output | Type |
+|---|---|
+| letter | str |
+
+- Codes: 0 ok, 1 failed
+- Drivers: none
+- Safe: yes
+- Id: `_skein_project_<hash>:letter`
+--- error stream
+--- end

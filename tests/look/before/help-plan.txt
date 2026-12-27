@@ -1,0 +1,18 @@
+exit: 0
+--- output
+usage: skein plan [-h] [--input INPUT] [--env ENV] [--lock] [--json]
+                  [--root FOLDER]
+                  flow
+
+positional arguments:
+  flow
+
+options:
+  -h, --help     show this help message and exit
+  --input INPUT
+  --env ENV
+  --lock
+  --json         the problems as one JSON object
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

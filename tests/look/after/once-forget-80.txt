@@ -1,0 +1,6 @@
+state    hash      key                                 run          written
+found    a5923803  shop / Send a parcel once / parcel  034330-84a8  25 Dec 03:43
+                   / ann
+
+Nothing is removed.
+remove it with: skein once forget a5923803 --yes

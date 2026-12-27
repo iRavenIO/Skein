@@ -1,0 +1,16 @@
+exit: 0
+--- output
+usage: skein check [-h] [--env ENV] [--strict] [--json] [--root FOLDER]
+                   [folder]
+
+positional arguments:
+  folder
+
+options:
+  -h, --help     show this help message and exit
+  --env ENV
+  --strict
+  --json         the problems as one JSON object
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

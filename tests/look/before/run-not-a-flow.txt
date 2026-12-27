@@ -1,0 +1,5 @@
+exit: 2
+--- output
+<folder>/shop/data/orders.txt:1:1: Skein flow files end in .skein; rename <folder>/shop/data/orders.txt (skein migrate extension does it for a project)
+--- error stream
+--- end

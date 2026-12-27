@@ -1,0 +1,18 @@
+exit: 0
+--- output
+usage: skein part [-h] [--color WHEN] {start,next,end,list} ...
+
+Run a flow in parts, one command for each job of a CI.
+
+positional arguments:
+  {start,next,end,list}
+    start               start a run and pause it after a line
+    next                go on with the run of an earlier job
+    end                 give the exit status of the whole run
+    list                show the parts of a flow
+
+options:
+  -h, --help            show this help message and exit
+  --color WHEN          show colour: auto (in a terminal), always or never
+--- error stream
+--- end

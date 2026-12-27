@@ -1,0 +1,34 @@
+exit: 1
+--- output
+{
+  "run_id": "<run 1>",
+  "feature": "flows/greet.skein",
+  "status": "failed",
+  "exit_status": 1,
+  "folder": "<folder>/shop/.runs/<run 1>",
+  "returns": {},
+  "totals": {
+    "calls": 0,
+    "errors": {},
+    "retries": 0,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "failure": {
+    "reason": "failed",
+    "message": "nobody has no address"
+  },
+  "settled": [],
+  "problems": []
+}
+--- error stream
+scenario: (root)
+line 3: THEN the letter to {input.name} is written
+greeting: run attempt 1 failed: failed: nobody has no address
+Run failed (exit status 1)
+  path: (root)
+  executions: 1, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  failure: failed: nobody has no address
+--- end

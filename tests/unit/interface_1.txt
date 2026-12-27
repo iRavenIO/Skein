@@ -1,0 +1,198 @@
+# Interface 1: that of Skein 0.9.0 and what was added since. Add to it; never remove or change a part (docs/18).
+# `python -m tests.unit.test_interface_1` prints the interface of today in this form.
+interface: 1
+groups: skein.steps skein.drivers skein.kinds skein.executors skein.commands skein.sources skein.stores skein.tracers skein.triggers
+names skein: Chunk Driver File Folder Given INTERFACE ModelRefusal Otherwise Result Retry Rows Settings Skein Skip Slice Start StepLog Then Wait Watch When capability given interface otherwise setting start then wait watch when
+names skein.look: Cell Screen command err failure out problem problems say table
+names skein.sdk: Command DriverError ModelRefusal RemoteRoot RemoteStore Source StoreError
+names skein.testing: EchoService MemoryStore RemoteTestExecutor contract_suite driver_for_test executor_contract fake parts_conformance plan_flow run_flow run_step service_contract store_contract tracer_contract trigger_contract
+
+# The protocols and their methods
+Kind: keywords name
+Kind.check: line definition plan
+Kind.execute: line frame rt
+Kind.work: line frame rt
+Runtime: dry_run veto_message
+Runtime.add_metrics: metrics
+Runtime.begin_line: line frame
+Runtime.build_job: line frame phase='run' attempt=1 error=None fresh=False
+Runtime.cap_failure: frame line result
+Runtime.commit: frame line result
+Runtime.commit_outputs: frame ref outputs metrics count=True
+Runtime.committed: frame key
+Runtime.definition: line
+Runtime.dry_capabilities: line
+Runtime.emit: event **data
+Runtime.log: message
+Runtime.now:
+Runtime.outline: scenario
+Runtime.outline_source: line frame value per
+Runtime.pause: until
+Runtime.resolve: binding frame
+Runtime.resumed_wait:
+Runtime.run_job: job
+Runtime.skip_dry: line capabilities
+Runtime.sleep: seconds
+Runtime.submit_async: job
+Runtime.wait_checked: state
+FrameView: activation ctx frame_id scenario
+PlanView: contracts feature
+Executor: max_jobs name offers
+Executor.address: handle port
+Executor.cancel: handle
+Executor.check_secrets: names
+Executor.find: job_id
+Executor.logs: handle
+Executor.prepare: run
+Executor.submit: job
+Executor.wait: handle
+Executor.wait_any: handles timeout_s=None
+Handle: job_id locator
+RemoteStore: scheme
+RemoteStore.open: url settings
+RemoteRoot: conditional
+RemoteRoot.delete: key
+RemoteRoot.download: key to
+RemoteRoot.get: key
+RemoteRoot.list: prefix
+RemoteRoot.put: key data * if_absent=False
+RemoteRoot.upload: path key
+Source: scheme
+Source.exists: uri settings
+Source.fingerprint: uri settings
+Command: help
+Command.arguments: parser
+Command.run: args
+Service: Config contract port
+Service.binding: address
+Service.ready:
+Service.serve:
+Trigger: name
+Trigger.accepts: start
+Trigger.listen: starts on_event
+Trigger.write: starts project
+Tracer: name
+Tracer.export: spans settings
+
+# The classes that steps and drivers use
+Driver: call_retries call_retry_max_wait_s config env features log metrics once_key project_root store
+Driver.contract:
+Driver.contract_class:
+Driver.implements: other_contract
+Driver.precheck: capability params
+Driver.probe:
+Driver.secret: value
+Driver.settings:
+Driver.usage: input_tokens=None output_tokens=None dropped=() **extra
+DriverStore:
+DriverStore.get: key
+DriverStore.get_or: key fn
+DriverStore.key: *parts
+DriverStore.put: key value
+Settings:
+StepLog:
+StepLog.bind: **fields
+StepLog.debug: message *args **fields
+StepLog.error: message *args **fields
+StepLog.exception: message *args **fields
+StepLog.info: message *args **fields
+StepLog.warning: message *args **fields
+File: is_remote name path
+File.read_bytes:
+File.read_text:
+Folder: files path
+Folder.at: path
+Rows: count format header index mtime_ns sha256 size snapshot source
+Slice: rows start stop
+Chunk: mtime_ns size snapshot source start stop
+Retry: attempts backoff delay max_delay retry_on unsafe_ok
+Result: cache_miss cached code driver_error is_fallback lost message metrics once outputs pending reason retryable skipped
+Result.fail: message
+Result.fallback: outputs reason
+Result.skip: reason
+ModelRefusal:
+DriverError:
+Metrics: values
+Metrics.add: name number
+TriggerFiles: accepted problems refused starts
+Parts: apart parts problems whole
+Part: key line needs_store requires secrets title to
+StartLine: flow:str step:str params:dict[str,Any]=... step_id:str='' secrets:tuple[str,...]=()
+ProjectInfo: name:str root:Path timezone:str='UTC'
+
+# What is called, with its arguments
+capability(): read_only=False idempotent=False answer_schema=None
+setting(): default=... * secret=False doc='' variables=False
+DriverError(): message retryable=None kind=None retry_after_s=None data=None
+File(): path
+Retry(): attempts delay backoff=2.0 max_delay='60s' retry_on=('error','timeout','crashed') unsafe_ok=False
+ModelRefusal(): message
+SpansLost(): reason count
+testing.contract_suite(): Contract make samples=None
+testing.driver_for_test(): cls root settings=None environ=None **options
+testing.executor_contract(): make_executor * store_url=None store_settings=None store_secrets=None secret='SKEIN_CONTRACT_SECRET' short_s=3.0
+testing.fake(): Contract answers=None from_yaml=None
+testing.parts_conformance(): flow inputs=None root='.'
+testing.plan_flow(): path inputs=None root=None
+testing.run_flow(): path inputs=None drivers=None root=None dry_run=False settings=None sample=None cache=False
+testing.run_step(): step params=None drivers=None * failure=None environ=None root=None
+testing.service_contract(): make_service * ready_s=60.0
+testing.store_contract(): make_root
+testing.tracer_contract(): make_tracer * settings=None broken=None
+testing.trigger_contract(): make_trigger * starts=...
+
+# The look of an output, for command packages
+look.Cell: labels style text
+look.Cell.state: word more=''
+look.Screen: color height measure moves narrow person stream width
+look.Screen.command: text indent=9
+look.Screen.dim_parts: lines text parts
+look.Screen.end_group:
+look.Screen.erase: lines empty=False
+look.Screen.fit: text used=0
+look.Screen.gap:
+look.Screen.next: why command indent=9
+look.Screen.of: stream environ=None
+look.Screen.paint: text style
+look.Screen.state: word
+look.Screen.under: text indent=9
+look.Screen.wrap: text indent=9 wide=False
+look.Screen.write: text=''
+look.command(): text
+look.err():
+look.failure(): what why do * place='' code='' word='failed' screen=None ends=True
+look.out():
+look.problem(): found word='failed' screen=None
+look.problems(): found word='failed' screen=None
+look.say(): word text below=() * screen=None indent=9
+look.table(): screen rows heads=() whole=() indent=0 right=() least=None wraps=None
+
+# The step decorators: a sentence, and the fields of a step
+start(): pattern **fields
+given(): pattern **fields
+when(): pattern **fields
+then(): pattern **fields
+wait(): pattern **fields
+watch(): pattern **fields
+otherwise(): pattern **fields
+step fields: cache codes default_needs description drivers dry_outputs env examples keyword name needs once optional_drivers outputs params pattern retry rules schemas timeout using
+ctx: attempt drivers dry_run env failure idempotency_key log metrics once_key run run_id workdir
+
+# The files
+job.json: job_id:str run_id:str execution:int attempt:int phase:str step:str step_hash:str params:dict[str,Any] inputs:list[str] error:dict[str,Any]|None drivers:dict[str,dict[str,Any]] env:dict[str,str] secret_names:list[str] workdir:str timeout_s:float dry_run:bool run_view:str|None=None options:dict[str,Any]=... log_context:dict[str,Any]=... step_file:str|None=None traceparent:str|None=None branch:str|None=None parent_span_id:str|None=None failure:dict[str,Any]|None=None
+result.json: code:int=0 outputs:dict[str,Any]=... metrics:dict[str,float]=... reason:str|None=None message:str|None=None retryable:bool=True skipped:bool=False pending:bool=False cached:bool=False once:bool=False cache_miss:str|None=None driver_error:bool=False is_fallback:bool=False lost:bool=False
+span: trace_id:str span_id:str parent_span_id:str|None kind:str name:str start:str end:str status:str attributes:dict[str,Any]=...
+call record: binding capability started duration_s outcome kind retries dropped input_tokens output_tokens extra line branch span_id parent_span_id error_data tries content result_bytes flags once otherwise failure
+problem: code message location hint
+reasons: after_failed all_passes_failed auth crashed error fail_line failed input_changed interrupted invalid_request loop_cap not_found rate_limit refusal service_failed service_not_ready timeout too_many_failures unavailable vetoed
+files of a store: inputs/<sha256> once/<hash>.json once/<hash>.files/ .cache/ .slots/<binding>/<k>.lock <run>/journal/00000001.jsonl <run>/engine.lock
+files of a run: run.json plan.json journal.jsonl lock skein.log context/FRAME.json steps/0001-KEY/ steps/0001-KEY/files/ steps/0001-KEY/attempt-1/ steps/0001-KEY/on_failure/ steps/0001-KEY/cleanup/ driver-state/BINDING services/SERVICE/service.json
+files of a job: job.json result.json step.log step.jsonl calls.jsonl calls/<span>.json
+problem codes: C001 C002 C003 C004 C005 C006 C007 C008 C009 D001 D002 D003 D004 D005 D006 D007 D008 D009 D010 D011 D012 D013 D014 D015 K001 K002 K003 K004 K005 K006 K007 K008 K009 K010 L001 L002 L003 L004 L005 L010 L011 L012 L013 L014 L015 L016 L020 L021 L022 L023 L024 L025 L026 L027 L028 P001 P002 P003 P004 P005 P010 P011 P012 P013 P014 P015 P016 P017 P018 P019 P020 P021 P022 P023 P025 P026 P027 P028 P029 P030 P031 P032 P033 P034 P035 P036 P037 P038 P039 P040 P041 P042 P043 P044 P045 P046 P047 P048 P049 P050 P051 P052 P053 P054 P055 P056 R001 R002 R003 R004 R005 R006 R007 R008 R009 R010 R011 R012 S001 S002 S003 S004 S010 S011 S012 S020 S030 S031 S032 S034 S035 S036 S037 S038 S039 S040 S050 S060 S061 S062 S063 S064 S065 S066 S067 S068 S069 S070 S071 S072 S073 S074 S075 S076 S077 S078 S079 S080 S081 S082
+
+# The JSON that the commands print; `*` is a name of the project
+check --json: ok problems problems[].code problems[].column problems[].end_column problems[].end_line problems[].file problems[].hint problems[].line problems[].message problems[].severity
+plan --json: ok problems problems[].code problems[].column problems[].end_column problems[].end_line problems[].file problems[].hint problems[].line problems[].message problems[].severity
+run --json: exit_status failure feature folder problems problems[].code problems[].file problems[].line problems[].message returns returns.* run_id settled status totals totals.calls totals.errors totals.errors.* totals.input_tokens totals.output_tokens totals.retries
+show --json: branches branches[].caller branches[].ended branches[].id branches[].line branches[].lines branches[].parent_span_id branches[].pass branches[].scenario branches[].seconds branches[].span_id branches[].started branches[].status branches[].usage branches[].usage.calls branches[].usage.errors branches[].usage.errors.* branches[].usage.input_tokens branches[].usage.output_tokens branches[].usage.retries executions executions[].attempts executions[].attempts[].attempt executions[].attempts[].code executions[].attempts[].job_id executions[].attempts[].message executions[].attempts[].phase executions[].attempts[].reason executions[].attempts[].seconds executions[].attempts[].status executions[].branch executions[].cache_miss executions[].driver_errors executions[].dropped executions[].execution executions[].fallback executions[].kept_from executions[].key executions[].line executions[].otherwise executions[].outputs executions[].outputs.* executions[].passes executions[].seconds executions[].status executions[].step executions[].step_id executions[].tries executions[].usage executions[].usage.calls executions[].usage.errors executions[].usage.errors.* executions[].usage.input_tokens executions[].usage.output_tokens executions[].usage.retries exit_status feature inputs line metrics metrics.* rerun_of run seconds settled status stopped totals totals.calls totals.errors totals.errors.* totals.input_tokens totals.output_tokens totals.retries
+runs summary --json: [].calls [].errors [].errors.* [].exit_status [].failed_passes [].feature [].input_tokens [].output_tokens [].run_id [].seconds [].status

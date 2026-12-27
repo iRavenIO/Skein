@@ -1,0 +1,19 @@
+exit: 0
+--- output
+usage: skein [-h] [--version]
+             {run,resume,rerun,export,show,config,lint,docs,cache,once,runs,plan,migrate,scope,check,catalog,describe,step,list,hello,torn}
+             ...
+
+positional arguments:
+  {run,resume,rerun,export,show,config,lint,docs,cache,once,runs,plan,migrate,scope,check,catalog,describe,step,list,hello,torn}
+    hello               Say hello.
+    torn                Fail.
+
+options:
+  -h, --help            show this help message and exit
+  --version             show program's version number and exit
+--- error stream
+skein: command "run" of look-extra is not added: it is a built-in command
+skein: command "wrong" of look-extra is not added: it is not a skein.sdk.Command (help, arguments, run)
+skein: command "gone" of look-extra is not added: it cannot be loaded: AttributeError: module 'look_extra' has no attribute 'gone'
+--- end

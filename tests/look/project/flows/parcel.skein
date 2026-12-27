@@ -1,0 +1,7 @@
+FLOW: Send a parcel once
+
+  THEN the parcel to {input.name} is sent
+    AS [parcel]
+    WITH the post of the shop [mail]
+    ONCE for the customer {input.name}
+  RETURN {parcel.parcel}

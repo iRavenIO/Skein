@@ -1,0 +1,6 @@
+[skein.commands]
+hello = look_extra:hello
+torn = look_extra:torn
+run = look_extra:hello
+wrong = look_extra:wrong
+gone = look_extra:gone

@@ -1,0 +1,9 @@
+flows/sentence.skein  2 lines
+
+ok       line 3  the parcel 1 is on the table                              0.2 s
+ok       line 4  the parcels of the winter sale are packed in brown        0.2 s
+                 paper with a card in each of them, and stand in the
+                 hall beside the door where the driver sees them
+
+passed   2 lines in 0.5 s
+         see it with: skein show 20261224-215844-9534

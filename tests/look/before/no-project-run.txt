@@ -1,0 +1,8 @@
+exit: 2
+--- output
+<folder>/skein.toml:1:1: cannot load skein.toml: [Errno 2] No such file or directory: '<folder>/skein.toml'
+  Create or correct skein.toml in the project root.
+<folder>/none.skein:1:1: cannot read <folder>/none.skein: [Errno 2] No such file or directory: '<folder>/none.skein'
+  Give the path of a UTF-8 flow file.
+--- error stream
+--- end

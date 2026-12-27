@@ -1,0 +1,51 @@
+# Answers new tickets from the help pages. A ticket that is not clear goes to a person.
+FLOW: Answer the tickets
+  Every ticket gets one mail or one issue, however often the flow runs.
+
+  BACKGROUND:
+    ON the run has [failed]
+      GO and report it [Report failure]
+
+  GIVEN the help pages {input.help}
+    AS the evidence for every answer [pages]
+  RUN the answer for every ticket [Answer ticket]
+    AS [answers]
+  THEN the message Tickets done, failed: {answers.failed} is posted to the channel {config.channel}
+    AS [summary]
+    WITH the mail server [post]
+    ONCE for each run, because a second message helps nobody
+  RETURN {answers.results}
+
+  SCENARIO OUTLINE: Answer ticket
+    WHEN {ticket.issue} is classified as one of {config.labels}
+      AS the kind of the ticket [kind]
+      WITH the fast model [model_fast]
+      ON the model is not [!sure]
+        GO to a person [Escalate] with {ticket} because "the label was not clear"
+    WHEN the answer to {ticket.issue} is written and checked against {pages.text}
+      AS [draft]
+      WITH [model_smart] writes and [model_fast] checks
+      REQUIRES a closed place to run in [container]
+      ON the check has [rejected] the answer
+        GO to a person [Escalate] with {ticket} because "the answer was not in the help pages"
+    THEN the mail {draft.answer} is sent to {ticket.email} with the subject {ticket.subject}
+      AS [mail]
+      ONCE for the ticket {ticket.id}
+    RETURN {mail.id}
+
+    PER [ticket] IN {input.tickets}
+      IN PARALLEL {4}
+      ALLOW {10%} FAILURES
+
+  SCENARIO: Escalate
+    NEEDS {item} because {reason}
+    THEN the issue {item.subject} is opened
+      """
+      {reason}: {item.issue}
+      """
+      AS [issue]
+      ONCE for the ticket {item.id}
+    RETURN {issue.id}
+
+  SCENARIO: Report failure
+    THEN the message Run {run.id} failed is posted to the channel {config.alerts}

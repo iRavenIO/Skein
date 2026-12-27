@@ -1,0 +1,7 @@
+ok       one by one
+         detail 1 letter in one call,
+         time 0.2 s
+
+failed   in one go
+         error auth, detail the key may
+         not do this, time 1.5 s

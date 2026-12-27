@@ -1,0 +1,10 @@
+[1mflows/approve.skein[0m  [2mrun 20261224-215758-032f, 24 December, 21:57[0m
+
+[32mok[0m       line 3  orders  [2mcount:[0m 3, [2mnames:[0m ["ann", "bob", "cas"]            [2m0.4 s[0m
+
+[33mwaiting[0m  line 5  answer
+         [2muntil 26 December, 21:57 at the latest[0m
+
+[1m[33mpaused[0m[0m   1 line in 1.0 s
+         [2minputs: answer[0m
+         [2mnothing runs while it waits; go on later with:[0m skein resume 20261224-215758-032f

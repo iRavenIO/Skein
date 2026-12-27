@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: --sample needs a number of 1 or more
+--- error stream
+--- end

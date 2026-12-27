@@ -1,0 +1,29 @@
+{
+  "id": "20261222-064935-b580",
+  "feature": "/tmp/mk4/project/features/test.skein",
+  "status": "paused",
+  "exit_status": 3,
+  "path": [
+    "(root)",
+    "Ask all"
+  ],
+  "started": "2026-12-22T05:49:35.341764+00:00",
+  "finished": "2026-12-22T05:49:35.480436+00:00",
+  "metrics": {
+    "driver_calls": 1.0
+  },
+  "dry_run": false,
+  "sample": null,
+  "trace_id": "b0e8d8cc6e32a90dd79b141cc5e321e4",
+  "failure": null,
+  "log": "logs/test/20261222-064935-b580.jsonl",
+  "controls": {
+    "to": 8,
+    "pause": false
+  },
+  "stopped": {
+    "line": 8,
+    "key": "ask_all.answer",
+    "by": "to"
+  }
+}

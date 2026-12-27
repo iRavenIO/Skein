@@ -1,0 +1,22 @@
+exit: 0
+--- output
+{
+  "probe": [
+    {
+      "name": "one by one",
+      "works": true,
+      "seconds": <n>,
+      "error_kind": "",
+      "detail": "1 letter in one call"
+    },
+    {
+      "name": "in one go",
+      "works": false,
+      "seconds": <n>,
+      "error_kind": "auth",
+      "detail": "the key may not do this"
+    }
+  ]
+}
+--- error stream
+--- end

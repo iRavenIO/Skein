@@ -1,0 +1,5 @@
+FLOW: Greet the first customer
+
+  THEN the letter to {input.name} is written
+    AS [greeting]
+  RETURN {greeting.letter}

@@ -1,0 +1,16 @@
+exit: 0
+--- output
+usage: skein scope [-h] [--env ENV] [--json] [--root FOLDER]
+                   flow line[:column]
+
+positional arguments:
+  flow
+  line[:column]
+
+options:
+  -h, --help     show this help message and exit
+  --env ENV
+  --json
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

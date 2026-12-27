@@ -1,0 +1,12 @@
+flows/orders.skein  run 20261224-215754-7a9a, 24 December, 21:57
+
+ok       line  3  orders                count: 3, names: ["ann",           0.5 s
+                                        "bob", "cas"]
+ok       line  5  total                 total: 30                          0.2 s
+ok       line  9  letters               3 passes, 0 failed                 0.8 s
+ok       line 14  write_letters.letter  letter: "Dear ann"                 0.2 s
+
+passed   4 lines in 1.5 s
+         inputs: file
+         returned letters: ["Dear ann", "Dear bob", "Dear cas"]
+         returned total: 30

@@ -1,0 +1,20 @@
+[project]
+name = "remote-store"
+
+# In the memory of one process: it shows how a remote store works, and nothing stays. With a
+# package for S3 this is the only part of the project that changes: url = "s3://bucket/skein".
+[store]
+url = "memory://example"
+
+[executors]
+order = ["near", "far"]
+
+[executors.near]
+type = "local"
+
+# A worker that shares no folder with the engine, as in a container on another machine.
+[executors.far]
+type = "remote-test"
+offers = ["gpu"]
+store = "sync"
+project = "snapshot"

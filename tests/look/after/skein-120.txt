@@ -1,0 +1,8 @@
+Skein runs the steps of a flow file and keeps what each step gave.
+
+  skein check       see whether the flows of this project are right
+  skein list steps  see the sentences that a flow can use
+  skein run <flow>  run a flow, such as flows/greet.skein
+  skein show        see what the last run did
+
+all commands: skein --help

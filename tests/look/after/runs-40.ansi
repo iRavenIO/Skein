@@ -1,0 +1,14 @@
+[32mpassed[0m   [1mflows/greet.skein[0m
+         [2mrun 20261225-034259-6198[0m
+         [2mstarted 25 Dec 03:42[0m
+
+[31mfailed[0m   [1mflows/greet.skein[0m
+         [2mrun 20261225-034303-542d[0m
+         [2mstarted 25 Dec 03:43[0m
+
+[33mpaused[0m   [1mflows/approve.skein[0m
+         [2mrun 20261225-034305-caa3[0m
+         [2mstarted 25 Dec 03:43[0m
+         [2mWAIT until Mira says yes in[0m
+         [2m{input.answer}, until 27[0m
+         [2mDec 03:43[0m

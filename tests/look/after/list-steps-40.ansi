@@ -1,0 +1,42 @@
+START      every {interval:duration}
+           [2mThe flow is meant to run[0m
+           [2magain and again, with this[0m
+           [2mtime between two starts.[0m
+START      every day at {time}
+           [2mThe flow is meant to run once[0m
+           [2ma day, in the time zone of[0m
+           [2mthe project.[0m
+START      an order for {what} comes in
+           [2mOnly for what is asked for.[0m
+THEN       the letter to {name}
+           is written
+           [2mWrite one letter.[0m
+GIVEN      the orders of {file:file}
+           [2mRead one name from each line.[0m
+THEN       the parcel to {name} is sent
+           [2mSend a parcel. It is not safe[0m
+           [2mto do it twice.[0m
+WHEN       pick {value:json}
+           [2mTake one value, such as a[0m
+           [2mfield of a row, so that[0m
+           [2mroutes and later lines can[0m
+           [2mread it.[0m
+WHEN       the total of {count:int}
+           orders is made
+           [2mTen for each order.[0m
+WAIT       until {name} says yes
+           in {file}
+           [2mThe answer is in a file.[0m
+OTHERWISE  the letter is written by hand
+           [2mA person writes it.[0m
+OTHERWISE  the line is done again
+           [2mAfter a lost answer the line[0m
+           [2mstays failed in this run, and[0m
+           [2mthe next run does it again.[0m
+           [2mThe thing may then happen[0m
+           [2mtwice. Only under a line[0m
+           [2mwith ONCE.[0m
+OTHERWISE  the line is skipped
+           [2mThe line counts as skipped,[0m
+           [2mwith its failure as the[0m
+           [2mreason, and the flow goes on.[0m

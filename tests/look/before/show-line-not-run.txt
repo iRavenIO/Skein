@@ -1,0 +1,7 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/caught.skein · passed · <n> s
+inputs: name
+line 11 has no execution
+--- error stream
+--- end

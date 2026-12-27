@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: env file not found: none.env
+--- error stream
+--- end

@@ -1,0 +1,19 @@
+exit: 0
+--- output
+usage: skein runs [-h] [--flow PATH] [--json]
+                  [--status {submitted,running,passed,failed,skipped,paused}]
+                  [--root FOLDER]
+                  [{summary}] [run-id|last ...]
+
+positional arguments:
+  {summary}
+  run-id|last
+
+options:
+  -h, --help            show this help message and exit
+  --flow PATH           summary: every run of this flow
+  --json                summary: the rows as JSON
+  --status {submitted,running,passed,failed,skipped,paused}
+  --root FOLDER         the project root, instead of looking for it
+--- error stream
+--- end

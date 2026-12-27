@@ -1,0 +1,28 @@
+exit: 0
+--- output
+name: mail | contract: post:Post | capabilities: ['send'] | source: skein.toml
+  sender: str, required: who the letter is from
+  token: str, default "none": the key of the service
+  size: int, default 1: letters in one go
+  call_retries: int, default 3: How often one call is tried; 1 turns retries off.
+  call_retry_max_wait_s: float, default 60.0: The longest wait between two tries.
+  max_concurrent: int, default 0: How many calls run at a time; 0 is no limit.
+  capture: str, default "meta": What a tracer gets of a call: meta, or full with content.
+name: quiet | contract: post:Post | capabilities: ['send'] | source: skein.toml
+  call_retries: int, default 3: How often one call is tried; 1 turns retries off.
+  call_retry_max_wait_s: float, default 60.0: The longest wait between two tries.
+  max_concurrent: int, default 0: How many calls run at a time; 0 is no limit.
+  capture: str, default "meta": What a tracer gets of a call: meta, or full with content.
+name: fallen | contract: post:Post | capabilities: ['send'] | source: skein.toml
+  sender: str, required: who the letter is from
+  token: str, default "none": the key of the service
+  size: int, default 1: letters in one go
+  call_retries: int, default 3: How often one call is tried; 1 turns retries off.
+  call_retry_max_wait_s: float, default 60.0: The longest wait between two tries.
+  max_concurrent: int, default 0: How many calls run at a time; 0 is no limit.
+  capture: str, default "meta": What a tracer gets of a call: meta, or full with content.
+name: chat | contract: skein_sample.drivers:Chat | capabilities: ['post', 'ask_approval', 'approval_state'] | source: installed
+name: gitlab | contract: skein_sample.drivers:GitLab | capabilities: ['changed_files', 'diff', 'assign_reviewers', 'post_note'] | source: installed
+name: model | contract: skein_sample.drivers:Model | capabilities: ['classify', 'score', 'judge', 'propose_fix'] | source: installed
+--- error stream
+--- end

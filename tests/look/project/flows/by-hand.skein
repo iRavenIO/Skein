@@ -1,0 +1,7 @@
+FLOW: Write a letter, by hand when the printer fails
+
+  THEN the letter to {input.name} is written
+    AS [letter]
+    RETRY 1 TIMES EVERY 10 ms
+    OTHERWISE the letter is written by hand
+  RETURN {letter.letter}

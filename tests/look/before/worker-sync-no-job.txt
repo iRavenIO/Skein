@@ -1,0 +1,5 @@
+exit: 2
+--- output
+--- error stream
+skein worker: cannot read the job: .runs cannot be opened: no installed package offers it
+--- end

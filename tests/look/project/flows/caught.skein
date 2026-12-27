@@ -1,0 +1,12 @@
+FLOW: Go on after a letter that failed
+
+  THEN the letter to {input.name} is written
+    AS [letter]
+    ON the letter has [failed]
+      GO and note it [Note]
+  THEN the letter to ann is written
+    AS [second]
+
+  SCENARIO: Note
+    THEN the letter to bob is written
+      AS [slip]

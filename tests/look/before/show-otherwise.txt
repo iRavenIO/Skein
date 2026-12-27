@@ -1,0 +1,10 @@
+exit: 0
+--- output
+run <run 1> · <folder>/shop/flows/by-hand.skein · passed · <n> s
+inputs: name
+returned value: "by hand"
+
+  #  line  key     step    status                                  tries  time   outputs
+  1  3     letter  letter  otherwise (line: by_hand after failed)  1      <n> s  letter: "by hand"
+--- error stream
+--- end

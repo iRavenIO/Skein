@@ -1,0 +1,8 @@
+exit: 2
+--- output
+<folder>/shop/torn/skein.toml:1:1: cannot load skein.toml: Expected ']' at the end of a table declaration (at line 1, column 9)
+  Create or correct skein.toml in the project root.
+<folder>/shop/torn/flows/a.skein:3:3: parameter value: json parameters accept only a reference
+  Use a json literal or a reference of that type.
+--- error stream
+--- end

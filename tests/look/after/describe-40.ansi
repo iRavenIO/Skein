@@ -1,0 +1,12 @@
+[1mletter[0m
+  THEN the letter to {name} is written
+  Write one letter.
+  [2mparameter[0m  [2mtype[0m
+  name       [2mstr[0m
+
+  [2moutput[0m     [2mtype[0m
+  letter     [2mstr[0m
+  [2mcodes: 0 ok, 1 failed[0m
+  [2mdrivers: none[0m
+  [2msafe: yes[0m
+  [2mid: _skein_project_f…e70e677663:letter[0m

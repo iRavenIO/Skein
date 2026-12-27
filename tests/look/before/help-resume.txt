@@ -1,0 +1,25 @@
+exit: 0
+--- output
+usage: skein resume [-h] [--paused] [--force] [--rerun-interrupted]
+                    [--env ENV] [--wait [{block,exit,follow}]] [--on INSTANCE]
+                    [--to STOP] [--pause] [--root FOLDER]
+                    [run_id]
+
+positional arguments:
+  run_id
+
+options:
+  -h, --help            show this help message and exit
+  --paused
+  --force
+  --rerun-interrupted
+  --env ENV
+  --wait [{block,exit,follow}]
+                        what a WAIT line does; alone, with --on: follow the
+                        run until it ends
+  --on INSTANCE         go on with an engine that is a job there
+  --to STOP             pause after this line (number or key)
+  --pause               pause after every line
+  --root FOLDER         the project root, instead of looking for it
+--- error stream
+--- end

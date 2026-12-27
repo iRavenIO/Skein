@@ -1,0 +1,12 @@
+exit: 0
+--- output
+usage: skein once forget [-h] [--yes] hash|key part
+
+positional arguments:
+  hash|key part
+
+options:
+  -h, --help     show this help message and exit
+  --yes
+--- error stream
+--- end

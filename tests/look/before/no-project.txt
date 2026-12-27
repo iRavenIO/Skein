@@ -1,0 +1,8 @@
+exit: 2
+--- output
+<folder>/skein.toml:1:1: cannot load skein.toml: [Errno 2] No such file or directory: '<folder>/skein.toml'
+  Create or correct skein.toml in the project root.
+<folder>/flows:1:1: no flow files found
+  Give an existing flow file or folder.
+--- error stream
+--- end

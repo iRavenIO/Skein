@@ -1,0 +1,7 @@
+exit: 2
+--- output
+--- error stream
+usage: skein list [-h] [--json] [--root FOLDER]
+                  {steps,drivers,kinds,executors}
+skein list: error: argument category: invalid choice: 'flows' (choose from steps, drivers, kinds, executors)
+--- end

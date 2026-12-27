@@ -1,0 +1,9 @@
+exit: 0
+--- output
+name: scenario | keywords: ['RUN', 'GO', 'RETURN', 'FAIL']
+name: start | keywords: ['START']
+name: task | keywords: ['GIVEN', 'WHEN', 'THEN']
+name: wait | keywords: ['WAIT']
+name: watch | keywords: ['WATCH']
+--- error stream
+--- end

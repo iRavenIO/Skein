@@ -1,0 +1,31 @@
+exit: 2
+--- output
+{
+  "ok": false,
+  "problems": [
+    {
+      "code": "P002",
+      "severity": "error",
+      "message": "no THEN step matches 'the letter for ann is written'",
+      "hint": "Closest patterns: the letter to {name} is written; the total of {count} orders is made; the parcel to {name} is sent",
+      "file": "<folder>/shop/broken/words.skein",
+      "line": 3,
+      "column": 3,
+      "end_line": 3,
+      "end_column": 37
+    },
+    {
+      "code": "D001",
+      "severity": "error",
+      "message": "no line produces letter",
+      "hint": "Read an output of a line, named by AS or by the step name.",
+      "file": "<folder>/shop/broken/words.skein",
+      "line": 5,
+      "column": 3,
+      "end_line": 5,
+      "end_column": 46
+    }
+  ]
+}
+--- error stream
+--- end

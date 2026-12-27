@@ -1,0 +1,275 @@
+{
+  "name": "Readiness score",
+  "description": "",
+  "tags": [],
+  "background": {
+    "watch_lines": [],
+    "handler": null,
+    "location": null
+  },
+  "scenarios": [
+    {
+      "name": "Main",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "list the checks in {config.checks_file}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 4,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RUN",
+          "written_keyword": "RUN",
+          "kind": "scenario",
+          "text": "the score of each check [Score one check]",
+          "control": {
+            "type": "Run",
+            "target": "Score one check"
+          },
+          "sublines": {
+            "as_name": "scores",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 5,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "sum {scores.results}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "compare",
+                  "name": "total",
+                  "op": "<",
+                  "value": 60
+                },
+                "target": "Fix",
+                "cap": null,
+                "location": {
+                  "file": "readiness.skein",
+                  "line": 8,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 7,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.skein",
+        "line": 3,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    },
+    {
+      "name": "Score one check",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "score the check {check}",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 12,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "RETURN",
+          "written_keyword": "RETURN",
+          "kind": "scenario",
+          "text": "{score.value}",
+          "control": {
+            "type": "Return",
+            "value": {
+              "namespace": "ref",
+              "path": [
+                "score",
+                "value"
+              ],
+              "optional": false
+            }
+          },
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 13,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.skein",
+        "line": 11,
+        "column": 3
+      },
+      "outline": true,
+      "per": {
+        "var": "check",
+        "source": {
+          "namespace": "ref",
+          "path": [
+            "list_checks",
+            "checks"
+          ],
+          "optional": false
+        },
+        "batch": null,
+        "chunk": null,
+        "sample": null,
+        "stop_on_failure": true,
+        "location": {
+          "file": "readiness.skein",
+          "line": 15,
+          "column": 5
+        }
+      }
+    },
+    {
+      "name": "Fix",
+      "tags": [],
+      "lines": [
+        {
+          "keyword": "THEN",
+          "written_keyword": "THEN",
+          "kind": "task",
+          "text": "fix the failing checks",
+          "control": null,
+          "sublines": {
+            "as_name": "fix_patch",
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [],
+            "doc_string": null,
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 19,
+            "column": 5
+          }
+        },
+        {
+          "keyword": "THEN",
+          "written_keyword": "AND",
+          "kind": "task",
+          "text": "judge the fix with the rubric",
+          "control": null,
+          "sublines": {
+            "as_name": null,
+            "retry": null,
+            "timeout": null,
+            "with_drivers": {},
+            "routes": [
+              {
+                "condition": {
+                  "kind": "true",
+                  "name": "rejected",
+                  "op": "",
+                  "value": null
+                },
+                "target": "Fix",
+                "cap": 3,
+                "location": {
+                  "file": "readiness.skein",
+                  "line": 25,
+                  "column": 7
+                }
+              }
+            ],
+            "doc_string": "Pass if every failing check passes and none was removed.",
+            "table": null
+          },
+          "tags": [],
+          "location": {
+            "file": "readiness.skein",
+            "line": 21,
+            "column": 5
+          }
+        }
+      ],
+      "location": {
+        "file": "readiness.skein",
+        "line": 18,
+        "column": 3
+      },
+      "outline": false,
+      "per": null
+    }
+  ],
+  "location": {
+    "file": "readiness.skein",
+    "line": 1,
+    "column": 1
+  },
+  "root": null
+}

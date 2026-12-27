@@ -1,0 +1,15 @@
+flows/orders.skein  inputs: file
+
+line     sentence                                               name     runs on
+line  3  GIVEN the orders of {input.file}                       orders   local
+line  5  WHEN the total of {orders.count} orders is made        total    local
+line  9  RUN a letter for each customer [Write letters]         letters  local
+line 11  RETURN {letters.results} AS [letters] AND              -        local
+         {total.total} AS [total]
+line 14  THEN the letter to {name} is written                   letter   local
+line 16  RETURN {letter.letter}                                 -        local
+line 22  FAIL "more than 5 orders"                              -        local
+
+failed   flows/orders.skein:3:3  P012  input file was not given
+         A line of the flow reads this input.
+         run it with: skein run flows/orders.skein --input file=<value>

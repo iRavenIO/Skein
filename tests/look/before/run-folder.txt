@@ -1,0 +1,5 @@
+exit: 2
+--- output
+flows is a folder; add --all to run every flow in it
+--- error stream
+--- end

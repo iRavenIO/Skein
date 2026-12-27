@@ -1,0 +1,8 @@
+[1mflows/by-hand.skein[0m  [2m1 line[0m
+
+settled  line 3  the letter to {input.name} is written                     [2m1.4 s[0m
+         [2mtry 1 failed: nobody has no address, so the letter is written by hand[0m
+
+[1m[32mpassed[0m[0m   1 line in 1.4 s, 1 settled by OTHERWISE
+         [2mreturned value:[0m "by hand"
+         [2msee it with:[0m skein show 20261225-034239-60b9

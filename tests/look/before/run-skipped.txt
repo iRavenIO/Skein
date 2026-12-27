@@ -1,0 +1,11 @@
+exit: 0
+--- output
+line 3: START an order for tea comes in
+Run skipped (exit status 0)
+  skipped: the order is for 'milk'
+  path: (root)
+  executions: 1, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+--- error stream
+--- end

@@ -1,0 +1,236 @@
+"""Entry point: python -m skein.worker --store <url> --access <direct|sync> --job <job dir>.
+
+`--job` is the folder of the job in the store: `<run id>/steps/<NNNN>-<name>/attempt-<n>`. The
+project is the folder in SKEIN_PROJECT_ROOT, else the current one. The form of 0.7,
+`<job id> --project <dir> --store <url> [--job <path of job.json in the run>]`, works too."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import sys
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path, PurePosixPath
+
+from skein.env.masking import Masker
+from skein.look.parser import Parser
+from skein.model.job import HOOK_PHASES, StepJob
+from skein.model.result import Result
+from skein.model.serialize import from_json, to_json
+from skein.storage.store import DirectoryStore, open_store
+from skein.worker import remote, snapshot
+from skein.worker.execute import execute
+from skein.worker.remote import say
+from skein.worker.serve import is_service
+
+# Why the worker ends without the job, and what to do now.
+NO_JOB = (
+    "The worker reads what to do from job.json in the run store.",
+    "Check --store and --job, and that this machine reaches the store.",
+)
+
+
+def find_job(store: DirectoryStore, job_id: str) -> str:
+    """The path of `job.json` for a job id `<run>/<execution>/<phase>/<attempt>`: a search of
+    the whole run folder, for a worker started without `--job`."""
+    _, execution, phase, attempt = job_id.rsplit("/", 3)
+    if phase in HOOK_PHASES:
+        folder = phase
+    elif phase in ("begin", "check"):
+        folder = f"{phase}-{attempt}"
+    else:
+        folder = f"attempt-{attempt}"
+    prefix = f"steps/{int(execution):04d}-"
+    found: list[tuple[int, str]] = []
+    for path in store.list("steps") if store.exists("steps") else []:
+        parts = PurePosixPath(path).parts
+        if not path.startswith(prefix) or parts[-1] != "job.json":
+            continue
+        # A resumed run runs an attempt again in `<folder>-r<n>`; the newest one is the job.
+        name, _, rerun = parts[-2].partition("-r") if parts[-2] != folder else (folder, "", "0")
+        if name != folder or not rerun.isdigit():
+            continue
+        if json.loads(store.read_bytes(path)).get("job_id") == job_id:
+            found.append((int(rerun), path))
+    if not found:
+        raise FileNotFoundError(f"no job.json for {job_id}")
+    return max(found)[1]
+
+
+@contextmanager
+def _masked_output(
+    masker: Masker, copy: Path | None = None, may_grow: bool = False
+) -> Iterator[None]:
+    """Route this process's stdout and stderr, and those of its children, through the masker,
+    and with `copy` also into that file. `may_grow`: a driver may add a secret later, so also
+    when there is none yet."""
+    if not (masker or may_grow) and copy is None:
+        yield
+        return
+    sys.stdout.flush()
+    sys.stderr.flush()
+    sink = os.dup(1)
+    saved_err = os.dup(2)
+    read_end, write_end = os.pipe()
+    os.dup2(write_end, 1)
+    os.dup2(write_end, 2)
+    os.close(write_end)
+
+    def relay() -> None:
+        with os.fdopen(read_end, "rb") as source:
+            # Whole lines only, so a secret split across two reads is still found.
+            for line in source:
+                masked = masker.mask(line.decode(errors="replace")).encode()
+                os.write(sink, masked)
+                if copy is not None:
+                    with copy.open("ab") as stream:
+                        stream.write(masked)
+
+    thread = threading.Thread(target=relay, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.dup2(sink, 1)
+        os.dup2(saved_err, 2)
+        # A child that still holds the pipe keeps it open; do not wait for it forever.
+        thread.join(timeout=2)
+        os.close(saved_err)
+        os.close(sink)
+
+
+@contextmanager
+def _in_project(folder: Path | None) -> Iterator[None]:
+    """Work in the project that was unpacked, as a worker beside the engine does."""
+    if folder is None:
+        yield
+        return
+    before, given = os.getcwd(), os.environ.get("SKEIN_PROJECT_ROOT")
+    os.environ["SKEIN_PROJECT_ROOT"] = str(folder)
+    os.chdir(folder)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+        os.environ.pop("SKEIN_PROJECT_ROOT")
+        if given is not None:
+            os.environ["SKEIN_PROJECT_ROOT"] = given
+
+
+def _masker(job: StepJob, more: list[str]) -> Masker:
+    names = [job.env.get(name, name) for name in job.secret_names]
+    return Masker([*(os.environ[name] for name in names if name in os.environ), *more])
+
+
+def _encoded(result: Result) -> bytes:
+    return (json.dumps(to_json(result), ensure_ascii=False) + "\n").encode()
+
+
+def _direct(args: argparse.Namespace, project: Path) -> int:
+    """The worker sees the run store as a folder."""
+    try:
+        if args.job_id is None:
+            run_id, _, folder = args.job.partition("/")
+            store = open_store(args.store, run_id)
+            path = f"{folder}/job.json"
+        else:
+            store = open_store(args.store, args.job_id.split("/", 1)[0])
+            path = args.job or find_job(store, args.job_id)
+        job = from_json(StepJob, json.loads(store.read_bytes(path)))
+        if args.job_id not in (None, job.job_id):
+            say(
+                f"{path} holds the job {job.job_id}, not {args.job_id}",
+                "The worker runs only the job it is asked for.",
+                "Give the folder of this job in --job, or leave the job id out.",
+            )
+            return 4
+        store.fetch(job.inputs, store.root)
+        store.shared = remote.shared_of(job, os.environ)
+    except (OSError, ValueError) as error:
+        say(f"cannot read the job: {error}", *NO_JOB)
+        return 2
+    masker = _masker(job, remote.hide_settings(os.environ, job))
+    with _masked_output(masker, may_grow=bool(job.drivers)):
+        result = snapshot.refused(job, os.environ) or execute(
+            job, project, store, mask=masker.mask, hide=masker.add
+        )
+    store.write_bytes(str(PurePosixPath(path).parent / "result.json"), _encoded(result))
+    return 0
+
+
+def _sync(args: argparse.Namespace, project: Path) -> int:
+    """The worker shares no folder with the engine: it works in a temporary one."""
+    run_id, _, folder = args.job.partition("/")
+    try:
+        run = remote.SyncRun(args.store, run_id, f"{folder}/job.json", os.environ)
+    except (OSError, ValueError) as error:
+        say(f"cannot read the job: {error}", *NO_JOB)
+        return 2
+    try:
+        engine = remote.is_engine(run.job)
+        # An engine opens the store again, for its jobs too.
+        hide = remote.store_values if engine else partial(remote.hide_settings, job=run.job)
+        masker = _masker(run.job, hide(os.environ))
+        store = DirectoryStore(run.store.root)
+        store.shared = run.store.shared
+        if is_service(run.job):
+            store = run.store  # the engine reads its state while it runs
+        with remote.ends_on_request(), _in_project(run.project or project):
+            with _masked_output(masker, store.local_path(f"{run.logdir}/step.log")):
+                where = run.project or project
+                result = snapshot.refused(run.job, os.environ) or (
+                    remote.run_engine(run, where, os.environ)
+                    if engine
+                    else execute(run.job, where, store, mask=masker.mask, hide=masker.add)
+                )
+            run.push()
+            run.store.write_bytes(f"{run.logdir}/result.json", _encoded(result))
+        return 0
+    except remote.Terminated:
+        run.push_logs()
+        return 128 + signal.SIGTERM
+    except OSError as error:
+        say(
+            f"the job ran, and what it made cannot be written to the store: {error}",
+            "The engine reads the result of a job from the run store.",
+            "Check the store and its settings on this machine, then resume the run.",
+        )
+        return 3
+    finally:
+        run.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = Parser(prog="python -m skein.worker", description="Run one job of a run.")
+    parser.add_argument("job_id", nargs="?", help="the form of 0.7: the id of the job")
+    parser.add_argument(
+        "--project", metavar="FOLDER", help="the project folder; else SKEIN_PROJECT_ROOT"
+    )
+    parser.add_argument("--store", required=True, metavar="URL", help="the URL of the run store")
+    how = "direct: reach the store from here; sync: copy the job to this machine and back"
+    parser.add_argument(
+        "--access", choices=("direct", "sync"), default="direct", metavar="MODE", help=how
+    )
+    parser.add_argument(
+        "--job", metavar="FOLDER", help="the folder of the job in the store: <run id>/steps/…"
+    )
+    args = parser.parse_args(argv)
+    if args.job_id is None and "/" not in (args.job or ""):
+        parser.error("--job needs the folder of a job: <run id>/steps/…")
+    project = Path(args.project or os.environ.get("SKEIN_PROJECT_ROOT") or os.getcwd())
+    if args.access == "sync":
+        if args.job_id is not None:
+            parser.error("--access sync needs --job, not the id of a job")
+        return _sync(args, project)
+    return _direct(args, project)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

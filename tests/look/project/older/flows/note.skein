@@ -1,0 +1,2 @@
+@needs:gpu
+# nothing below

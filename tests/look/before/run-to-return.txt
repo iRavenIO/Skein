@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/flows/greet.skein:5:3: line 5 is a RETURN line; the engine does not execute it, so it cannot be a stop
+  Give the number or the key of a step line or a RUN line.
+--- error stream
+--- end

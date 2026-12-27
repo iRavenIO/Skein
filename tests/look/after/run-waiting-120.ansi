@@ -1,0 +1,11 @@
+[1mflows/approve.skein[0m  [2m3 lines[0m
+
+[32mok[0m       line 3  the orders of data/orders.txt                             [2m0.4 s[0m
+         [2mread 3 orders[0m
+
+[33mwaiting[0m  line 5  WAIT until Mira says yes in {input.answer}
+         [2muntil 26 December, 21:57 at the latest[0m
+
+[1m[33mpaused[0m[0m   1 line in 0.6 s
+         [2msee it with:[0m skein show 20261224-215737-04b2
+         [2mnothing runs while it waits; go on later with:[0m skein resume 20261224-215737-04b2

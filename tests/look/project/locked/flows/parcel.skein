@@ -1,0 +1,6 @@
+FLOW: Send a parcel
+
+  THEN the parcel to ann is sent
+    AS [parcel]
+    WITH the post [mail]
+    ONCE for ann

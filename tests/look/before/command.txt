@@ -1,0 +1,8 @@
+exit: 0
+--- output
+hello, you
+--- error stream
+skein: command "run" of look-extra is not added: it is a built-in command
+skein: command "wrong" of look-extra is not added: it is not a skein.sdk.Command (help, arguments, run)
+skein: command "gone" of look-extra is not added: it cannot be loaded: AttributeError: module 'look_extra' has no attribute 'gone'
+--- end

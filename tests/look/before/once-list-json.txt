@@ -1,0 +1,23 @@
+exit: 0
+--- output
+[
+  {
+    "hash": "<hash>",
+    "key": [
+      "shop",
+      "Send a parcel once",
+      "parcel",
+      "ann"
+    ],
+    "state": "done",
+    "run": "<run 1>",
+    "attempt": 1,
+    "outputs": {
+      "parcel": "shop@example.com to ann"
+    },
+    "at": "<time>",
+    "job": "<run 1>/1/run/1"
+  }
+]
+--- error stream
+--- end

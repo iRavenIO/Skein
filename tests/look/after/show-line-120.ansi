@@ -1,0 +1,17 @@
+[1mflows/orders.skein[0m  [2mrun 20261224-215801-9e74, 24 December, 21:58[0m
+
+[32mok[0m       line  3  orders                                                   [2m0.3 s[0m
+         [2mstep:[0m steps/shop.py:orders
+           [2mfile:[0m {input.file}
+         [2mattempt 1:[0m passed in 0.3 s, code 0
+           [2mlog:[0m 1 line
+             read 3 orders
+         [2moutputs:[0m
+           {
+             "count": 3,
+             "names": [
+               "ann",
+               "bob",
+               "cas"
+             ]
+           }

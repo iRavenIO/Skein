@@ -1,0 +1,6 @@
+exit: 2
+--- output
+<folder>/shop/.runs/.steps/step-6dcbc6f1a4c7.skein:2:3: no THEN step matches 'the letter for ann is written'
+  Closest patterns: the letter to {name} is written; the total of {count} orders is made; the parcel to {name} is sent
+--- error stream
+--- end

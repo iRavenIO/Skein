@@ -1,0 +1,15 @@
+[1mflows/greet.skein[0m
+[2mrun 20261225-034251-2952,[0m
+[2m25 December, 03:42[0m
+
+[31mfailed[0m   line 3                    [2m0.4 s[0m
+         greeting
+         [2mlog file:[0m
+         .runs/20261225-034251-2952/steps/0001-greeting/attempt-1/step.log
+
+[1m[31mfailed[0m[0m   1 line in 0.4 s
+         [2mbecause:[0m nobody has no address
+         [2minputs: name[0m
+         [2msee all of it with:[0m
+
+skein show 20261225-034251-2952 3

@@ -1,0 +1,11 @@
+warning  warned/steps/second.py:2:1
+         R009
+         steps/second.py imports the
+         step file steps/first.py; it is
+         then loaded twice
+         Put shared code
+         in steps/_<name>.py.
+         What the file keeps is then
+         there twice, with two values.
+
+ok       1 warning, no problems

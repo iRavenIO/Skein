@@ -1,0 +1,35 @@
+flows/thirty.skein  30 lines
+
+ok       line  3  the parcel 1 is on the table                             0.6 s
+ok       line  5  the parcel 1 is weighed                                  0.4 s
+ok       line  7  the parcel 1 has its label                               0.2 s
+ok       line  9  the parcel 2 is on the table                             0.4 s
+ok       line 11  the parcel 2 is weighed                                  0.2 s
+ok       line 13  the parcel 2 has its label                               0.7 s
+ok       line 15  the parcel 3 is on the table                             0.6 s
+ok       line 17  the parcel 3 is weighed                                  0.5 s
+ok       line 19  the parcel 3 has its label                               0.4 s
+ok       line 21  the parcel 4 is on the table                             0.3 s
+ok       line 23  the parcel 4 is weighed                                  0.3 s
+ok       line 25  the parcel 4 has its label                               0.3 s
+ok       line 27  the parcel 5 is on the table                             0.2 s
+ok       line 29  the parcel 5 is weighed                                  0.3 s
+ok       line 31  the parcel 5 has its label                               0.3 s
+ok       line 33  the parcel 6 is on the table                             0.3 s
+ok       line 35  the parcel 6 is weighed                                  0.3 s
+ok       line 37  the parcel 6 has its label                               0.3 s
+ok       line 39  the parcel 7 is on the table                             0.2 s
+ok       line 41  the parcel 7 is weighed                                  0.2 s
+ok       line 43  the parcel 7 has its label                               0.2 s
+ok       line 45  the parcel 8 is on the table                             0.2 s
+ok       line 47  the parcel 8 is weighed                                  0.2 s
+ok       line 49  the parcel 8 has its label                               0.2 s
+ok       line 51  the parcel 9 is on the table                             0.3 s
+ok       line 53  the parcel 9 is weighed                                  0.3 s
+ok       line 55  the parcel 9 has its label                               0.4 s
+ok       line 57  the parcel 10 is on the table                            0.2 s
+ok       line 59  the parcel 10 is weighed                                 0.3 s
+ok       line 61  the parcel 10 has its label                              0.2 s
+
+passed   30 lines in 9.7 s
+         see it with: skein show 20261224-215834-168e

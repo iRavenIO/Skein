@@ -1,0 +1,5 @@
+exit: 0
+--- output
+nothing to do: the project has the forms of today
+--- error stream
+--- end

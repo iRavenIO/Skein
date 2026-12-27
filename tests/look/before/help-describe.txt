@@ -1,0 +1,12 @@
+exit: 0
+--- output
+usage: skein describe [-h] [--root FOLDER] text
+
+positional arguments:
+  text
+
+options:
+  -h, --help     show this help message and exit
+  --root FOLDER  the project root, instead of looking for it
+--- error stream
+--- end

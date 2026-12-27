@@ -1,0 +1,16 @@
+exit: 0
+--- output
+scenario: (root)
+line 3: THEN the parcel to {input.name} is sent
+parcel: dry run, not executed (post.send, once)
+line 7: RETURN {parcel.parcel}
+Run passed (exit status 0)
+  path: (root)
+  executions: 2, retries: 0
+  metrics: none
+  folder: <folder>/shop/.runs/<run 1>
+  returned value: "none"
+  dry run: 1 line(s) not executed
+    line 3 parcel (post.send, once)
+--- error stream
+--- end

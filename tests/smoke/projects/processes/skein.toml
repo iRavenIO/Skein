@@ -1,0 +1,5 @@
+[use]
+steps = ["steps/"]
+
+[executors.local]
+type = "local"

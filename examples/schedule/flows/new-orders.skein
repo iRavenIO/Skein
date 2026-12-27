@@ -1,0 +1,12 @@
+# Reports the orders since the last run that passed. A run that failed leaves nothing out: the
+# next one starts where the last good one started.
+FLOW: Report the new orders
+
+  START every day at 07:30
+
+  # A schedule gives no inputs, so the file is in [config] of skein.toml.
+  GIVEN the orders of {config.orders} since {last.started}
+    AS [new]
+  THEN a report on {new.orders} is written
+    AS [report]
+  RETURN {report.file} AS [report] AND {new.count} AS [count]

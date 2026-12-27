@@ -1,0 +1,7 @@
+FEATURE: Test
+  THEN ask {input.question}
+    AS [answer]
+  THEN shout {answer.text}
+    AS [loud]
+  THEN shout {loud.text}
+    AS [again]

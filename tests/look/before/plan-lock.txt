@@ -1,0 +1,11 @@
+exit: 0
+--- output
+3: THEN the letter to {input.name} is written -> _skein_project_<hash>:letter
+5: RETURN {greeting.letter} -> control
+Required inputs: name
+Placement: line | step | executor instance | tags | settings
+3 | greeting | local | - | {}
+5 | - | local | - | {}
+Lock written: <folder>/shop/skein.lock
+--- error stream
+--- end

@@ -1,0 +1,14 @@
+exit: 0
+--- output
+usage: skein list [-h] [--json] [--root FOLDER]
+                  {steps,drivers,kinds,executors}
+
+positional arguments:
+  {steps,drivers,kinds,executors}
+
+options:
+  -h, --help            show this help message and exit
+  --json
+  --root FOLDER         the project root, instead of looking for it
+--- error stream
+--- end

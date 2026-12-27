@@ -1,0 +1,5 @@
+exit: 2
+--- output
+skein: --wait needs block or exit; alone it follows a run started with --on
+--- error stream
+--- end

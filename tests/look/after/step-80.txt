@@ -1,0 +1,6 @@
+THEN the letter to {input.name} is written  1 line
+
+ok               the letter to {input.name} is written                     0.2 s
+
+passed   1 line in 0.2 s
+         see it with: skein show 20261224-215818-15c4

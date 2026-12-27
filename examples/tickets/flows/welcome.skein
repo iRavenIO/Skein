@@ -1,0 +1,14 @@
+# Welcomes new customers. It may run every hour over a list that repeats itself.
+FLOW: Welcome the customers
+
+  RUN the welcome for every customer [Welcome customer]
+    AS [all]
+  RETURN {all.results}
+
+  SCENARIO OUTLINE: Welcome customer
+    ONCE for the customer {customer.email}
+    THEN the mail Good to have you! is sent to {customer.email} with the subject Welcome
+      AS [mail]
+      ONCE for the same person and subject
+    RETURN {mail.id}
+    PER [customer] IN {input.customers}

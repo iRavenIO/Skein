@@ -1,0 +1,15 @@
+FLOW: Count words
+  # A line without tags runs beside the engine.
+  THEN find the longest line of {input.text}
+    AS [longest]
+
+  # A line with a tag runs on the instance that offers it. Its worker has only what is in the
+  # store: the archive of this project and the input file.
+  THEN count the words of {input.text}
+    REQUIRES [gpu]
+    AS [words]
+
+  THEN write a report on {words.count} words and {longest.line}
+    AS [report]
+
+  RETURN {report.file} AS [report]

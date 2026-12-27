@@ -1,0 +1,19 @@
+[1mflows/greet.skein[0m  [2m1 line[0m
+
+[31mfailed[0m   line 3                    [2m0.6 s[0m
+         the letter to {input.name}
+         is written
+
+[1m[31mfailed[0m[0m   1 line in 0.7 s
+         [2msee it with:[0m
+         skein show 20261224-215733-9006
+
+         [1mflows/greet.skein:3:3[0m
+         nobody has no address
+         [2mThe step says that it could not[0m
+         [2mdo it.[0m
+         [2mcorrect it, then run from[0m
+         [2mthis line:[0m
+
+skein rerun 20261224-215733-9006 \
+  --from 3

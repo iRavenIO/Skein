@@ -1,0 +1,5 @@
+exit: 0
+--- output
+nothing to export: the run returned no value
+--- error stream
+--- end

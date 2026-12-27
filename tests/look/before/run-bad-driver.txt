@@ -1,0 +1,8 @@
+exit: 2
+--- output
+--- error stream
+usage: skein [-h] [--version]
+             {run,resume,rerun,export,show,config,lint,docs,cache,once,runs,plan,migrate,scope,check,catalog,describe,step,list}
+             ...
+skein: error: --driver must be name=fake:FILE
+--- end

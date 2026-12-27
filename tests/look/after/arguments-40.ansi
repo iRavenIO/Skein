@@ -1,0 +1,3 @@
+[1m[31mfailed[0m[0m   'go' is not a command of skein
+         [2msee all of them with:[0m
+         skein --help

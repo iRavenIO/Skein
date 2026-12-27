@@ -1,0 +1,20 @@
+exit: 2
+--- output
+{
+  "ok": false,
+  "problems": [
+    {
+      "code": "P012",
+      "severity": "error",
+      "message": "input file was not given",
+      "hint": "Run it with --input file=<value>.",
+      "file": "<folder>/shop/flows/orders.skein",
+      "line": 3,
+      "column": 3,
+      "end_line": 3,
+      "end_column": 35
+    }
+  ]
+}
+--- error stream
+--- end
