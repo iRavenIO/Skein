@@ -7,6 +7,7 @@ import json
 import re
 import threading
 from collections.abc import Iterable, Iterator
+from itertools import compress
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
@@ -14,11 +15,20 @@ MASK = "***"
 MIN_SECRET_LENGTH = 4
 MIN_LINE_LENGTH = 8
 JSON_DEPTH = 4
+# From this many forms on, the long ones are found together in one pass over the text.
+INDEXED_FROM = 2000
+_KEY = 8  # the letters by which that pass knows a form
 OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
 
 
 # The characters that JSON never escapes: a run of them stands unchanged in every JSON form.
 _UNCHANGED = re.compile(r"[ !#-\[\]-~]+")
+# What may stand before a place that begins inside an escape.
+_IN_ESCAPE = frozenset("\\u0123456789abcdefABCDEF")
+# A `\uXXXX` of which up to three hex digits stand before a place.
+_CUT_UNICODE = re.compile(r"\\u[0-9a-fA-F]{0,3}\Z")
+# What may follow the quotation mark that closes a text in JSON.
+_AFTER_TEXT = re.compile(r"\s*(?:[,:}\]]|\Z)")
 
 
 class _Form(NamedTuple):
@@ -99,24 +109,120 @@ def _other_forms(value: str) -> set[str]:
     return {quote(value, safe=""), *_base64(value)}
 
 
+def _start(text: str, at: int, form: _Form) -> int | None:
+    """Where the place of a form begins whose body is found at `at`, or None if it is no
+    place. The backslashes a form begins with are part of the place only if those left
+    before them can all belong to a neighbour; if not, they stay."""
+    whole, _, lead, unit, _ = form
+    if not lead:
+        return at
+    start = at - lead
+    if start < 0 or not text.startswith(whole, start):
+        return None
+    if unit > 1:
+        before = start
+        while before >= unit and text.startswith("\\" * unit, before - unit):
+            before -= unit
+        if before and text[before - 1] == "\\":
+            return at
+    return start
+
+
+def _end_of_run(text: str, end: int, step: str) -> int:
+    """The end of the copies of `step` that stand one after another from `end` on."""
+    copies = 1
+    while text.startswith(step * copies, end):
+        end += len(step) * copies
+        copies *= 2
+    while copies > 1:
+        copies //= 2
+        if text.startswith(step * copies, end):
+            end += len(step) * copies
+    return end
+
+
 def _spans(text: str, form: _Form) -> Iterator[tuple[int, int]]:
-    """Where a form stands in a text. The backslashes it begins with are part of the place
-    only if those left before them can all belong to a neighbour; if not, they stay."""
-    whole, body, lead, unit, trail = form
+    """All places of a form in a text, those that overlap included. Places that follow one
+    another at the same distance come as one."""
+    body, lead = form.body, form.lead
+    size = len(body)
     at = text.find(body)
     while at != -1:
-        start = at - lead
-        if lead and (start < 0 or not text.startswith(whole, start)):
-            at = text.find(body, at + 1)
-            continue
-        if lead and unit > 1:
-            before = start
-            while before >= unit and text.startswith("\\" * unit, before - unit):
-                before -= unit
-            if before and text[before - 1] == "\\":
-                start = at
-        yield start, at + len(body)
-        at = text.find(body, at + len(body) - trail)
+        start = _start(text, at, form) if lead else at
+        following = text.find(body, at + 1)
+        if start is not None:
+            end = at + size
+            apart = following - at
+            if 0 < apart < size:  # the form repeats itself: take the whole run at once
+                last = _end_of_run(text, end, body[-apart:])
+                if last > end:
+                    # Each copy is a place only if its backslashes stand before it too.
+                    if not lead or body[:apart].endswith("\\" * lead):
+                        end = last
+                    following = text.find(body, last - size + 1)
+            yield start, end
+        at = following
+
+
+def _index(forms: Iterable[_Form]) -> dict[str, list[tuple[int, _Form]]]:
+    """Each form under `_KEY` of its letters, chosen so that few forms share them."""
+    table: dict[str, list[tuple[int, _Form]]] = {}
+    for form in forms:
+        last = len(form.body) - _KEY
+        best, offset = len(table.get(form.body[:_KEY], ())), 0
+        for at in range(last, 0, -max(1, last // 8)):
+            if not best:
+                break
+            shared = len(table.get(form.body[at : at + _KEY], ()))
+            if shared < best:
+                best, offset = shared, at
+        table.setdefault(form.body[offset : offset + _KEY], []).append((offset, form))
+    return table
+
+
+def _indexed_spans(
+    text: str, table: dict[str, list[tuple[int, _Form]]]
+) -> Iterator[tuple[int, int]]:
+    """All places of all the forms of an index, in one pass over the text."""
+    starts = range(len(text) - _KEY + 1)
+    keys = map(text.__getitem__, map(slice, starts, range(_KEY, len(text) + 1)))
+    for found in compress(starts, map(table.__contains__, keys)):
+        for offset, form in table[text[found : found + _KEY]]:
+            at = found - offset
+            if at >= 0 and text.startswith(form.body, at):
+                start = _start(text, at, form)
+                if start is not None:
+                    yield start, at + len(form.body)
+
+
+def _repeats(body: str) -> bool:
+    """Whether places of a body can follow one another closer than `_KEY` letters, as in a
+    run of one letter. `_spans` takes such a run at once; the index would look at each."""
+    return any(body.startswith(body[apart:]) for apart in range(1, _KEY))
+
+
+def _whole_escape(text: str, start: int) -> int:
+    """Where a mask begins that would begin inside an escape of JSON: at the backslashes of
+    that escape, so that no half of it is left. At depth d a newline is written with a
+    multiple of 2^d backslashes and then 2^(d-1) of its own, a quotation mark with 2^d - 1."""
+    if not start or text[start - 1] not in _IN_ESCAPE:  # nearly every place
+        return start
+    cut = _CUT_UNICODE.search(text, max(0, start - 5), start)
+    if cut:
+        start = cut.start() + 1
+    first = text[start]
+    if first not in 'bfnrtu"':
+        return start
+    before = start
+    while before and text[before - 1] == "\\":
+        before -= 1
+    count = start - before
+    if first == '"':
+        return start - ((count + 1 & -(count + 1)) - 1)
+    return start - (count & -count)
+
+
+_Groups = list[tuple[tuple[str, ...], list[_Form]]]
 
 
 class Masker:
@@ -127,16 +233,20 @@ class Masker:
     JSON nested up to 4 deep. A secret with newlines also masks each of its lines of 8 or
     more characters, as it is and in the same JSON forms, so a multi-line secret printed
     line by line is still found. No line is left out for being a common one.
+
+    Every place of every form is masked, those that overlap as one `***`.
     """
 
     def __init__(self, secret_values: Iterable[str]) -> None:
         self._lock = threading.Lock()
         self.secrets: list[str] = []  # the values that have forms
         self.forms: list[str] = []
-        self._plain: list[str] = []  # the forms without a backslash
-        # Per secret and per long line of one: its `_pieces` and its JSON forms.
-        self._groups: dict[str, tuple[tuple[str, ...], list[_Form]]] = {}
-        self._others: list[str] = []  # URL and base64 forms: no escapes to line up
+        # Per secret and long line of one, as `(False, text)`: its `_pieces` and its JSON
+        # forms. Per secret, as `(True, text)`: its URL and base64 forms.
+        self._groups: dict[tuple[bool, str], tuple[tuple[str, ...], list[_Form]]] = {}
+        # What `mask` reads: the groups that are searched one by one, those of them that a
+        # text without a backslash can hold, and the index.
+        self._search: tuple[_Groups, _Groups, dict[str, list[tuple[int, _Form]]]] = ([], [], {})
         self._extend(secret_values)
 
     def add(self, value: str) -> None:
@@ -146,27 +256,44 @@ class Masker:
     def _extend(self, values: Iterable[str]) -> None:
         with self._lock:
             secrets, forms, groups = dict.fromkeys(self.secrets), set(self.forms), {**self._groups}
-            plain_others = set(self._others)
             for value in values:
                 if len(value) < MIN_SECRET_LENGTH or value in secrets:
                     continue
                 secrets[value] = None
                 others = _other_forms(value)
                 forms |= others
-                plain_others |= others
+                groups[True, value] = (("",), [_form(other) for other in others])
                 for part in (value, *_lines(value)):
-                    if part in groups:
+                    if (False, part) in groups:
                         continue
                     nested = _json_forms(part)
                     forms.update(nested)  # `|=` would copy the set for each line
                     json_forms = [_form(text, unit) for text, unit in nested.items()]
-                    groups[part] = (_pieces(part), json_forms)
-            # New lists: other threads may be masking with the old ones. Longest first.
+                    groups[False, part] = (_pieces(part), json_forms)
+            # New objects: other threads may be masking with the old ones.
             self.secrets = list(secrets)
             self.forms = sorted(forms, key=len, reverse=True)
-            self._plain = [form for form in self.forms if "\\" not in form]
             self._groups = groups
-            self._others = list(plain_others)
+            # Each form once, however many secrets write it; of two units, the smaller.
+            best: dict[str, _Form] = {}
+            for _, group in groups.values():
+                for form in group:
+                    if form.text not in best or form.unit < best[form.text].unit:
+                        best[form.text] = form
+            table: dict[str, list[tuple[int, _Form]]] = {}
+            if len(best) >= INDEXED_FROM:
+                long = [f for f in best.values() if len(f.body) >= _KEY and not _repeats(f.body)]
+                table = _index(long)
+                for form in long:
+                    del best[form.text]
+            alone: _Groups = []
+            for pieces, group in groups.values():
+                if rest := [best.pop(form.text) for form in group if form.text in best]:
+                    alone.append((pieces, rest))
+            plain: _Groups = [
+                (("",), [f for _, group in alone for f in group if "\\" not in f.text])
+            ]
+            self._search = (alone, plain, table)
 
     def to_pass_on(self) -> list[str]:
         """What another process gets to build a masker that hides no less: each secret, its
@@ -184,22 +311,23 @@ class Masker:
         return bool(self.forms)
 
     def mask(self, text: str) -> str:
-        if "\\" not in text:  # no escapes, so there is nothing to line up
-            for form in self._plain:
-                text = text.replace(form, MASK)
-            return text
-        # All places are found in the text as it came, then masked together: replacing one
-        # form first would hide from another what stands beside it.
-        # Only the forms that are in the text get the slower look at their neighbours.
-        there = [_form(other) for other in self._others if other in text]
+        # All places of all forms are found in the text as it came, and those that overlap
+        # are masked together.
+        groups, plain, table = self._search
+        found: list[tuple[int, int]] = []
         run = ""
-        for pieces, forms in self._groups.values():
+        if "\\" not in text:
+            groups = plain
+        for pieces, forms in groups:
             if pieces[0] in text or (len(pieces) > 1 and pieces[1] in text):
-                run = run or "\\" * (_side_by_side(text) + 1)
-                there += [f for f in forms if run not in f.text and f.body in text]
-        if not there:
-            return text
-        found = [span for form in there for span in _spans(text, form)]
+                for form in forms:
+                    if form.body in text:
+                        # More backslashes side by side than the text has: not there.
+                        run = run or "\\" * (_side_by_side(text) + 1)
+                        if run not in form.text:
+                            found += _spans(text, form)
+        if table:
+            found += _indexed_spans(text, table)
         if not found:
             return text
         found.sort()
@@ -208,15 +336,24 @@ class Masker:
         start, end = found[0]
         for next_start, next_end in found[1:]:
             if next_start < end:
+                if next_end <= end:
+                    continue
                 more = text[end:next_end]
-                # A quotation mark just after a masked secret closes a text: a secret that
-                # ends in one and lies inside a longer one does not take it.
-                if next_start == start or '"' not in more or more.strip('\\"'):
-                    end = max(end, next_end)
+                # A quotation mark that closes a text in JSON stays, if all that a place
+                # adds to another one is that mark and its backslashes.
+                if (
+                    next_start == start
+                    or '"' not in more
+                    or more.strip('\\"')
+                    or not _AFTER_TEXT.match(text, next_end)
+                ):
+                    end = next_end
             else:
-                parts += (text[done:start], MASK)
+                begin = _whole_escape(text, start)
+                parts += (text[done:begin] if begin > done else "", MASK)
                 done, start, end = end, next_start, next_end
-        parts += (text[done:start], MASK, text[end:])
+        begin = _whole_escape(text, start)
+        parts += (text[done:begin] if begin > done else "", MASK, text[end:])
         return "".join(parts)
 
     def mask_json(self, obj: Any) -> tuple[Any, bool]:
