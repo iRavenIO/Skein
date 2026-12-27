@@ -251,7 +251,7 @@ class Running(Planning):
                 rt.snapshot = self.inside.snapshot
             rt.inputs_resolved = dict(inputs_resolved or {})
             state = setup(rt)
-            start_tracing(self, rt, state, masker.secrets)
+            start_tracing(self, rt, state, masker.to_pass_on())
             begin_inputs(rt, state.root, built, away_of(chosen), rehash, dry_run)
             snapshot.prepare(rt)
             status = controller.run(built, state, rt)

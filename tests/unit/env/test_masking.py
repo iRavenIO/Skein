@@ -183,3 +183,32 @@ def test_a_secret_without_ascii_letters_is_masked_however_it_is_written() -> Non
     for secret in ["пароль", "\U0001f600\U0001f601\U0001f602\U0001f603", '""\\\\""']:
         for levels in NESTED:
             assert Masker([secret]).mask(_nest(secret, levels)) == _nest("***", levels)
+
+
+def _forms_before(value: str) -> set[str]:
+    """The forms of a secret as skein 0.11.2 made them."""
+    raw = value.encode()
+    forms = {value, quote(value, safe=""), json.dumps(value)[1:-1]}
+    forms.add(json.dumps(value, ensure_ascii=False)[1:-1])
+    for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
+        forms |= {encoded.decode(), encoded.decode().rstrip("=")}
+    if "\n" in value.strip():
+        forms |= {line.strip() for line in value.splitlines() if len(line.strip()) >= 8}
+    return forms
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        'pa"ss\\wörd?>~',
+        'first "line" of é\nsecond\\line of the key\n',
+        "plain/secret+1",
+        'abcdefgh\nabcdefgh"',
+    ],
+)
+def test_what_is_passed_on_hides_all_that_the_forms_of_forms_hid(secret: str) -> None:
+    # 0.11.2 gave the tracer all forms, and the tracer made the forms of each of those.
+    before = {form for first in _forms_before(secret) for form in _forms_before(first)}
+    there = Masker(Masker([secret]).to_pass_on())
+    for form in before:
+        assert there.mask(f"x {form} y") == "x *** y", form
