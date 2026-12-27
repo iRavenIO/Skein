@@ -61,17 +61,24 @@ def _pieces(value: str) -> tuple[str, ...]:
     return ("",)
 
 
+def _base64(value: str) -> set[str]:
+    """Standard and URL-safe base64 of the UTF-8 bytes, each also without padding."""
+    raw = value.encode()
+    encoded = (base64.b64encode(raw).decode(), base64.urlsafe_b64encode(raw).decode())
+    return {form for text in encoded for form in (text, text.rstrip("="))}
+
+
+def _lines(value: str) -> set[str]:
+    """The lines of a secret with newlines that are long enough to look for on their own."""
+    if "\n" not in value.strip():
+        return set()
+    lines = (line.strip() for line in value.splitlines())
+    return {line for line in lines if len(line) >= MIN_LINE_LENGTH}
+
+
 def _other_forms(value: str) -> set[str]:
     """The URL and base64 forms, and the long lines of a secret with newlines."""
-    raw = value.encode()
-    forms = {quote(value, safe="")}
-    for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
-        text = encoded.decode()
-        forms |= {text, text.rstrip("=")}
-    if "\n" in value.strip():
-        lines = (line.strip() for line in value.splitlines())
-        forms |= {line for line in lines if len(line) >= MIN_LINE_LENGTH}
-    return forms
+    return {quote(value, safe=""), *_base64(value), *_lines(value)}
 
 
 def _spans(text: str, form: _Form) -> Iterator[tuple[int, int]]:
@@ -137,6 +144,18 @@ class Masker:
             self._groups = groups
             self._others = list(plain_others)
 
+    def to_pass_on(self) -> list[str]:
+        """What another process gets to build a masker that hides no less: each secret, its
+        long lines, and the URL and base64 texts of it, also of it as written once in JSON.
+        No JSON form itself: the other masker makes those, and passed on they multiply."""
+        texts: set[str] = set()
+        for value in self.secrets:
+            once = {json.dumps(value, ensure_ascii=a)[1:-1] for a in (True, False)}
+            texts |= {value, *_lines(value)}
+            for text in {value, *once}:
+                texts |= {quote(text, safe=""), *_base64(text)}
+        return sorted(texts)
+
     def __bool__(self) -> bool:
         return bool(self.forms)
 
@@ -171,7 +190,7 @@ class Masker:
                 more = text[end:next_end]
                 # A quotation mark just after a masked secret closes a text: a secret that
                 # ends in one and lies inside a longer one does not take it.
-                if '"' not in more or more.strip('\\"'):
+                if next_start == start or '"' not in more or more.strip('\\"'):
                     end = max(end, next_end)
             else:
                 parts += (text[done:start], MASK)
