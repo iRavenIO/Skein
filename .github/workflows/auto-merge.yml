@@ -1,4 +1,4 @@
-# A pull request of the owner merges by itself as soon as every required check is green.
+# A pull request of the owner's two accounts merges by itself as soon as every required check is green.
 # Everybody else's waits for a person: other authors, forks and Dependabot never reach the step below.
 name: Merge when green
 
@@ -12,7 +12,7 @@ jobs:
   auto-merge:
     name: Turn auto-merge on
     if: >-
-      github.event.pull_request.user.login == 'koushamad' &&
+      contains(fromJSON('["koushamad", "iraven-susu"]'), github.event.pull_request.user.login) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
