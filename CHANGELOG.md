@@ -8,6 +8,8 @@ The first public tag of this repository is `0.11.0`.
 
 - A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
 - Each line of 8 or more characters of a secret with several lines is masked in the same JSON forms.
+- Places of secrets that overlap, with each other or themselves, are masked whole. A mask does not leave half an escape of JSON behind.
+- Masking with a secret of thousands of lines, or of backslashes only, is much faster.
 
 ## 0.11.2 (27 December 2026)
 

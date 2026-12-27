@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 import pytest
 
+from skein.env import masking
 from skein.env.masking import Masker
 
 SECRET = "changeme/value+x"
@@ -301,3 +302,120 @@ def test_random_lines_of_secrets() -> None:
             # Only where a line ends in backslashes: the known limit.
             assert any(one.endswith("\\") for one in lines), (lines, value, levels)
         assert not set(letters) & set(masked), (lines, value, levels, masked)
+
+
+@pytest.fixture(params=[False, True], ids=["one-by-one", "indexed"])
+def either_search(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test runs with few forms and as with very many, which are searched together."""
+    if request.param:
+        monkeypatch.setattr(masking, "INDEXED_FROM", 0)
+
+
+def _joined(text: str, forms: list[str]) -> str:
+    """What masking has to give for a text without backslashes and quotation marks: every
+    place of every form, found letter by letter, and those that overlap as one `***`."""
+    places = sorted(
+        (at, at + len(form))
+        for form in forms
+        for at in range(len(text))
+        if text.startswith(form, at)
+    )
+    parts: list[str] = []
+    done, end = 0, 0
+    for start, stop in places:
+        if start >= end:
+            parts += (text[done:start], "***")
+        end = max(end, stop)
+        done = end
+    return "".join([*parts, text[done:]])
+
+
+@pytest.mark.usefixtures("either_search")
+@pytest.mark.parametrize("longest", [8, 14])
+def test_random_overlapping_secrets(longest: int) -> None:
+    chance = random.Random(9)
+
+    def word(low: int, high: int) -> str:
+        return "".join(chance.choice("abc") for _ in range(chance.randint(low, high)))
+
+    for _ in range(600):
+        secrets = [word(4, longest) for _ in range(chance.randint(2, 5))]
+        text = " ".join(
+            word(0, 12)
+            + chance.choice(secrets)
+            + chance.choice(secrets)[chance.randint(0, longest // 2) :]
+            for _ in range(3)
+        )
+        masker = Masker(secrets)
+        assert masker.mask(text) == _joined(text, masker.forms), (secrets, text)
+
+
+@pytest.mark.usefixtures("either_search")
+@pytest.mark.parametrize("ensure_ascii", [True, False])
+def test_random_overlapping_secrets_in_nested_json(ensure_ascii: bool) -> None:
+    chance = random.Random(10)
+    pieces = ["K", "Q", "K", "Q", '"', "\\", "é", "\n", "n"]
+
+    def secret() -> str:
+        return "KQ" + "".join(chance.choice(pieces) for _ in range(chance.randint(2, 6)))
+
+    for _ in range(600):
+        secrets = [secret() for _ in range(chance.randint(2, 4))]
+        value = "x"
+        for _ in range(3):
+            # Two secrets, the second written over the end of the first where they agree.
+            first, second = chance.choice(secrets), chance.choice(secrets)
+            over = max(n for n in range(len(second)) if first.endswith(second[:n]))
+            value += first + second[over:] + chance.choice(["", "x", "\n", '"', " "])
+        levels = chance.choice(NESTED)
+        masked: str = Masker(secrets).mask(_nest(value, levels))
+        try:
+            for _ in levels:
+                masked = json.loads(masked)["body"]
+        except json.JSONDecodeError:
+            # Only where a secret ends in backslashes: the known limit.
+            assert any(one.endswith("\\") for one in secrets), (secrets, value, levels)
+        assert not set("KQ") & set(masked), (secrets, value, levels, masked)
+
+
+@pytest.mark.usefixtures("either_search")
+@pytest.mark.parametrize(
+    ("secrets", "text", "masked"),
+    [
+        (["abcd", "cdef"], "abcdef", "***"),
+        (["QKQK", "one%QQ"], "one%QQKQKQK.", "***."),
+        (["abab"], "xababababa.", "x***a."),
+        (["aaaa"], "x" + "a" * 999 + "x", "x***x"),
+        (["abcd"], "abcdabcd", "******"),
+    ],
+)
+def test_places_that_overlap_are_one_mask(secrets: list[str], text: str, masked: str) -> None:
+    assert Masker(secrets).mask(text) == masked
+
+
+@pytest.mark.usefixtures("either_search")
+def test_a_secret_of_backslashes_masks_a_long_run_whole() -> None:
+    masker = Masker(["\\" * 4])
+    text = "x" + "\\" * 100_001 + "x"
+    assert masker.mask(text) == "x***x"
+
+
+@pytest.mark.usefixtures("either_search")
+@pytest.mark.parametrize(
+    ("secret", "value"),
+    [("nKQZ", "\nKQZ"), ("tKQZ", "\tKQZ"), ("e9KQZ", "éKQZ"), ("00e9KQZ", "éKQZ")],
+)
+def test_no_half_of_an_escape_is_left(secret: str, value: str) -> None:
+    for depth in range(1, 4):
+        levels = (True,) * depth
+        masked: str = Masker([secret]).mask(_nest(value, levels))
+        for _ in levels:
+            masked = json.loads(masked)["body"]
+        assert not set("KQZ") & set(masked), (depth, masked)
+
+
+def test_the_mark_that_closes_a_text_stays() -> None:
+    masker = Masker(["KQZJ", 'QZJ"'])
+    assert masker.mask('{"a": "KQZJ"}') == '{"a": "***"}'
+    # Elsewhere it belongs to the secret that ends in it.
+    assert masker.mask('KQZJ"x') == "***x"

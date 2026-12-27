@@ -24,6 +24,11 @@ The URL-encoded form uses `urllib.parse.quote(value, safe="")`. Masking also cov
 
 Nested JSON is a JSON text held as a string inside another JSON text. A secret is masked in it up to 4 deep, with each level written as Python's `json.dumps` writes it, with `ensure_ascii` on or off, mixed in any order.
 
+Every place of every form is found, also places that overlap. Those that overlap become one `***`; text outside all places stays. Two exceptions keep JSON whole:
+
+- A mask that would begin inside an escape, such as the `n` of `\n`, takes the whole escape.
+- Where one place adds only a quotation mark to another, and that mark closes a JSON string, the mark stays.
+
 Not masked:
 
 - JSON nested 5 or more deep, if the secret has a character that JSON escapes.
@@ -31,6 +36,8 @@ Not masked:
 - Other encodings, for example hex, HTML entities, compressed text, or base64 or URL encoding of a longer text that holds the secret.
 - A secret cut in two, for example split over two records or shortened.
 - One line of a multi-line secret, if it has fewer than 8 characters, or if an encoding other than the JSON above changes it.
+
+A secret of thousands of lines is masked too: 1 MB of text takes well under 2 seconds with a secret of 5000 lines. Lines that nearly all hold the same text make it slower.
 
 The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
 
