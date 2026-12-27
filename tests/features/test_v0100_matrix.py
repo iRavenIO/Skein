@@ -73,12 +73,13 @@ def test_the_matrix(root: Path, kind: str, once: bool, end: str) -> None:
     assert found == (["done"] if kept else [])
 
     # A later run does the line again, unless a record says that it is done.
-    check(skein(root).run(path, {"key": "k"}), end, reason)
+    second = skein(root).run(path, {"key": "k"})
+    check(second, end, reason)
     later = counts(root)
     if kept:
-        assert later == (line, instead)
+        assert later == (line, instead), second.explain()
     else:
-        assert later[0] > line and later[1] == 2 * instead
+        assert later[0] > line and later[1] == 2 * instead, second.explain()
 
     # The engine died when the step had started: a resume goes on with the step, not the line.
     at = [record["type"] for record in journal(first)].index("otherwise.started")
