@@ -1,18 +1,12 @@
 name: Tests
 
+# It runs when a version is tagged (release.yml calls it), or when somebody starts it by hand.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:

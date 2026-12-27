@@ -2,7 +2,7 @@
 
 | File | When | What it does |
 |---|---|---|
-| [ci.yml](ci.yml) | on a push to `main`, on a pull request, by hand | `uv sync --frozen` and `make check`, on Python 3.11, 3.12 and 3.13 |
+| [ci.yml](ci.yml) | before a version is published, or by hand | `uv sync --frozen` and `make check`, on Python 3.11, 3.12 and 3.13 |
 | [release.yml](release.yml) | on a tag such as `0.11.1` | runs `ci.yml`, builds the packages, and publishes them on PyPI |
 
 `make check` is in the [Makefile](../../Makefile). It runs the same checks on your machine.
