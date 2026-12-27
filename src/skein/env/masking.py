@@ -12,7 +12,19 @@ from urllib.parse import quote
 MASK = "***"
 MIN_SECRET_LENGTH = 4
 MIN_LINE_LENGTH = 8
+JSON_DEPTH = 4
 OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
+
+
+def _json_forms(value: str) -> set[str]:
+    """The value as it stands in JSON nested 1 to `JSON_DEPTH` deep, each level with
+    `ensure_ascii` on or off. Most of the 30 ways give the same text: at most 14 differ."""
+    forms: set[str] = set()
+    level = {value}
+    for _ in range(JSON_DEPTH):
+        level = {json.dumps(text, ensure_ascii=a)[1:-1] for text in level for a in (True, False)}
+        forms |= level
+    return forms
 
 
 def _forms(value: str) -> set[str]:
@@ -20,8 +32,7 @@ def _forms(value: str) -> set[str]:
     if len(value) < MIN_SECRET_LENGTH:
         return set()
     raw = value.encode()
-    forms = {value, quote(value, safe=""), json.dumps(value)[1:-1]}
-    forms.add(json.dumps(value, ensure_ascii=False)[1:-1])
+    forms = {value, quote(value, safe=""), *_json_forms(value)}
     for encoded in (base64.b64encode(raw), base64.urlsafe_b64encode(raw)):
         text = encoded.decode()
         forms |= {text, text.rstrip("=")}
@@ -35,9 +46,9 @@ class Masker:
     """Replaces secret values and their encoded forms with `***`.
 
     Forms of each secret of 4 or more characters: the value; standard, URL-safe and
-    unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped form. A
-    secret with newlines also masks each of its lines of 8 or more characters, so a
-    multi-line secret printed line by line is still found.
+    unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped forms, for
+    JSON nested up to 4 deep. A secret with newlines also masks each of its lines of 8 or
+    more characters, so a multi-line secret printed line by line is still found.
     """
 
     def __init__(self, secret_values: Iterable[str]) -> None:
@@ -59,8 +70,15 @@ class Masker:
         return bool(self.forms)
 
     def mask(self, text: str) -> str:
+        # Each level of nesting doubles the backslashes. `run` grows until the text does not
+        # have that many side by side; a form that has them cannot be in the text, so there
+        # is no search for it.
+        run = "\\\\"
+        while run in text:
+            run += run
         for form in self.forms:
-            text = text.replace(form, MASK)
+            if run not in form:
+                text = text.replace(form, MASK)
         return text
 
     def mask_json(self, obj: Any) -> tuple[Any, bool]:

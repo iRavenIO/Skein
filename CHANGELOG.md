@@ -2,6 +2,12 @@
 
 The first public tag of this repository is `0.11.0`.
 
+## Unreleased
+
+### Security
+
+- A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
+
 ## 0.11.2 (27 December 2026)
 
 No change of the program.

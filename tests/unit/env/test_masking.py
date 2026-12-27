@@ -1,6 +1,9 @@
 import base64
+import itertools
 import json
 from urllib.parse import quote
+
+import pytest
 
 from skein.env.masking import Masker
 
@@ -79,3 +82,49 @@ def test_a_secret_is_masked_in_json_that_keeps_its_letters() -> None:
     secret = 'päss"word'
     text = json.dumps({"token": secret}, ensure_ascii=False)
     assert Masker([secret]).mask(text) == '{"token": "***"}'
+
+
+NESTED = [
+    ensure_ascii
+    for depth in range(1, 5)
+    for ensure_ascii in itertools.product((True, False), repeat=depth)
+]
+SPECIAL = {
+    "quote": 'pa"ss-word',
+    "backslash": "pa\\ss-word",
+    "letters": "pässwörd",
+    "emoji": "pass\U0001f600word",
+    "newlines": "first-part\nsecond\n",
+    "all": 'pa"s\\\\wörd\U0001f600\ttail',
+}
+
+
+def _nest(text: str, levels: tuple[bool, ...]) -> str:
+    for ensure_ascii in levels:
+        text = json.dumps({"body": text, "beside": 'keep "é\\ this'}, ensure_ascii=ensure_ascii)
+    return text
+
+
+@pytest.mark.parametrize("secret", SPECIAL.values(), ids=SPECIAL.keys())
+@pytest.mark.parametrize("added", [False, True], ids=["given", "added"])
+def test_a_secret_is_masked_in_nested_json(secret: str, added: bool) -> None:
+    masker = Masker([] if added else [secret])
+    if added:
+        masker.add(secret)
+    for levels in NESTED:
+        assert masker.mask(_nest(secret, levels)) == _nest("***", levels), levels
+
+
+def test_the_number_of_forms_stays_small() -> None:
+    plain = "abcDEF123"
+    raw = base64.b64encode(plain.encode()).decode()
+    assert set(Masker([plain]).forms) == {plain, raw, raw.rstrip("=")}
+    # The value, its URL form, four of base64 and 14 of JSON.
+    assert len(Masker(['~~~?>"é']).forms) <= 20
+    assert not Masker(['a"é'])
+
+
+def test_nested_forms_are_replaced_longest_first() -> None:
+    masker = Masker(["abc\\"])
+    assert masker.forms == sorted(masker.forms, key=len, reverse=True)
+    assert masker.mask("abc" + "\\" * 8) == "***"
