@@ -89,7 +89,7 @@ pip install skein-core      # or, in a uv project: uv add skein-core
 
 ```text
 $ skein --version
-skein 0.11.1 (interface 1)
+skein 0.11.2 (interface 1)
 ```
 
 More: [README](../README.md#quickstart)

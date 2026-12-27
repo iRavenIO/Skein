@@ -5,7 +5,7 @@
 
 # Skein
 
-Skein runs AI and data pipelines written as plain-language flow files.
+Skein is a Python library that turns plain sentences into an AI workflow with models, tools and people in it, waits for days if it must, and goes on where it stopped.
 
 ```skein
 FLOW: Hello
@@ -23,6 +23,8 @@ ok       line 3  greet {input.name}  Main                                  0.2 s
 passed   1 line in 0.3 s
          see it with: skein show 20261224-202031-fe18
 ```
+
+You write the work as a flow, a text file with one step to a line, and Skein runs it. It is free, under the Apache License 2.0, and runs on macOS and Linux with Python 3.11 or later.
 
 ## Quickstart
 
@@ -197,7 +199,7 @@ make check
 
 ## Status
 
-The newest version is 0.11.1, with interface 1: a package of steps, drivers, executors or stores says that it is made for it ([what to change](https://github.com/iRavenIO/Skein/blob/main/docs/18-interface-and-packages.md#from-interface-0-to-1)). What each version brought is in the [changelog](https://github.com/iRavenIO/Skein/blob/main/CHANGELOG.md).
+The newest version is 0.11.2, with interface 1: a package of steps, drivers, executors or stores says that it is made for it ([what to change](https://github.com/iRavenIO/Skein/blob/main/docs/18-interface-and-packages.md#from-interface-0-to-1)). What each version brought is in the [changelog](https://github.com/iRavenIO/Skein/blob/main/CHANGELOG.md).
 
 This repository has the engine, the command line, the Python API, the local and the inline executor, and test helpers. Drivers for real services, more steps and other executors are packages of their own. The [roadmap](https://github.com/iRavenIO/Skein/blob/main/docs/14-roadmap.md) says what is not built yet.
 

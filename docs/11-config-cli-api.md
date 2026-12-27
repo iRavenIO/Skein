@@ -155,7 +155,7 @@ skein lint <folder>... [--json]          # check a package against the interface
 skein docs <folder>... --out <dir> [--check]   # write, or check, the wiki pages of a package (18)
 skein                                    # what to do first; exit 2
 skein --help                             # every command, with one sentence each
-skein --version                          # skein 0.11.1 (interface 1)
+skein --version                          # skein 0.11.2 (interface 1)
 skein <command> … --root <folder>        # name the project of any command above but lint and docs
 skein <command> … --color auto|always|never     # when to show colour (The look of the output)
 skein <command> ...                      # a command of a command package (skein.commands, 21)

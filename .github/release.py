@@ -2,6 +2,7 @@
 
     python .github/release.py build <tag>    # into dist/
     python .github/release.py check          # what PyPI has, after `build`
+    python .github/release.py notes <tag>    # the entry of the changelog, for the release on GitHub
 
 It needs Python 3.11, and `uv` to build. It uploads nothing.
 """
@@ -32,6 +33,17 @@ def newest_change() -> str:
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     found = re.search(r"^## (\d+\.\d+\.\d+)\b", text, flags=re.M)
     return found[1] if found else ""
+
+
+def notes(tag: str) -> None:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    found = re.search(rf"^## {re.escape(tag)}\b[^\n]*\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
+    if not found:
+        sys.exit(f"CHANGELOG.md has no entry for {tag}")
+    print(found[1].strip())
+    print(
+        f"\nInstall: `pip install skein-core=={tag}`. Documentation: https://skein.iraven.io/docs/"
+    )
 
 
 def build(tag: str) -> None:
@@ -134,5 +146,7 @@ if __name__ == "__main__":
         build(sys.argv[2])
     elif sys.argv[1:] == ["check"]:
         check()
+    elif sys.argv[1:2] == ["notes"] and len(sys.argv) == 3:
+        notes(sys.argv[2])
     else:
         sys.exit(__doc__)

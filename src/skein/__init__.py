@@ -64,7 +64,7 @@ __all__ = [
     "when",
 ]
 
-__version__ = "0.11.1"
+__version__ = "0.11.2"
 
 # Where each public name lives. A name is imported when it is first used, so a worker, which
 # imports this package too, never loads the planner, the engine or the API.

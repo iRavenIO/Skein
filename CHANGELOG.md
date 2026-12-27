@@ -2,6 +2,13 @@
 
 The first public tag of this repository is `0.11.0`.
 
+## 0.11.2 (27 December 2026)
+
+No change of the program.
+
+- The first sentence of the README says what Skein is.
+- A version has a release on GitHub, made after the files are on PyPI: the wheel, the source archive and `SHA256SUMS`, with GitHub's proof of where they were built. To check a file: `gh attestation verify <file> --repo iRavenIO/Skein`.
+
 ## 0.11.1 (27 December 2026)
 
 The first version on PyPI. No change of the interface.
