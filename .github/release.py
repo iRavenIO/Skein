@@ -8,7 +8,9 @@ It needs Python 3.11, and `uv` to build. It uploads nothing.
 
 import email
 import hashlib
+import io
 import json
+import re
 import subprocess
 import sys
 import time
@@ -17,13 +19,23 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 WAIT = 45 * 60  # seconds; the packages of another repository may be on their way
 
 
+def newest_change() -> str:
+    """The version of the first entry of the changelog that has a number."""
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    found = re.search(r"^## (\d+\.\d+\.\d+)\b", text, flags=re.M)
+    return found[1] if found else ""
+
+
 def build(tag: str) -> None:
+    if newest_change() != tag:
+        sys.exit(f"the tag is {tag}, and the newest entry of CHANGELOG.md is {newest_change()}")
     packages = sorted(path.parent for path in ROOT.glob("packages/*/pyproject.toml"))
     for package in packages or [ROOT]:
         project = tomllib.loads((package / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -35,7 +47,7 @@ def build(tag: str) -> None:
         print(project["name"], project["version"])
 
 
-def released(name: str) -> dict[str, list[dict[str, dict[str, str]]]]:
+def released(name: str) -> dict[str, list[dict[str, Any]]]:
     """The files of each version on PyPI; nothing when the package is not there."""
     request = urllib.request.Request(
         f"https://pypi.org/pypi/{name}/json", headers={"Cache-Control": "no-cache"}
@@ -47,6 +59,25 @@ def released(name: str) -> dict[str, list[dict[str, dict[str, str]]]]:
         if error.code == 404:
             return {}
         raise
+
+
+def contents(wheel: bytes) -> dict[str, bytes]:
+    """The files of a wheel, without what names the tool that built it."""
+    with zipfile.ZipFile(io.BytesIO(wheel)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    for name in list(files):
+        if name.endswith((".dist-info/WHEEL", ".dist-info/RECORD")):
+            del files[name]
+        elif name.endswith(".dist-info/METADATA"):
+            files[name] = re.sub(rb"^Metadata-Version: .*\n", b"", files[name])
+    return files
+
+
+def same(file: dict[str, Any], wheel: bytes) -> bool:
+    if file["digests"]["sha256"] == hashlib.sha256(wheel).hexdigest():
+        return True
+    with urllib.request.urlopen(file["url"], timeout=60) as answer:
+        return contents(answer.read()) == contents(wheel)
 
 
 def check() -> None:
@@ -62,8 +93,7 @@ def check() -> None:
             if name.strip().startswith("skein-"):
                 needed.add(name.strip())
         for file in released(page["Name"]).get(page["Version"], []):
-            ours = hashlib.sha256(wheel.read_bytes()).hexdigest()
-            if file["filename"] == wheel.name and file["digests"]["sha256"] != ours:
+            if file["filename"] == wheel.name and not same(file, wheel.read_bytes()):
                 sys.exit(f"{wheel.name} is on PyPI with other content: raise its version")
     end = time.monotonic() + WAIT
     for name in sorted(needed - built):
