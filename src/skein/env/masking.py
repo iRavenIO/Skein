@@ -41,9 +41,13 @@ def _json_forms(value: str) -> dict[str, int]:
     `ensure_ascii` on or off; at most 14 nested forms differ. With each form, 2 to the power
     of its lowest depth: a backslash beside the secret is at least that many in the text."""
     forms = {value: 1}
+    if _UNCHANGED.fullmatch(value):  # as most lines of a key: the one form
+        return forms
     level = {value}
+    # For ASCII without DEL, `ensure_ascii` on and off write the same.
+    settings = (True,) if value.isascii() and "\x7f" not in value else (True, False)
     for depth in range(1, JSON_DEPTH + 1):
-        level = {json.dumps(text, ensure_ascii=a)[1:-1] for text in level for a in (True, False)}
+        level = {json.dumps(text, ensure_ascii=a)[1:-1] for text in level for a in settings}
         for text in level:
             forms.setdefault(text, 2**depth)
     return forms
@@ -59,6 +63,20 @@ def _pieces(value: str) -> tuple[str, ...]:
         if ord(char) > 127:  # as it is, or as its `\\uXXXX`
             return (char, json.dumps(char)[2:7])
     return ("",)
+
+
+def _side_by_side(text: str) -> int:
+    """The most backslashes that stand side by side in a text, found in a few searches."""
+    most, too_many = 0, 1
+    while "\\" * too_many in text:
+        most, too_many = too_many, 2 * too_many
+    while too_many - most > 1:
+        middle = (most + too_many) // 2
+        if "\\" * middle in text:
+            most = middle
+        else:
+            too_many = middle
+    return most
 
 
 def _base64(value: str) -> set[str]:
@@ -77,8 +95,8 @@ def _lines(value: str) -> set[str]:
 
 
 def _other_forms(value: str) -> set[str]:
-    """The URL and base64 forms, and the long lines of a secret with newlines."""
-    return {quote(value, safe=""), *_base64(value), *_lines(value)}
+    """The URL and base64 forms of a secret."""
+    return {quote(value, safe=""), *_base64(value)}
 
 
 def _spans(text: str, form: _Form) -> Iterator[tuple[int, int]]:
@@ -107,7 +125,8 @@ class Masker:
     Forms of each secret of 4 or more characters: the value; standard, URL-safe and
     unpadded base64 of its UTF-8 bytes; the URL-encoded form; the JSON-escaped forms, for
     JSON nested up to 4 deep. A secret with newlines also masks each of its lines of 8 or
-    more characters, so a multi-line secret printed line by line is still found.
+    more characters, as it is and in the same JSON forms, so a multi-line secret printed
+    line by line is still found. No line is left out for being a common one.
     """
 
     def __init__(self, secret_values: Iterable[str]) -> None:
@@ -115,9 +134,9 @@ class Masker:
         self.secrets: list[str] = []  # the values that have forms
         self.forms: list[str] = []
         self._plain: list[str] = []  # the forms without a backslash
-        # Per secret: its `_pieces` and its JSON forms.
-        self._groups: list[tuple[tuple[str, ...], list[_Form]]] = []
-        self._others: list[str] = []  # URL, base64 and line forms: no escapes to line up
+        # Per secret and per long line of one: its `_pieces` and its JSON forms.
+        self._groups: dict[str, tuple[tuple[str, ...], list[_Form]]] = {}
+        self._others: list[str] = []  # URL and base64 forms: no escapes to line up
         self._extend(secret_values)
 
     def add(self, value: str) -> None:
@@ -126,17 +145,22 @@ class Masker:
 
     def _extend(self, values: Iterable[str]) -> None:
         with self._lock:
-            secrets, forms, groups = dict.fromkeys(self.secrets), set(self.forms), [*self._groups]
+            secrets, forms, groups = dict.fromkeys(self.secrets), set(self.forms), {**self._groups}
             plain_others = set(self._others)
             for value in values:
                 if len(value) < MIN_SECRET_LENGTH or value in secrets:
                     continue
                 secrets[value] = None
-                nested, others = _json_forms(value), _other_forms(value)
-                forms |= nested.keys() | others
-                json_forms = [_form(text, unit) for text, unit in nested.items()]
-                groups.append((_pieces(value), json_forms))
+                others = _other_forms(value)
+                forms |= others
                 plain_others |= others
+                for part in (value, *_lines(value)):
+                    if part in groups:
+                        continue
+                    nested = _json_forms(part)
+                    forms.update(nested)  # `|=` would copy the set for each line
+                    json_forms = [_form(text, unit) for text, unit in nested.items()]
+                    groups[part] = (_pieces(part), json_forms)
             # New lists: other threads may be masking with the old ones. Longest first.
             self.secrets = list(secrets)
             self.forms = sorted(forms, key=len, reverse=True)
@@ -169,12 +193,9 @@ class Masker:
         # Only the forms that are in the text get the slower look at their neighbours.
         there = [_form(other) for other in self._others if other in text]
         run = ""
-        for pieces, forms in self._groups:
+        for pieces, forms in self._groups.values():
             if pieces[0] in text or (len(pieces) > 1 and pieces[1] in text):
-                if not run:  # grows until the text does not have that many side by side
-                    run = "\\\\"
-                    while run in text:
-                        run += run
+                run = run or "\\" * (_side_by_side(text) + 1)
                 there += [f for f in forms if run not in f.text and f.body in text]
         if not there:
             return text

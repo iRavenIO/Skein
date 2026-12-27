@@ -7,6 +7,7 @@ The first public tag of this repository is `0.11.0`.
 ### Security
 
 - A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
+- Each line of 8 or more characters of a secret with several lines is masked in the same JSON forms.
 
 ## 0.11.2 (27 December 2026)
 
