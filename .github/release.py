@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import tarfile
 import time
 import tomllib
 import urllib.error
@@ -45,6 +46,11 @@ def build(tag: str) -> None:
             ["uv", "build", "-q", "--no-sources", "--out-dir", str(DIST), str(package)], check=True
         )
         print(project["name"], project["version"])
+    for wheel in DIST.glob("*.whl"):
+        if not wheel.name.endswith("-none-any.whl"):
+            # It has a part compiled for this machine. The source is published, and the install
+            # compiles it.
+            wheel.unlink()
 
 
 def released(name: str) -> dict[str, list[dict[str, Any]]]:
@@ -61,40 +67,56 @@ def released(name: str) -> dict[str, list[dict[str, Any]]]:
         raise
 
 
-def contents(wheel: bytes) -> dict[str, bytes]:
-    """The files of a wheel, without what names the tool that built it."""
-    with zipfile.ZipFile(io.BytesIO(wheel)) as archive:
-        files = {name: archive.read(name) for name in archive.namelist()}
-    for name in list(files):
-        if name.endswith((".dist-info/WHEEL", ".dist-info/RECORD")):
-            del files[name]
-        elif name.endswith(".dist-info/METADATA"):
-            files[name] = re.sub(rb"^Metadata-Version: .*\n", b"", files[name])
+def members(name: str, data: bytes) -> dict[str, bytes]:
+    """The files of a package file: a wheel, or a source archive without its outer folder."""
+    if name.endswith(".whl"):
+        with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+            return {path: wheel.read(path) for path in wheel.namelist()}
+    with tarfile.open(fileobj=io.BytesIO(data)) as source:
+        return {
+            member.name.partition("/")[2]: opened.read()
+            for member in source.getmembers()
+            if (opened := source.extractfile(member))
+        }
+
+
+def metadata(files: dict[str, bytes]) -> bytes:
+    path = next(p for p in files if p == "PKG-INFO" or p.endswith(".dist-info/METADATA"))
+    return files[path]
+
+
+def contents(name: str, data: bytes) -> dict[str, bytes]:
+    """The files, without what names the tool that built them."""
+    files = members(name, data)
+    for path in list(files):
+        if path.endswith((".dist-info/WHEEL", ".dist-info/RECORD")):
+            del files[path]
+        elif path == "PKG-INFO" or path.endswith(".dist-info/METADATA"):
+            files[path] = re.sub(rb"^Metadata-Version: .*\n", b"", files[path])
     return files
 
 
-def same(file: dict[str, Any], wheel: bytes) -> bool:
-    if file["digests"]["sha256"] == hashlib.sha256(wheel).hexdigest():
+def same(file: dict[str, Any], name: str, data: bytes) -> bool:
+    if file["digests"]["sha256"] == hashlib.sha256(data).hexdigest():
         return True
     with urllib.request.urlopen(file["url"], timeout=60) as answer:
-        return contents(answer.read()) == contents(wheel)
+        return contents(name, answer.read()) == contents(name, data)
 
 
 def check() -> None:
     built: set[str] = set()
     needed: set[str] = set()
-    for wheel in sorted(DIST.glob("*.whl")):
-        with zipfile.ZipFile(wheel) as archive:
-            path = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
-            page = email.message_from_bytes(archive.read(path))
+    for path in sorted([*DIST.glob("*.whl"), *DIST.glob("*.tar.gz")]):
+        data = path.read_bytes()
+        page = email.message_from_bytes(metadata(members(path.name, data)))
         built.add(page["Name"])
         for line in page.get_all("Requires-Dist") or []:
             name = line.split(";")[0].split("[")[0].split(">")[0].split("=")[0].split("<")[0]
             if name.strip().startswith("skein-"):
                 needed.add(name.strip())
         for file in released(page["Name"]).get(page["Version"], []):
-            if file["filename"] == wheel.name and not same(file, wheel.read_bytes()):
-                sys.exit(f"{wheel.name} is on PyPI with other content: raise its version")
+            if file["filename"] == path.name and not same(file, path.name, data):
+                sys.exit(f"{path.name} is on PyPI with other content: raise its version")
     end = time.monotonic() + WAIT
     for name in sorted(needed - built):
         while not released(name):
