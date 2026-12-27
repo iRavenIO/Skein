@@ -1,5 +1,6 @@
 """Shared fixtures. In-process runs use a fake clock for retry delays."""
 
+import os
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,6 +11,11 @@ from skein.look.command import started
 from skein.sdk import loading
 
 REPOSITORY = Path(__file__).resolve().parent.parent
+
+# Skein shows less in a CI and folds its lines there. A test sees what a person sees, wherever it
+# runs; a test about a CI sets these names itself.
+for name in ("CI", "GITHUB_ACTIONS", "GITLAB_CI"):
+    os.environ.pop(name, None)
 
 
 @pytest.fixture(scope="session", autouse=True)
