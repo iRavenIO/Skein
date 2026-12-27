@@ -212,3 +212,92 @@ def test_what_is_passed_on_hides_all_that_the_forms_of_forms_hid(secret: str) ->
     there = Masker(Masker([secret]).to_pass_on())
     for form in before:
         assert there.mask(f"x {form} y") == "x *** y", form
+
+
+# A made-up key file of 30 lines, as a cloud service writes one.
+KEY_FILE = json.dumps(
+    {
+        "type": "service_account",
+        "project_id": "made-up-project",
+        "private_key": "-----BEGIN KEY-----\nTUFERVVQTk9UQUtFWQ==\n-----END KEY-----\n",
+        "client_email": "robot@made-up-project.example",
+        "note": 'é "quoted" \\ back',
+        **{f"extra_{n}": f"made-up-value-{n}" for n in range(23)},
+    },
+    indent=2,
+    ensure_ascii=False,
+)
+KEY_LINES = [line.strip() for line in KEY_FILE.splitlines() if len(line.strip()) >= 8]
+
+
+@pytest.mark.parametrize("added", [False, True], ids=["given", "added"])
+def test_each_line_of_a_key_file_is_masked_in_nested_json(added: bool) -> None:
+    masker = Masker([] if added else [KEY_FILE])
+    if added:
+        masker.add(KEY_FILE)
+    assert len(KEY_FILE.splitlines()) == 30
+    for line in KEY_LINES:
+        for levels in NESTED:
+            assert masker.mask(_nest(line, levels)) == _nest("***", levels), (line, levels)
+
+
+def test_what_the_lines_of_a_key_file_mask() -> None:
+    masker = Masker([KEY_FILE])
+    # No line is left out for being common: it is masked wherever it stands.
+    assert masker.mask('"type": "service_account",') == "***"
+    # Its parts, and lines of under 8 characters, are not secrets.
+    harmless = json.dumps({"type": "user_account", "text": "{ } type service_account"})
+    assert masker.mask(harmless) == harmless
+    assert len(masker.forms) <= 200
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_a_line_is_masked_without_the_blanks_around_it(newline: str) -> None:
+    lines = ['first "line" here', '\t "second" \\ line é  \t', "\\third line of it\\"]
+    masker = Masker([newline.join(lines)])
+    for line in lines:
+        for levels in NESTED:
+            for text in (line, line.strip(), line + newline):
+                masked: str = masker.mask(_nest(text, levels))
+                for _ in levels:
+                    masked = json.loads(masked)["body"]
+                assert masked.strip() == "***", (text, levels)
+
+
+def test_the_tracer_masks_the_lines_as_the_engine_does() -> None:
+    engine = Masker([KEY_FILE])
+    there = Masker(engine.to_pass_on())
+    assert set(engine.forms) <= set(there.forms)
+    for line in KEY_LINES:
+        for levels in NESTED:
+            assert there.mask(_nest(line, levels)) == _nest("***", levels), (line, levels)
+    # No form is passed on to be multiplied: the lines, and two texts of each secret.
+    assert len(engine.to_pass_on()) < len(KEY_LINES) + 12
+
+
+def test_random_lines_of_secrets() -> None:
+    chance = random.Random(8)
+    pieces = ['"', "\\", "é", "\U0001f600", "\t", " ", "/", "\\n", "\x7f"]
+    beside = ["", "a", "\\", '"', "\n", "\t", "é", " "]
+    letters = "KQZXJVW"
+
+    def line() -> str:
+        parts = [chance.choice(pieces + [c * 2 for c in letters]) for _ in range(6)]
+        return chance.choice(letters) * 4 + "".join(parts) + chance.choice(letters) * 4
+
+    for _ in range(600):
+        # A line may also begin or end with what JSON escapes.
+        lines = [chance.choice(['', '"', "\\"]) + line() + chance.choice(['', '"', "\\"])
+                 for _ in range(2)]  # fmt: skip
+        value = chance.choice(beside)
+        for _ in range(3):
+            value += chance.choice(lines) + chance.choice(beside) * chance.randint(0, 2)
+        levels = chance.choice(NESTED)
+        masked: str = Masker(["\n".join(lines)]).mask(_nest(value, levels))
+        try:
+            for _ in levels:
+                masked = json.loads(masked)["body"]
+        except json.JSONDecodeError:
+            # Only where a line ends in backslashes: the known limit.
+            assert any(one.endswith("\\") for one in lines), (lines, value, levels)
+        assert not set(letters) & set(masked), (lines, value, levels, masked)
