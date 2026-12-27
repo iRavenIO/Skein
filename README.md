@@ -206,3 +206,5 @@ This repository has the engine, the command line, the Python API, the local and 
 ## License
 
 Apache License 2.0. See [LICENSE](https://github.com/iRavenIO/Skein/blob/main/LICENSE).
+
+The iRaven raven mark was drawn for iRaven. © iRaven. It is not covered by the Apache licence of the code.
