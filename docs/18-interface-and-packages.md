@@ -385,7 +385,7 @@ flowchart LR
     D --> E["lock file<br/>public PyPI only"]
 ```
 
-A change that adds or changes a step or driver passes all five. In the repositories of iRavenIO the workflow on GitHub runs only when someone starts it by hand.
+A change that adds or changes a step or driver passes all five. In the repositories of iRavenIO GitHub runs them on every pull request.
 
 ## Where the code goes
 

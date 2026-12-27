@@ -1,7 +1,9 @@
 name: Tests
 
-# It runs when a version is tagged (release.yml calls it), or when somebody starts it by hand.
+# It runs on a pull request, when a version is tagged (release.yml calls it), or when somebody starts it by hand.
+# A push to main starts nothing.
 on:
+  pull_request:
   workflow_call:
   workflow_dispatch:
 
