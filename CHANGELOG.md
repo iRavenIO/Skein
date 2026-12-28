@@ -11,6 +11,7 @@ The first public tag of this repository is `0.11.0`.
 
 ### Fixed
 
+- A worker no longer drops the end of a step's output when copying it is slow. It drops output only when copying stands still for 10 s, and says so in `step.log` ([docs/15](docs/15-failure-modes.md)).
 - `skein check` and `skein plan` warn about a secret of the tracer that has no value, as about every other secret. It is no problem there any more.
 - On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works. On every version, an option can stand inside a list: `skein lint a --json b` works.
 

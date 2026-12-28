@@ -483,6 +483,21 @@ class Masker:
         places = self._places(text, self._searching(self._search, [text]))
         return _replaced(text, places, len(text)) if places else text
 
+    def mask_cut(self, text: str) -> str:
+        """`mask` for a text that may stop in the middle of a secret: what it ends with, when
+        that is how a form of a secret begins, is masked too."""
+        whole = text.rstrip("\ufffd")  # a character that was cut in two
+        cut = len(whole)
+        for form in self.forms:
+            head = form[:MIN_SECRET_LENGTH]
+            at = whole.find(head, max(0, len(whole) - len(form) + 1))
+            while 0 <= at < cut:
+                if form.startswith(whole[at:]):
+                    cut = at
+                    break
+                at = whole.find(head, at + 1)
+        return self.mask(text) if cut == len(whole) else self.mask(text[:cut]) + MASK
+
     def excerpt(self, text: str, limit: int) -> str:
         """`shorten(clean(self.mask(text)), limit)`, without masking much more of a long text
         than it shows. A secret that unseen characters cut in two is masked as well. It masks
