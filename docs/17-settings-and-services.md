@@ -404,6 +404,8 @@ max_capture_bytes = 65536  # the most that is kept of a request, and of an answe
 
 The core has the tracer `file`, which writes the spans as JSON lines to `<run>/spans.jsonl`. Others come in packages ([18](18-interface-and-packages.md#tracer-packages)). A tracer's own settings have the address `services.tracing`: `config/services/tracing.yaml` first, then `SKEIN_SERVICES__TRACING__<NAME>`, then the other keys of `[tracing]`, then the default. A secret comes only from the environment. `skein config services.tracing` shows them.
 
+A setting that can never work, such as an address without `http://`, does not fail a run. A tracer that has the method [`problems`](18-interface-and-packages.md#tracer-packages) says so before: `skein check` reports it as a problem, and `skein run` warns before the first step.
+
 ### Spans
 
 Steps, drivers and workers do nothing for it: the spans are made from the journal and the [call records](08-drivers.md#call-records), so they are the same with every executor and every store.

@@ -20,6 +20,7 @@ from skein.api.results import (
 from skein.api.starting import away_of, inputs_to_stage
 from skein.api.texts import flow_path, same_file
 from skein.api.together import together_problems
+from skein.api.tracing import check_tracing, unset_tracing_secrets
 from skein.model.binding import binding_text
 from skein.model.definitions import StepDef
 from skein.model.feature import FEATURE_SUFFIX, Location
@@ -58,7 +59,7 @@ class Planning(Configuring):
             planned.plan, self.registry, config, planned.inputs, away_of(chosen)
         )
         asked = planned.remote.missing_secrets if planned.remote is not None else []
-        missing = [*found.absent, *asked]
+        missing = [*found.absent, *asked, *unset_tracing_secrets(self)]
         warnings = dict.fromkeys(
             [
                 *self._shared_step_files(),
@@ -226,6 +227,7 @@ class Planning(Configuring):
                         )
                     )
         problems += together_problems(self, built)
+        problems += check_tracing(self)
         if strict:
             problems += check_step_imports(self.source_files())
         return problems, list(warnings)
