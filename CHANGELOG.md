@@ -6,10 +6,12 @@ The first public tag of this repository is `0.11.0`.
 
 ### Added
 
+- A tracer may have a method `problems(settings)`. `skein check` reports what it says as problems at `[tracing]`, and `skein run` warns before the first step ([docs/18](docs/18-interface-and-packages.md#tracer-packages)).
 - Drivers have `self.excerpt(text, limit=300)`: it masks secrets, then shortens the text, for an error or a log line ([docs/08](docs/08-drivers.md#text-of-a-service-in-a-message)).
 
 ### Fixed
 
+- `skein check` and `skein plan` warn about a secret of the tracer that has no value, as about every other secret. It is no problem there any more.
 - On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works. On every version, an option can stand inside a list: `skein lint a --json b` works.
 
 ### Security

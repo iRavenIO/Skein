@@ -28,7 +28,8 @@ class SpansLost(Exception):
 @runtime_checkable
 class Tracer(Protocol):
     """Gets the spans of a run in a process of its own, beside the engine. A class may have a
-    `Config`, a `Settings` class as in a driver."""
+    `Config`, a `Settings` class as in a driver, and a method `problems(settings)` that gives a
+    list of texts: why it cannot work with these settings."""
 
     name: str
 
