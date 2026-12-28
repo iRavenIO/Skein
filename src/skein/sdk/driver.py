@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, TypeVar, cast, get_type_hints
 
@@ -281,6 +282,12 @@ class ProbeRow:
     detail: str = ""
 
 
+@lru_cache(maxsize=8)
+def _own_masker(secrets: tuple[str, ...]) -> Masker:
+    """The masker of a driver outside a job, built once for each set of secrets."""
+    return Masker(secrets)
+
+
 def _secret_texts(
     values: object, defs: Iterable[SettingDef], secret: bool = False
 ) -> Iterator[str]:
@@ -397,10 +404,10 @@ class Driver:
                 self.secret(value)
         own = self.__dict__.get("_made_secrets", ())
         if self.job_excerpt is None:
-            return Masker(own).excerpt(text, limit)
+            return _own_masker(tuple(own)).excerpt(text, limit)
         # The job's masker has the secrets of this driver too, so one pass finds them all.
         # Without a way to tell it, two passes could leave half of a secret: show nothing.
-        if self.hide_secret is None and own and Masker(own).mask(text) != text:
+        if self.hide_secret is None and own and _own_masker(tuple(own)).mask(text) != text:
             return self.job_excerpt(MASK, limit)
         return self.job_excerpt(text, limit)
 

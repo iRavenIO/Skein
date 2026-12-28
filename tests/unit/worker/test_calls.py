@@ -184,3 +184,14 @@ def test_the_data_of_an_error(driver: tuple[LiveAsker, CallLog, Any], tmp_path: 
     }
     assert second["error_data"] == {} and third["error_data"] == {}
     assert error.data == data  # the step still reads what the driver gave
+
+
+def test_a_record_with_half_a_surrogate_pair_is_written(
+    driver: tuple[LiveAsker, CallLog, Any],
+) -> None:
+    from skein.sdk.calls import recorded
+
+    asker, _, written = driver
+    with recorded(asker, "ask", asker.recorder):
+        asker.usage(request="half \ud800")
+    assert written()[0]["extra"] == {"request": "half \ud800"}

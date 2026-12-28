@@ -419,3 +419,128 @@ def test_the_mark_that_closes_a_text_stays() -> None:
     assert masker.mask('{"a": "KQZJ"}') == '{"a": "***"}'
     # Elsewhere it belongs to the secret that ends in it.
     assert masker.mask('KQZJ"x') == "***x"
+
+
+def _written(secret: str) -> dict[str, str]:
+    """A secret in the texts that `repr` and `ascii` write."""
+    raw = secret.encode()
+    return {
+        "repr": repr(secret),
+        "bytes": repr(raw),
+        "ascii": ascii(secret),
+        "KeyError": str(KeyError(secret)),
+        "repr of repr": repr(repr(secret)),
+        "repr of bytes repr": repr(repr(raw)),
+        "JSON in a repr": repr(json.dumps({"key": secret})),
+        "JSON with letters in a repr": repr(json.dumps([secret], ensure_ascii=False)),
+        "bytes of JSON": repr(json.dumps([secret], ensure_ascii=False).encode()),
+    }
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        'MADE"UP\\KQXZ',
+        'MADE"UP\nKQXZ',
+        "MADE'UP\\KQXZ",
+        "MADE'UP\nKQXZ",
+        "MADE\"UP'KQXZ",
+        '"MADE\nKQXZ"',
+        "MADE é€ KQXZ\x07",
+        "MADE\U0001f600KQXZ",
+    ],
+)
+def test_a_secret_is_masked_as_repr_writes_it(secret: str) -> None:
+    masker = Masker([secret])
+    for name, text in _written(secret).items():
+        for shown in (text, json.dumps(text), json.dumps({"log": json.dumps(text)})):
+            masked = masker.mask(shown)
+            assert "***" in masked and not set("KQXZ") & set(masked), (name, shown, masked)
+    assert masker.mask(repr(secret)) in ("'***'", '"***"')
+
+
+def test_a_line_of_a_long_secret_is_masked_as_repr_writes_it() -> None:
+    lines = [f"made-up é \\ line number {n:05d}" for n in range(100)]
+    masker = Masker(["\n".join(lines)])
+    assert masker.mask(repr(lines[70])) == "'***'"
+    assert masker.mask(repr(lines[70].encode())) == "b'***'"
+    assert masker.mask(ascii(lines[3])) == "'***'"
+
+
+def test_the_forms_of_repr_are_made_when_a_text_may_hold_them() -> None:
+    masker = Masker(['MADE"UP\nKQXZ'])
+    masker.mask("MAD and KQ \\ elsewhere")
+    masker.mask("KQXZ without that mark")
+    assert not masker._made
+    masker.mask("MADE \\ KQXZ")
+    assert masker._made
+
+
+def test_a_quotation_mark_that_ends_a_text_in_json_stays() -> None:
+    # Every line is too short to be a secret of its own.
+    for secret in ['made\nup-val"', '"made\nup-val']:
+        masker = Masker([secret])
+        for value in ("made\nup-val", "made\\nup-val"):
+            text = json.dumps({"a": value, "b": 1})
+            json.loads(masker.mask(text))
+    text = json.dumps({"a": "made\nup-val", "b": 1})
+    assert Masker(['made\nup-val"']).mask(text) == '{"a": "***", "b": 1}'
+    # Marks inside a secret that is a part of JSON itself.
+    json.loads(Masker(['x\ny", "other']).mask(json.dumps(["x\ny", "other"])))
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _without_repr(secret: str) -> Masker:
+    """A masker without the forms of `repr`, as before they were made."""
+    masker = Masker([secret])
+    masker._parts = {}
+    return masker
+
+
+def test_random_repr_texts_and_json() -> None:
+    random_ = random.Random(31)
+    letters = ["KQ", "XZ", "WJ", '"', "'", "\\", "\n", "\t", "é", " ", ",", ":", "{", "}"]
+    for _ in range(150):
+        secret = "KQXZ" + "".join(random_.choice(letters) for _ in range(random_.randint(1, 6)))
+        secret = random_.choice(["", '"']) + secret + random_.choice(["", '"'])
+        masker = Masker([secret])
+        for text in _written(secret).values():
+            assert not set("KQXZWJ") & set(masker.mask(text)), (secret, text)
+        # Text without the secret: also all of it but its first character.
+        parts = [secret[1:], repr(secret[1:]), ascii(secret[1:]), "é", "\\", '"', "\n", "word"]
+        for _ in range(5):
+            text = " ".join(random_.choice(parts[3:]) for _ in range(4))
+            assert masker.mask(text) == text
+            cut = secret[1:]
+            if cut.startswith("KQ") or secret[0] == "K":
+                for alone in (cut, repr(cut), json.dumps([cut])):
+                    if secret[0] != '"' and secret not in alone:
+                        assert masker.mask(alone) == alone, (secret, alone)
+            value = [random_.choice([*parts, secret, repr(secret)]) for _ in range(3)]
+            text = json.dumps({"a": value, "b": "".join(value)}, ensure_ascii=_ % 2 == 0)
+            if _is_json(_without_repr(secret).mask(text)):
+                assert _is_json(masker.mask(text)), (secret, text)
+
+
+@pytest.mark.parametrize("secret", ["made\udcffKQXZ", "made\ud800KQXZ"], ids=["bytes", "half"])
+def test_a_secret_that_is_not_utf8_is_masked(secret: str) -> None:
+    masker = Masker([secret])
+    for text in (secret, json.dumps(secret), json.dumps(secret, ensure_ascii=False), repr(secret)):
+        assert "KQXZ" not in masker.mask(text), text
+    there = Masker(json.loads(json.dumps(masker.to_pass_on())))
+    assert there.mask(f"x {secret} y") == "x *** y"
+
+
+def test_bytes_of_a_secret_that_is_not_utf8_are_masked() -> None:
+    raw = b"made\xffKQXZ"
+    masker = Masker([raw.decode("utf-8", "surrogateescape")])
+    assert masker.mask(repr(raw)) == "b'***'"
+    assert masker.mask(base64.b64encode(raw).decode()) == "***"
+    assert masker.mask(quote(raw, safe="")) == "***"
