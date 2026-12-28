@@ -2,7 +2,7 @@
 
 The first public tag of this repository is `0.11.0`.
 
-## Unreleased
+## 0.11.3 (28 December 2026)
 
 ### Added
 
