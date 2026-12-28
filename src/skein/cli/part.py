@@ -2,7 +2,6 @@
 and `end` finish with one line of JSON, for the platform; `list` shows the parts of a flow."""
 
 import argparse
-import json
 import os
 import sys
 from collections.abc import Iterator
@@ -28,7 +27,7 @@ from skein.cli.controls import _after_stop, nowhere, run_failed
 from skein.cli.reasons import reasons, refused
 from skein.look.command import in_ci
 from skein.look.say import done
-from skein.look.screen import is_terminal
+from skein.look.screen import is_terminal, json_text
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.storage.logs import Console
@@ -81,7 +80,7 @@ def _list(args: argparse.Namespace) -> int:
             "whole": list(found.whole),
             "apart": list(found.apart),
         }
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+        print(json_text(data, indent=2, ensure_ascii=False))
     elif look.out().person:
         views.parts(found.parts)
         for reason in (*(f"one job: {one}" for one in found.whole), *found.apart):
@@ -160,7 +159,7 @@ def _told(
     stopped = run.stopped["line"] if run.stopped is not None else None
     answer = {"run": run.id, "state": state, "exit": code, "stopped": stopped}
     if _json_line(args):
-        print(json.dumps(answer), flush=True)
+        print(json_text(answer), flush=True)
     return status
 
 

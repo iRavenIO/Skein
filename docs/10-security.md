@@ -41,6 +41,20 @@ A secret of thousands of lines is masked too: 1 MB of text takes well under 2 se
 
 The worker masks its stdout and stderr, including child-process output, line by line. Output still in the pipe when a worker crashes can be lost.
 
+## Control characters
+
+A service can put control characters into its answer. In a terminal they can change colours, move the cursor, overwrite a line or set the title of the window.
+
+| Text | What happens |
+|---|---|
+| `Driver.excerpt` | One line without them ([08](08-drivers.md#text-of-a-service-in-a-message)). |
+| What a command writes, such as the error of a step, a driver or a check, and a log in `skein show` | For a program (a pipe, a CI job) each one has a visible form, such as `\x1b` or `\u202e`. For a person it is a space. New lines stay. The colours of Skein stay. |
+| What a step prints during a run | It stays as it is: it is the output of your program. From a traceback on it has the visible form. |
+| `step.log`, the records of calls, the trace and the other files of a run | The raw text stays, masked: it shows what the service did send. Open such a file with a tool that shows control characters, not with `cat`. No command prints `DriverError.data`. |
+| `--json` | DEL, C1, U+2028, U+2029, the signs of direction and half a surrogate pair are escaped too, as JSON escapes C0. No value changes. |
+
+Half a surrogate pair in an error message, or in the record of a call, is written as `\udc80`: a file cannot hold it.
+
 ## Untrusted data
 
 ```mermaid

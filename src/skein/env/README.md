@@ -16,6 +16,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `resolve.py` | Resolves environment variables: shell, then `--env` file, then `[env]`. |
 | `settings.py` | Resolves settings: the YAML file, then the environment, then the default (docs/17). |
 | `masking.py` | `Masker`: the set of secrets and their replacement with `***`. |
+| `clean.py` | Control characters in the text of others: `clean` for `Driver.excerpt`, and where the masker looks too. |
 
 ## Use
 

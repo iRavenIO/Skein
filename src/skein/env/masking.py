@@ -11,6 +11,8 @@ from itertools import compress
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
+from skein.env.clean import clean, views
+
 MASK = "***"
 MIN_SECRET_LENGTH = 4
 MIN_LINE_LENGTH = 8
@@ -353,11 +355,11 @@ class Masker:
         return _replaced(text, places, len(text)) if places else text
 
     def excerpt(self, text: str, limit: int) -> str:
-        """`shorten(self.mask(text), limit)`, without masking much more of a long text than
-        it shows. It masks a first part of the text. A place that the part does not hold
-        whole begins less than the longest form before its end, so no character of a secret
-        stands unmasked before that. Only that is shown; if it is too little, the part
-        grows."""
+        """`shorten(clean(self.mask(text)), limit)`, without masking much more of a long text
+        than it shows. A secret that unseen characters cut in two is masked as well. It masks
+        a first part of the text. A place that the part does not hold whole begins less than
+        the longest form before its end, so no character of a secret stands unmasked before
+        that. Only that is shown; if it is too little, the part grows."""
         search = self._search
         longest = search[3]
         size = limit + longest + 256
@@ -368,11 +370,30 @@ class Masker:
             if more is None or more.end() >= len(text):
                 break
             part = text[: more.end()]
-            shown = _replaced(part, self._places(part, search), len(part) - longest)
+            places, stop = self._seen(part, search)
+            shown = clean(_replaced(part, places, stop))
             if len(shown) > limit:
                 return shorten(shown, limit)
             size = 2 * len(part)
-        return shorten(self.mask(text), limit)
+        return shorten(clean(_replaced(text, self._seen(text, search)[0], len(text))), limit)
+
+    def _seen(self, text: str, search: _Search) -> tuple[list[tuple[int, int]], int]:
+        """The places in the text and in each of its `views`, and up to where they are all of
+        them when the text is only the first part of a longer one."""
+        longest = search[3]
+        found = self._places(text, search)
+        stop = len(text) - longest
+        for view, at in views(text):
+            found += [(at[begin], at[end - 1] + 1) for begin, end in self._places(view, search)]
+            if longest:  # without a secret there is no place to miss
+                stop = min(stop, at[len(view) - longest] if len(view) > longest else 0)
+        places: list[tuple[int, int]] = []
+        for begin, end in sorted(found):
+            if places and begin < places[-1][1]:
+                places[-1] = (places[-1][0], max(places[-1][1], end))
+            else:
+                places.append((begin, end))
+        return places, stop
 
     def _places(self, text: str, search: _Search) -> list[tuple[int, int]]:
         """Where `***` goes: begin and end of each place, in the order of the text."""

@@ -382,7 +382,8 @@ class Driver:
 
     def excerpt(self, text: str, limit: int = 300) -> str:
         """A text to show, such as the answer of a service in an error: every secret is
-        replaced with `***` first, and only then is the text shortened. The result has at
+        replaced with `***` first, then the text is made one line without control
+        characters, and only then is it shortened. The result has at
         most `limit` characters, and `...` after them when the text goes on. In a job every
         secret that the job masks is replaced, and also the secrets of this driver: its
         secret settings and what `self.secret` was given. Outside a job only those."""

@@ -118,14 +118,16 @@ self.secret(token)              # before the token is used, printed or logged
 
 ## Text of a service in a message
 
-To show the answer of a service in an error or a log line, use `self.excerpt(text, limit=300)`. It masks first and shortens then.
+To show the answer of a service in an error or a log line, use `self.excerpt(text, limit=300)`. It masks first, then makes one line of the text, and shortens it then.
 
 ```python
 raise DriverError(f"the service answered {status}: {self.excerpt(body)}", kind="unavailable")
 ```
 
 - It takes a `str` and returns a `str`. Decode bytes first.
-- It puts `***` in place of every secret and then shortens the text. The result has at most `limit` characters, and `...` after them when the text goes on. It never ends inside a `***` or inside an escape of JSON, so it may be a little shorter.
+- It gives one line without control characters. Each run of white space and control characters becomes one space: C0, DEL, C1, U+2028, U+2029, the signs that turn the direction of writing and half a surrogate pair. Letters of every language stay, and U+200C and U+200D, which some words and joined emoji need.
+- A secret that such a character, or another unseen one such as U+200B, cuts in two is masked as well.
+- It puts `***` in place of every secret, cleans the text and then shortens it. The result has at most `limit` characters, and `...` after them when the text goes on. It never ends inside a `***` or inside an escape of JSON, so it may be a little shorter.
 - It always replaces the secret settings of the driver and what `self.secret` was given. Outside a job, as in a test or a script, it replaces only those.
 - In a job, the driver object that the worker gives to the step also replaces every secret that the job masks, in every form: those of all drivers and of the step, and those made during the run. The driver gets the result only, never the list of secrets.
 - A driver object that you build by hand inside another one replaces its own secrets only. Shorten the text with the `self.excerpt` of the outer driver.

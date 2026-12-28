@@ -13,6 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from skein.env.clean import clean, encodable
 from skein.env.masking import OUTPUT_MASKED, shorten
 from skein.model.definitions import StepDef
 from skein.model.job import StepJob
@@ -220,11 +221,15 @@ def execute(
     A line with `ONCE` first asks the record of its key. `step_class` is the step when the
     caller has it, else the job says where it is."""
 
-    masking = mask or (lambda text: text)
+    hiding = mask or (lambda text: text)
+
+    def masking(text: str) -> str:
+        return encodable(hiding(text))
+
     if excerpt is None and mask is not None:
 
         def excerpt(text: str, limit: int) -> str:
-            return shorten(mask(text), limit)
+            return shorten(clean(mask(text)), limit)
 
     calls = CallLog(job, store, masking)
 

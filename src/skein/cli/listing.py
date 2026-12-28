@@ -19,6 +19,7 @@ from skein.cli.reasons import reasons, refused
 from skein.cli.results import runs_summary
 from skein.lint import lint
 from skein.look.say import done, ended
+from skein.look.screen import emit, json_text
 from skein.model.plan import BoundLine, Problem, every_line
 from skein.registry.places import place_of
 from skein.wiki import DocsError, build_pages, check_pages, write_pages
@@ -38,7 +39,7 @@ def list_runs(args: argparse.Namespace) -> int:
         views.runs(entries, args.status)
         return 0
     for entry in entries:
-        print(
+        emit(
             f"{entry['id']} | {entry['feature']} | {entry['status']} | {entry['started']} | "
             f"{entry['waiting_for'] or '-'}"
         )
@@ -56,24 +57,24 @@ def once(sk: Skein, args: argparse.Namespace) -> int:
         if args.lost:
             found = [record for record in found if record.get("lost")]
         if args.json:
-            print(json.dumps(found, ensure_ascii=False, indent=2))
+            print(json_text(found, ensure_ascii=False, indent=2))
         elif person:
             views.once(found, lost=args.lost)
         else:
             for record in found:
-                print(_once_line(record))
+                emit(_once_line(record))
         return 0
     named = sk.forget_once(args.which, dry_run=True)
     if args.action == "done":
         found = sk.done_once(args.which, dry_run=not args.yes)
         if named and not found:
             if any(record["state"] != "done" for record in named):
-                print(
+                emit(
                     f"nothing is changed; a run may still work on what {args.which!r} names. To "
                     "set it to done all the same, give the start of its hash (skein once list)"
                 )
             else:
-                print(f"nothing is changed; {args.which!r} names only what is done")
+                emit(f"nothing is changed; {args.which!r} names only what is done")
             return 0
     else:
         found = sk.forget_once(args.which, dry_run=not args.yes)
@@ -92,9 +93,9 @@ def once(sk: Skein, args: argparse.Namespace) -> int:
         "forget": ("removed", "would remove", "nothing is removed; add --yes to remove"),
     }[args.action]
     for record in found:
-        print(f"{did if args.yes else would} {_once_line(record)}")
+        emit(f"{did if args.yes else would} {_once_line(record)}")
     if not args.yes:
-        print(nothing)
+        emit(nothing)
     return 0
 
 
@@ -117,29 +118,29 @@ def show_plan(result: PlanResult) -> None:
         return
     for bound in every_line(result.lines):
         line = bound.line
-        print(f"{line.location.line}: {line.keyword} {line.text} -> {bound.step_id or 'control'}")
-    print("Required inputs: " + (", ".join(result.required_inputs) or "none"))
-    print("Placement: line | step | executor instance | tags | settings")
+        emit(f"{line.location.line}: {line.keyword} {line.text} -> {bound.step_id or 'control'}")
+    emit("Required inputs: " + (", ".join(result.required_inputs) or "none"))
+    emit("Placement: line | step | executor instance | tags | settings")
     for bound in every_line(result.lines):
-        print(
+        emit(
             f"{bound.line.location.line} | {bound.ref_name or '-'} | "
             f"{bound.executor or '-'} | {_tags(bound)} | "
             f"{json.dumps(bound.settings, sort_keys=True)}"
         )
         if bound.not_enforced:
-            print("  Accepted, not enforced: " + ", ".join(bound.not_enforced))
+            emit("  Accepted, not enforced: " + ", ".join(bound.not_enforced))
     if result.plan is not None and result.plan.services:
-        print("Services: line | name | contract | executor instance | tags | settings")
+        emit("Services: line | name | contract | executor instance | tags | settings")
         for service in result.plan.services:
             settings = json.dumps(service.settings, sort_keys=True)
             where = f"{service.executor or '-'} | {', '.join(service.tags) or '-'} | {settings}"
-            print(f"{service.location.line} | {service.name} | {service.contract} | {where}")
+            emit(f"{service.location.line} | {service.name} | {service.contract} | {where}")
             if service.not_enforced:
-                print("  Accepted, not enforced: " + ", ".join(service.not_enforced))
+                emit("  Accepted, not enforced: " + ", ".join(service.not_enforced))
     if result.staged:
-        print("Inputs to stage: path | bytes")
+        emit("Inputs to stage: path | bytes")
         for path, size in result.staged.items():
-            print(f"{path} | {size}")
+            emit(f"{path} | {size}")
 
 
 def show_list(sk: Skein, category: str, as_json: bool) -> None:
@@ -148,15 +149,15 @@ def show_list(sk: Skein, category: str, as_json: bool) -> None:
     if as_json and category == "steps":
         data = [{**entry, **place_of(entry["id"], sk.root)} for entry in data]
     if as_json:
-        print(json.dumps(data, indent=2))
+        print(json_text(data, indent=2))
     elif look.out().person:
         views.listing(category, data)
     else:
         for entry in data:
             settings = entry.pop("settings", None)
-            print(" | ".join(f"{key}: {value}" for key, value in entry.items()))
+            emit(" | ".join(f"{key}: {value}" for key, value in entry.items()))
             for line in _setting_lines(settings or []):
-                print(line)
+                emit(line)
 
 
 def _list(sk: Skein, category: str) -> list[dict[str, Any]]:
@@ -227,7 +228,7 @@ def config(sk: Skein, address: str | None, as_json: bool) -> int:
                 for p in report.problems
             ],
         }
-        print(json.dumps(data, indent=2))
+        print(json_text(data, indent=2))
         return 2 if report.problems else 0
     found: list[tuple[str, str | None, str]] = []
     for entry in report.entries:
@@ -238,7 +239,7 @@ def config(sk: Skein, address: str | None, as_json: bool) -> int:
         config_view.config(found)
     else:
         for name, value, source in found:
-            print(f"{name} = {'<missing>' if value is None else value} ({source})")
+            emit(f"{name} = {'<missing>' if value is None else value} ({source})")
     _problems(report.problems)
     return 2 if report.problems else 0
 
@@ -258,7 +259,7 @@ def probe(sk: Skein, address: str | None, as_json: bool) -> int:
         refused(error, "skein config")
         return 2
     if as_json:
-        print(json.dumps({"probe": [dataclasses.asdict(row) for row in rows]}, indent=2))
+        print(json_text({"probe": [dataclasses.asdict(row) for row in rows]}, indent=2))
     elif look.out().person:
         views.probe(rows)
     else:
@@ -270,7 +271,7 @@ def probe(sk: Skein, address: str | None, as_json: bool) -> int:
         widths = [max(len(row[column]) for row in table) for column in range(4)]
         for row in table:
             cells = [cell.ljust(width) for cell, width in zip(row, widths, strict=False)]
-            print("  ".join([*cells, row[4]]).rstrip())
+            emit("  ".join([*cells, row[4]]).rstrip())
     return 0 if any(row.works for row in rows) else 1
 
 
@@ -309,7 +310,7 @@ def lint_packages(folders: Sequence[str], as_json: bool) -> int:
             }
             for folder, problems in results.items()
         ]
-        print(json.dumps(data, indent=2))
+        print(json_text(data, indent=2))
     else:
         person = look.out().person
         for folder, problems in results.items():
@@ -317,7 +318,7 @@ def lint_packages(folders: Sequence[str], as_json: bool) -> int:
                 if person and len(results) > 1:
                     look.say("ok", f"no problems in {folder}")
                 elif not person:
-                    print(f"{folder}: ok")
+                    emit(f"{folder}: ok")
             for p in problems:
                 at = f"{p.location.file}:{p.location.line}" if p.location else folder
                 text = f"{p.code} {p.message}"
@@ -362,7 +363,7 @@ def docs(folders: Sequence[str], out: str, check: bool) -> int:
         views.pages(found)
     else:
         for line in found:
-            print(line)
+            emit(line)
     if found:
         pages_word = "page" if len(found) == 1 else "pages"
         look.failure(
