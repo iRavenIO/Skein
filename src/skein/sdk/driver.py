@@ -282,7 +282,7 @@ class ProbeRow:
     detail: str = ""
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=2)
 def _own_masker(secrets: tuple[str, ...]) -> Masker:
     """The masker of a driver outside a job, built once for each set of secrets."""
     return Masker(secrets)

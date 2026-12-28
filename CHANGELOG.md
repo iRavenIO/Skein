@@ -19,7 +19,7 @@ The first public tag of this repository is `0.11.0`.
 - A secret is masked as `repr` writes it, as text and as bytes, and as `ascii` does, also in JSON. A secret of up to 10,000 characters is also masked as `repr` of `repr` and as `repr` of its JSON.
 - A secret that is not valid UTF-8 is masked, and a job with such a secret starts.
 - `Driver.excerpt` masks a secret with a tab or a line end that a control character cuts. Outside a job it builds its masker once for each set of secrets.
-- The record of a driver call is written also when it holds half a surrogate pair.
+- The record of a driver call and the log of a step are written also when they hold half a surrogate pair.
 - Control characters in the text of a service no longer reach the terminal. `Driver.excerpt` gives one line without them, and masks a secret that they cut in two. The commands show them in a visible form, such as `\x1b`, or as a space. What a step prints and the files of a run keep them ([docs/10](docs/10-security.md#control-characters)).
 - `--json` also escapes DEL, C1, U+2028, U+2029, the signs that turn the direction of writing and half a surrogate pair.
 - Half a surrogate pair in the message of an error no longer ends the job without an answer.

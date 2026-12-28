@@ -43,7 +43,9 @@ class _StoreLog(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         # Append, so lines from the worker and its captured stdout interleave safely.
-        append_bytes(self.store, self.path, (self.mask(self.format(record)) + "\n").encode())
+        line = self.mask(self.format(record)) + "\n"
+        # A half of a surrogate pair cannot be written: it becomes `\\udc80` in the file.
+        append_bytes(self.store, self.path, line.encode("utf-8", "backslashreplace"))
 
 
 def apply_rules(

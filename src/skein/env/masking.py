@@ -134,6 +134,29 @@ def _pieces(value: str) -> tuple[str, ...]:
     return ("",)
 
 
+class _Runs(NamedTuple):
+    """By which runs the parts of the secrets are found before their `repr` forms are made."""
+
+    parts: dict[str, tuple[str, bool]]  # each part: its run, and whether it is `deep`
+    holders: dict[str, list[str]]  # each run: the parts that hold it
+    keys: dict[str, list[str]]  # with many runs, the long ones by their `_START` first letters
+    alone: list[str]  # the runs that are searched one by one
+
+
+def _runs(parts: dict[str, tuple[str, bool]]) -> _Runs:
+    holders: dict[str, list[str]] = {}
+    for part, (run, _) in parts.items():
+        holders.setdefault(run, []).append(part)
+    keys: dict[str, list[str]] = {}
+    alone: list[str] = []
+    for run in holders:
+        if len(holders) > 64 and len(run) >= _START:
+            keys.setdefault(run[:_START], []).append(run)
+        else:
+            alone.append(run)
+    return _Runs(parts, holders, keys, alone)
+
+
 def _side_by_side(text: str) -> int:
     """The most backslashes that stand side by side in a text, found in a few searches."""
     most, too_many = 0, 1
@@ -383,9 +406,9 @@ class Masker:
         # What `mask` reads: the groups that are searched one by one, those of them that a
         # text without a backslash can hold, the index, and the length of the longest form.
         self._search: _Search = ([], [], {}, 0, [])
-        # Each secret and long line of one: the run of characters that each of its `repr` forms
-        # holds, and whether it is `deep`. Then those forms, once a text may hold them.
-        self._parts: dict[str, tuple[str, bool]] = {}
+        # Each secret and long line of one, with the run of characters that each of its `repr`
+        # forms holds. Then those forms, once a text may hold them.
+        self._runs = _runs({})
         self._made: dict[tuple[str, bool, int], list[_Form]] = {}
         self._extend(secret_values)
 
@@ -396,7 +419,7 @@ class Masker:
     def _extend(self, values: Iterable[str]) -> None:
         with self._lock:
             secrets, forms, groups = dict.fromkeys(self.secrets), set(self.forms), {**self._groups}
-            parts = {**self._parts}
+            parts = {**self._runs.parts}
             for value in values:
                 if len(value) < MIN_SECRET_LENGTH or value in secrets:
                     continue
@@ -418,7 +441,7 @@ class Masker:
             self.secrets = list(secrets)
             self.forms = sorted(forms, key=len, reverse=True)
             self._groups = groups
-            self._parts = parts
+            self._runs = _runs(parts)  # one object: no thread sees half of the change
             # Each form once, however many secrets write it; of two units, the smaller.
             best: dict[str, _Form] = {}
             for _, group in groups.values():
@@ -514,29 +537,21 @@ class Masker:
     def _escaped(self, texts: list[str]) -> list[_Form]:
         """The `repr` forms that one of the texts may hold."""
         texts = [text for text in texts if "\\" in text]
-        parts = self._parts
+        parts, holders, keys, alone = self._runs
         if not texts or not parts:
             return []
-        # Each run is looked for once. With many, those of `_START` letters or more are first
-        # looked up together, by how they begin, in one pass over each text.
-        runs: dict[str, list[str]] = {}
-        for part, (run, _) in parts.items():
-            runs.setdefault(run, []).append(part)
-        keys: dict[str, list[str]] = {}
-        if len(runs) > 64:
-            for run in runs:
-                if len(run) >= _START:
-                    keys.setdefault(run[:_START], []).append(run)
+        # Each run is looked for once: one by one, or first by how it begins, all of those in
+        # one pass over each text.
         found: dict[str, None] = {}
-        for run, holders in runs.items():
-            if (not keys or len(run) < _START) and any(run in text for text in texts):
-                found.update(dict.fromkeys(holders))
+        for run in alone:
+            if any(run in text for text in texts):
+                found.update(dict.fromkeys(holders[run]))
         for text in texts if keys else ():
             windows = (text[at : at + _START] for at in range(len(text) - _START + 1))
             for key in set(filter(keys.__contains__, windows)):
                 for run in keys[key]:
                     if run in text:
-                        found.update(dict.fromkeys(runs[run]))
+                        found.update(dict.fromkeys(holders[run]))
         if not found:
             return []
         # A form in JSON nested d deep has 2^d backslashes side by side, or more.

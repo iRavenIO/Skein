@@ -36,6 +36,7 @@ Not masked:
 - Other encodings, for example hex, HTML entities, compressed text, or base64 or URL encoding of a longer text that holds the secret.
 - A secret cut in two, for example split over two records or shortened.
 - One line of a multi-line secret, if it has fewer than 8 characters, or if an encoding other than the JSON or `repr` above changes it.
+- Of a secret that itself looks like JSON, quotation marks, blanks and `,:{}[]` can stay visible outside a plain `repr`. Its letters are masked.
 
 A secret of thousands of lines is masked too: 1 MB of text takes well under 2 seconds with a secret of 5000 lines. Lines that nearly all hold the same text make it slower.
 
