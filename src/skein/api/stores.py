@@ -93,10 +93,10 @@ class Stores:
         return store_access(self.registry, self.environment, self.settings, url)
 
     def claim_run(self) -> str:
-        """The id of a new run, with its folder made here. An id ends in four random characters,
-        so two runs that begin in the same second can draw the same one. The second would then
-        append to the journal of the first and take its results for its own, and its steps
-        would not run."""
+        """The id of a new run that no run has, here or in the remote store, with its folder made
+        here. An id ends in four random characters, so two runs that begin in the same second
+        can draw the same one. The second would then write over the `run.json` of the first,
+        and in one folder append to its journal and take its results for its own."""
         for _ in range(100):
             run_id = new_run_id()
             folder = self.runs_dir() / run_id
@@ -107,8 +107,20 @@ class Stores:
                     continue
             except OSError:
                 pass  # the start of the run says what is wrong with the folder
-            return run_id
+            if not self._stored(run_id):
+                return run_id
+            folder.rmdir()
         raise RuntimeError(f"no free run id in {self.runs_dir()}")
+
+    def _stored(self, run_id: str) -> bool:
+        """Whether the remote store has a file of this run, as of a run on another machine.
+        Another machine can still take the id between this look and the first write; that gap
+        is accepted."""
+        try:
+            remote = self.remote_root()
+            return remote is not None and bool(remote.list(f"{run_id}/"))
+        except StoreError:
+            return False  # the start of the run says that the store does not answer
 
     def open_run(self, run_id: str) -> DirectoryStore:
         """The files of one run. Raises `StoreError` when the remote store cannot be opened."""

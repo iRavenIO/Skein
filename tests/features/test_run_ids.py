@@ -61,3 +61,21 @@ def test_explain_names_a_step_under_otherwise_whose_worker_never_ran_it(
     said = "failed: crashed: the worker ended with exit status 3 and wrote no result"
     assert said in run.explain()
     assert said.removeprefix("failed: ") in skein(root).show(str(run.id), "2").text()
+
+
+def test_explain_says_at_which_level_each_otherwise_failed(path: Path) -> None:
+    root = path.parent.parent
+    levels = write(
+        root,
+        "  RUN [Reply]\n    OTHERWISE bad is taken instead\n"
+        "  SCENARIO: Reply\n    WHEN the model answers bad\n"
+        "      OTHERWISE bad is taken instead\n"
+        "    OTHERWISE bad is taken instead\n",
+    )
+    run = skein(root).run(levels)
+    said = [line.split(":")[0] for line in run.explain().splitlines() if "otherwise of" in line]
+    assert said == [
+        "otherwise of the line, after line 5",
+        "otherwise of the scenario, after line 5",
+        "otherwise of the RUN line, after line 2",
+    ], run.explain()

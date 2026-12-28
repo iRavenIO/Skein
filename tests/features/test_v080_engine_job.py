@@ -472,3 +472,23 @@ def test_resume_names_the_error_of_the_store(
     no_journal(remote, monkeypatch, 1)
     resumed = Skein(".").resume(str(run.id), on="far")
     assert "the store is away" in resumed.explain()
+
+
+@pytest.mark.parametrize("elsewhere", [False, True], ids=["here", "another machine"])
+def test_a_run_that_draws_the_id_of_another_leaves_it_whole(
+    remote: MemoryRoot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, elsewhere: bool
+) -> None:
+    drawn = iter(["20260101-000000-aaaa"] * 2 + ["20260101-000000-bbbb"])
+    monkeypatch.setattr("skein.api.stores.new_run_id", lambda: next(drawn))
+    other = tmp_path / "other"
+    shutil.copytree(Path.cwd(), other)
+    flow("  THEN fail\n")
+    first = start()
+    before = {key: data for key, data in remote.objects.items() if key.startswith(f"{first.id}/")}
+    if elsewhere:  # its own `.runs`, and the same store
+        monkeypatch.chdir(other)
+    Path("flows/f.skein").write_text("FLOW: g\n  THEN fail\n")
+    second = start()
+    assert (first.id, second.id) == ("20260101-000000-aaaa", "20260101-000000-bbbb")
+    assert {key: remote.objects[key] for key in before} == before
+    assert state(remote, second)["status"] == "failed"

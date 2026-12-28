@@ -17,6 +17,7 @@ from skein.model.settings import leaves
 from skein.registry.catalog import step_markdown
 from skein.registry.remote import Remote
 from skein.storage.journal import Journal
+from skein.storage.settled import RUN_LINE
 
 
 @dataclass(frozen=True)
@@ -164,7 +165,6 @@ class Run:
                     "step": record["step"],
                     "failure": record["failure"],
                     "status": record.get("status"),
-                    "why": record.get("why"),  # why the step did not help
                 }
                 line["ended"] = record.get("ts")
                 if record["number"] is not None:
@@ -207,8 +207,8 @@ class Run:
             lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
         if self.reason is not None:
             lines.append(f"skipped: {self.reason}")
-        for execution in self.executions:
-            lines += _not_helped(execution)
+        if self.dir is not None:
+            lines += _not_helped(self.dir)
         # What an OTHERWISE settled is not why a run is as it is.
         settled = self.status == "passed" and bool(self.settled)
         failing = next(
@@ -230,17 +230,19 @@ class Run:
         return "\n".join(lines)
 
 
-def _not_helped(execution: dict[str, Any]) -> list[str]:
-    """Each step under an `OTHERWISE` of this line that failed, and why. A step whose job ended
-    before its first line, as when its worker crashed, shows nowhere else."""
+def _not_helped(folder: Path) -> list[str]:
+    """Each step under an `OTHERWISE` that failed, at which level and why, in the order in which
+    they ran. A step whose job ended before its first line, as when its worker crashed, shows
+    nowhere else."""
+    if not (folder / "journal.jsonl").exists():
+        return []
     lines: list[str] = []
-    found = execution["otherwise"]
-    while found:
-        if found.get("why"):
-            why = found["why"]
-            said = f"{found['step']} failed: {why['reason']}: {why['message']}"
-            lines.insert(0, f"otherwise of line {execution['line']}: {said}")
-        found = found.get("before")
+    for record in Journal(folder / "journal.jsonl").read():
+        if record["type"] == "otherwise.finished" and record.get("why"):
+            level = "RUN line" if record["level"] == RUN_LINE else record["level"]
+            why = record["why"]
+            said = f"{record['step']} failed: {why['reason']}: {why['message']}"
+            lines.append(f"otherwise of the {level}, after line {record['line']}: {said}")
     return lines
 
 
