@@ -16,9 +16,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, TypeVar, cast, get_type_hints
 
+from skein.env.masking import Masker
 from skein.model.definitions import CapabilityDef, DriverDef
 from skein.model.result import DRIVER_KINDS
-from skein.model.settings import SettingDef
+from skein.model.settings import GROUP, SettingDef
 from skein.sdk.calls import Recorder, Try, add_usage, current, recorded
 from skein.sdk.settings import Settings, settings_defs
 
@@ -280,6 +281,29 @@ class ProbeRow:
     detail: str = ""
 
 
+def _secret_texts(
+    values: object, defs: Iterable[SettingDef], secret: bool = False
+) -> Iterator[str]:
+    """The texts of the secret settings in a `Config`, those in its groups too."""
+    for item in defs:
+        value = getattr(values, item.name)
+        hidden = secret or item.secret
+        if item.type == GROUP:
+            yield from _secret_texts(value, item.children, hidden)
+        elif hidden and value is not None:
+            yield from _texts(value)
+
+
+def _texts(value: object) -> Iterator[str]:
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list | tuple):
+        for item in value:
+            yield from _texts(item)
+    else:
+        yield str(value)
+
+
 class Driver:
     env: ClassVar[list[str]] = []
     # Optional features (docs/08 · Features): a contract lists the ones it knows, an
@@ -301,6 +325,7 @@ class Driver:
     log: DriverLog | None = None
     metrics: DriverMetrics | None = None
     hide_secret: Callable[[str], None] | None = None  # gives a secret to the job's masker
+    job_excerpt: Callable[[str, int], str] | None = None  # masks and cuts as the job does
     recorder: Recorder | None = None  # gets every call when it ends (docs/08 · Call records)
     project_root: Path | None = None
     calls: list[tuple[str, dict[str, Any]]]
@@ -354,6 +379,23 @@ class Driver:
         self.hide_secret = hide
         for value in self.__dict__.get("_made_secrets", ()):
             hide(value)
+
+    def excerpt(self, text: str, limit: int = 300) -> str:
+        """A text to show, such as the answer of a service in an error: every secret is
+        replaced with `***` first, and only then is the text shortened. The result has at
+        most `limit` characters, and `...` after them when the text goes on. In a job every
+        secret that the job masks is replaced; outside a job the secret settings of this
+        driver and what `self.secret` was given."""
+        if not isinstance(text, str):
+            raise TypeError(f"excerpt() takes a str, not {type(text).__name__}")
+        if limit < 0:
+            raise ValueError("the limit of an excerpt cannot be negative")
+        if self.job_excerpt is not None:
+            return self.job_excerpt(text, limit)
+        own = list(self.__dict__.get("_made_secrets", ()))
+        if self.config is not None:
+            own += _secret_texts(self.config, self.settings())
+        return Masker(own).excerpt(text, limit)
 
     def usage(
         self,

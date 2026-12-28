@@ -169,7 +169,7 @@ def _direct(args: argparse.Namespace, project: Path) -> int:
     masker = _masker(job, remote.hide_settings(os.environ, job))
     with _masked_output(masker, may_grow=bool(job.drivers)):
         result = snapshot.refused(job, os.environ) or execute(
-            job, project, store, mask=masker.mask, hide=masker.add
+            job, project, store, mask=masker.mask, hide=masker.add, excerpt=masker.excerpt
         )
     store.write_bytes(str(PurePosixPath(path).parent / "result.json"), _encoded(result))
     return 0
@@ -198,7 +198,14 @@ def _sync(args: argparse.Namespace, project: Path) -> int:
                 result = snapshot.refused(run.job, os.environ) or (
                     remote.run_engine(run, where, os.environ)
                     if engine
-                    else execute(run.job, where, store, mask=masker.mask, hide=masker.add)
+                    else execute(
+                        run.job,
+                        where,
+                        store,
+                        mask=masker.mask,
+                        hide=masker.add,
+                        excerpt=masker.excerpt,
+                    )
                 )
             run.push()
             run.store.write_bytes(f"{run.logdir}/result.json", _encoded(result))

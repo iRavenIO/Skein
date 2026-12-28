@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from skein.env.masking import OUTPUT_MASKED
+from skein.env.masking import OUTPUT_MASKED, shorten
 from skein.model.definitions import StepDef
 from skein.model.job import StepJob
 from skein.model.result import ERROR_LINES, Result, Skip
@@ -118,6 +118,7 @@ def _drivers(
     mask: Callable[[str], str],
     environ: Mapping[str, str],
     hide: Callable[[str], None] | None = None,
+    excerpt: Callable[[str, int], str] | None = None,
 ) -> dict[str, Driver]:
     result: dict[str, Driver] = {}
     for name, binding in job.drivers.items():
@@ -150,6 +151,7 @@ def _drivers(
         driver.store = DriverStore(path, mask)
         if hide is not None:
             driver.hide_with(hide)
+        driver.job_excerpt = excerpt  # an object serves several jobs: set it each time
         _configure(driver, binding, name, environ)
         settings = binding.get("settings", {})
         driver.call_retries = settings.get("call_retries", 1)
@@ -205,14 +207,22 @@ def execute(
     environment: Mapping[str, str] | None = None,
     hide: Callable[[str], None] | None = None,
     step_class: type[Step] | None = None,
+    excerpt: Callable[[str, int], str] | None = None,
 ) -> Result:
     """Run one phase. Convert errors into results instead of raising. A step reads its
     `ctx.env` from `environment` (the process environment when none is given), so the
     values it sees are the ones `mask` was built from. `hide` adds to what
-    `mask` replaces, for a secret that a driver makes. A line with `ONCE` first asks the record
-    of its key. `step_class` is the step when the caller has it, else the job says where it is."""
+    `mask` replaces, for a secret that a driver makes. `excerpt` is `Masker.excerpt` of the
+    same masker, for `Driver.excerpt`; without it a driver masks with `mask`, then cuts.
+    A line with `ONCE` first asks the record of its key. `step_class` is the step when the
+    caller has it, else the job says where it is."""
 
     masking = mask or (lambda text: text)
+    if excerpt is None and mask is not None:
+
+        def excerpt(text: str, limit: int) -> str:
+            return shorten(mask(text), limit)
+
     calls = CallLog(job, store, masking)
 
     def run(given: StepJob) -> Result:
@@ -226,6 +236,7 @@ def execute(
             calls,
             hide,
             step_class,
+            excerpt,
         )
 
     if snapshot.is_archive(job):
@@ -258,6 +269,7 @@ def _execute(
     calls: CallLog,
     hide: Callable[[str], None] | None,
     step_class: type[Step] | None,
+    excerpt: Callable[[str, int], str] | None,
 ) -> Result:
     logger = logging.Logger(f"skein.worker.{job.job_id}", level=logging.DEBUG)
     ctx: StepContext | None = None
@@ -277,7 +289,9 @@ def _execute(
             if (hit := cache.lookup(store, key.key, job)) is not None:
                 return hit  # the step does not run, no driver is built, no metrics
             cache_miss = cache.miss(store, key, job)
-        drivers = _drivers(job, project_root, store, driver_objects or {}, masking, source, hide)
+        drivers = _drivers(
+            job, project_root, store, driver_objects or {}, masking, source, hide, excerpt
+        )
         args = parameters(job, definition, project_root, store, source)
         broken = apply_rules(args, definition.rules)
         if broken:
