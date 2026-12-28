@@ -78,6 +78,7 @@ Tracer.export: spans settings
 Driver: call_retries call_retry_max_wait_s config env features log metrics once_key project_root store
 Driver.contract:
 Driver.contract_class:
+Driver.excerpt: text limit=300
 Driver.implements: other_contract
 Driver.precheck: capability params
 Driver.probe:

@@ -179,3 +179,12 @@ def test_a_part_that_ends_in_blanks_reads_a_quotation_mark_as_the_whole_does() -
     masker = Masker(["abcdef", 'cdef"'])
     text = 'abcdef"' + " " * 2000 + "x"
     assert masker.excerpt(text, 20) == shorten(masker.mask(text), 20)
+
+
+def test_a_driver_inside_another_one_uses_the_outer_methods() -> None:
+    outer, inner = own_driver("outer-key-123"), own_driver("inner-key-456")
+    inner.hide_with(outer.secret)
+    inner.job_excerpt = outer.excerpt
+    text = "outer-key-123 inner-key-456"
+    assert inner.excerpt(text) == "*** ***"
+    assert outer.excerpt(text) == "*** ***"

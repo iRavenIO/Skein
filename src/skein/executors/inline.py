@@ -87,7 +87,8 @@ class InlineExecutor(BaseExecutor):
                     masker.mask,
                     environment,
                     masker.add,
-                    excerpt=masker.excerpt,
+                    None,  # no step class: the job says where the step is
+                    masker.excerpt,
                 )
             except BaseException as error:
                 handle.result = Result(1, reason="error", message=str(error))

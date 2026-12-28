@@ -114,11 +114,11 @@ self.secret(token)              # before the token is used, printed or logged
 - Call it once for each new token. Each job has a masker of its own. A driver object that serves several jobs, as in tests, gives each of them the tokens it made before.
 - The driver store masks as well: a token in `self.store` comes back as `***`. Keep a token in the object, and get a new one in the next job.
 - A value of fewer than 4 characters is not masked, as for every secret.
-- `secret`, `hide_secret` and `hide_with` are names of `Driver`; the last two are for the worker. No contract may use them for a capability.
+- `secret`, `excerpt`, `hide_secret`, `hide_with` and `job_excerpt` are names of `Driver`; `hide_secret`, `hide_with` and `job_excerpt` are for the worker. No contract may use them for a capability.
 
 ## Text of a service in a message
 
-A driver often puts the answer of a service in an error or a log line, and shortens it first. Use `self.excerpt(text, limit=300)` for that, and do not cut the text yourself. Skein finds a secret only when all of it is there, so a cut must come after the mask.
+To show the answer of a service in an error or a log line, use `self.excerpt(text, limit=300)`. It masks first and shortens then.
 
 ```python
 raise DriverError(f"the service answered {status}: {self.excerpt(body)}", kind="unavailable")
@@ -126,8 +126,9 @@ raise DriverError(f"the service answered {status}: {self.excerpt(body)}", kind="
 
 - It takes a `str` and returns a `str`. Decode bytes first.
 - It puts `***` in place of every secret and then shortens the text. The result has at most `limit` characters, and `...` after them when the text goes on. It never ends inside a `***` or inside an escape of JSON, so it may be a little shorter.
-- In a job it replaces every secret that the job masks, in every form: those of all drivers and of the step, and those made during the run. The driver gets the result only, never the list of secrets.
-- Outside a job, as in a test or a script, it replaces the secret settings of the driver and what `self.secret` was given.
+- It always replaces the secret settings of the driver and what `self.secret` was given. Outside a job, as in a test or a script, it replaces only those.
+- In a job, the driver object that the worker gives to the step also replaces every secret that the job masks, in every form: those of all drivers and of the step, and those made during the run. The driver gets the result only, never the list of secrets.
+- A driver object that you build by hand inside another one replaces its own secrets only. Give it the outer methods: `inner.hide_with(self.secret)`, then `inner.job_excerpt = self.excerpt`.
 - Give it the whole text. It masks only as much of a long text as it needs.
 - A package that calls it names the first version of the core that has it in its dependencies: `skein-core>=0.11.3`. The interface version stays 1.
 
