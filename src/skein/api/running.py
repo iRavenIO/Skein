@@ -47,7 +47,7 @@ from skein.registry.remote import Remote
 from skein.registry.settings import resolve_log_service
 from skein.sdk.driver import Driver
 from skein.storage.journal import JournalTaken
-from skein.storage.layout import RunLayout, new_run_id
+from skein.storage.layout import RunLayout
 from skein.storage.lock import RunLock
 from skein.storage.logs import Console, append_log
 from skein.storage.store import DirectoryStore
@@ -96,7 +96,6 @@ class Running(Planning):
                 inputs,
                 console,
                 follow,
-                new_run_id(),
                 stop,
                 lambda built: reachable_lines(built, stop=controls.cut_line(stop)),
                 dry_run,

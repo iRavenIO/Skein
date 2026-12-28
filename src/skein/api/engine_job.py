@@ -161,7 +161,6 @@ def run_on(
     inputs: Mapping[str, Any] | None,
     console: Console | None,
     follow: bool,
-    run_id: str,
     stop: Stop | None,
     reached: Any,
     dry_run: bool = False,
@@ -187,6 +186,7 @@ def run_on(
     if problems:
         return Run(None, None, "invalid", 2, problems=tuple(problems))
     built = planned.plan
+    run_id = sk.claim_run()
     store = sk.open_run(run_id)
     layout = RunLayout(run_id, store)
     needs = needs_of(sk, planned, found.resolved, on)

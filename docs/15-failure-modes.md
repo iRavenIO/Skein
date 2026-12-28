@@ -86,6 +86,8 @@ Each of these fails the line. When the line has an [`OTHERWISE`](20-language.md#
 | The job of an engine dies later | The run stays `running`, as after `kill -9`. `skein resume <run-id>`, also with `--on`, continues. |
 | A tracer fails or hangs | The run goes on and its result does not change. The spans are tried again; at the end the engine waits 10 s at most ([17](17-settings-and-services.md#who-sends)). |
 | An input changes while it is sent to the store | The run stops with exit 4 and names the file: an object must have the content that its name says. |
+| A new run draws the id of a run that is there | An id is the second and four random characters. `run`, `run --on` and `rerun` take an id only when `.runs` has no folder of it and the remote store has no file of it, else they draw another. Two machines that draw one id in the same moment can still both take it. |
+| `skein run` dies before it writes `run.json` | An empty or incomplete folder stays in `.runs`. `skein runs` and `skein show last` ignore it. You can delete it. |
 | The engine dies while a job is running | The job may still be running, or may have finished. Resume looks before it decides; see below. |
 | The flow or a step changed between pause and resume | The plan hash differs: resume refuses without `--force`. A run started on 0.2.0 cannot be resumed on 0.2.1: its plan hash no longer matches. |
 | A pass of an outline fails | It is recorded (`pass`, `item`, `reason`, `message`, `step`) and the next pass runs, unless the outline says `STOP ON FAILURE`. When the last pass ends, one `WriteRejected` job writes `rejected.jsonl`; if that job fails, the `RUN` line fails with its failure. |
