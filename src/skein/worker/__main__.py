@@ -9,11 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import signal
 import sys
 import threading
+import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import partial
 from pathlib import Path, PurePosixPath
 
@@ -33,6 +35,9 @@ NO_JOB = (
     "The worker reads what to do from job.json in the run store.",
     "Check --store and --job, and that this machine reaches the store.",
 )
+
+# The seconds the output of a step may stand still at its end before the rest is dropped.
+STALL_LIMIT = 10.0
 
 
 def find_job(store: DirectoryStore, job_id: str) -> str:
@@ -64,11 +69,15 @@ def find_job(store: DirectoryStore, job_id: str) -> str:
 
 @contextmanager
 def _masked_output(
-    masker: Masker, copy: Path | None = None, may_grow: bool = False
+    masker: Masker, copy: Path | None = None, may_grow: bool = False, limit: float = STALL_LIMIT
 ) -> Iterator[None]:
     """Route this process's stdout and stderr, and those of its children, through the masker,
     and with `copy` also into that file. `may_grow`: a driver may add a secret later, so also
-    when there is none yet."""
+    when there is none yet.
+
+    At the end a mark goes into the pipe, and the relay is waited for until it has read it.
+    All that was written before the mark comes out; a child that still holds the pipe does not
+    keep the job. Only when the relay stands still for `limit` seconds is output dropped."""
     if not (masker or may_grow) and copy is None:
         yield
         return
@@ -81,39 +90,123 @@ def _masked_output(
     os.dup2(write_end, 2)
     os.close(write_end)
 
-    closed = threading.Event()
+    # Short enough that one write of it is never mixed with what a child writes.
+    mark = f"skein-end-{secrets.token_hex(16)}\n".encode()
+    closed = threading.Event()  # nothing more is written
+    ended = threading.Event()  # the relay has read the mark, or has stopped
     writing = threading.Lock()
+    steps = 0  # reads and writes of the relay that ended
+    marked = False
+    line_open = False  # what came out last has no end of line
+
+    def emit(text: str) -> None:
+        nonlocal steps, line_open
+        data = text.encode()
+        if not data:
+            return
+        with writing:
+            if closed.is_set():
+                return
+            if copy is not None:
+                with copy.open("ab") as stream:
+                    stream.write(data)
+                line_open = not data.endswith(b"\n")
+                steps += 1
+        rest = memoryview(data)
+        while rest:
+            with writing:
+                if closed.is_set():
+                    return
+                written = os.write(sink, rest[:4096])
+                if copy is None:  # else the note goes to the copy
+                    line_open = not bytes(rest[:written]).endswith(b"\n")
+                steps += 1
+            rest = rest[written:]
 
     def relay() -> None:
-        with os.fdopen(read_end, "rb") as source:
-            # Whole lines only, so a secret split across two reads is still found.
-            for line in source:
-                masked = masker.mask(line.decode(errors="replace")).encode()
-                with writing:
-                    if closed.is_set():
-                        continue  # read on, so that the child is not stopped by a broken pipe
-                    os.write(sink, masked)
-                    if copy is not None:
-                        with copy.open("ab") as stream:
-                            stream.write(masked)
+        nonlocal steps, marked
+        # Whole lines only, so a secret split across two reads is still found.
+        line = bytearray()
+        try:
+            # Read on after the mark, so that a child is not stopped by a broken pipe.
+            while chunk := os.read(read_end, 65536):
+                steps += 1
+                if marked:
+                    continue
+                start = max(0, len(line) - len(mark))
+                line += chunk
+                at = line.find(mark, start)
+                if at >= 0:
+                    del line[at:]
+                if at >= 0 or b"\n" in chunk:
+                    *whole, last = bytes(line).split(b"\n")
+                    for part in whole:
+                        emit(masker.mask(part.decode(errors="replace") + "\n"))
+                    line = bytearray(last)
+                if at >= 0:
+                    # A child may be in the middle of a secret here.
+                    emit(masker.mask_cut(line.decode(errors="replace")))
+                    line.clear()
+                    marked = True
+                    ended.set()
+            if not marked:
+                emit(masker.mask(line.decode(errors="replace")))
+        finally:
+            ended.set()
+            os.close(read_end)
 
-    thread = threading.Thread(target=relay, daemon=True)
-    thread.start()
+    def put_mark(end: int) -> None:
+        # A thread of its own: the pipe may be full for as long as the relay stands still.
+        with suppress(OSError):
+            os.write(end, mark)
+        os.close(end)
+
+    threading.Thread(target=relay, daemon=True).start()
     try:
         yield
     finally:
         sys.stdout.flush()
         sys.stderr.flush()
+        mark_end = os.dup(1)
         os.dup2(sink, 1)
         os.dup2(saved_err, 2)
-        # A child that still holds the pipe keeps it open; do not wait for it forever.
-        thread.join(timeout=2)
-        closed.set()
         os.close(saved_err)
-        # A relay that is stuck on a full sink keeps it open; the job must end all the same.
-        if writing.acquire(timeout=2):
+        threading.Thread(target=put_mark, args=(mark_end,), daemon=True).start()
+        seen, since = steps, time.monotonic()
+        while not ended.wait(limit / 10):
+            if steps != seen:
+                seen, since = steps, time.monotonic()
+            elif time.monotonic() - since >= limit:
+                break
+        closed.set()
+        # A relay that is stuck on a full sink holds the lock; the job must end all the same.
+        free = writing.acquire(timeout=min(limit, 1))
+        if not marked:
+            _say_dropped(copy if copy is not None else sink, line_open, limit)
+        if free:
             os.close(sink)
             writing.release()
+
+
+def _say_dropped(where: Path | int, line_open: bool, limit: float) -> None:
+    """One line in the log about lost output. The log itself may be what stands still, so the
+    line is written aside and not waited for long."""
+    line = (
+        f"skein worker: output of this step was dropped: copying it stood still for {limit:g} s\n"
+    )
+    data = (("\n" if line_open else "") + line).encode()
+
+    def write() -> None:
+        with suppress(OSError):
+            if isinstance(where, int):
+                os.write(where, data)
+            else:
+                with where.open("ab") as stream:
+                    stream.write(data)
+
+    thread = threading.Thread(target=write, daemon=True)
+    thread.start()
+    thread.join(timeout=min(limit, 1))
 
 
 @contextmanager

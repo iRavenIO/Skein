@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -146,4 +147,120 @@ def test_a_worker_ends_when_nobody_reads_its_output() -> None:
     finally:
         child.kill()
         for end in (read_end, write_end, told):
+            os.close(end)
+
+
+class _SlowMasker(Masker):
+    def mask(self, text: str) -> str:
+        time.sleep(0.2)  # how slow the relay is, not how the test is ordered
+        return super().mask(text)
+
+
+def test_a_slow_relay_loses_nothing(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    log = tmp_path / "step.log"
+    # All lines together take longer than the limit; each one takes a tenth of it.
+    with _masked_output(_SlowMasker(["secret-value"]), log, limit=2):
+        os.write(1, b"".join(b"%d secret-value\n" % n for n in range(20)))
+    expected = "".join(f"{n} ***\n" for n in range(20))
+    assert capfd.readouterr().out == expected
+    assert log.read_text() == expected
+
+
+def test_a_last_line_without_an_end_comes_out_as_written(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    log = tmp_path / "step.log"
+    with _masked_output(Masker(["secret-value"]), log):
+        os.write(1, b"a secret-value\n\nthe end: secret-value")
+    assert capfd.readouterr().out == "a ***\n\nthe end: ***"
+    assert log.read_bytes() == b"a ***\n\nthe end: ***"
+
+
+def test_a_secret_that_stops_in_the_middle_of_the_last_line_is_masked(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    # A child that holds the pipe can be this far when the step ends.
+    with _masked_output(Masker(["secret-value"])):
+        os.write(1, b"token=secret-va")
+    assert capfd.readouterr().out == "token=***"
+
+
+def _child(script: str) -> subprocess.Popen[bytes]:
+    """A child of the step that says on a pipe of its own that it is under way."""
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import os, sys\n" + script],
+        stdin=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert child.stderr is not None
+    assert child.stderr.read(1) == b"!"
+    return child
+
+
+def _end(child: subprocess.Popen[bytes]) -> None:
+    child.kill()
+    child.wait(timeout=30)
+    for stream in (child.stdin, child.stderr):
+        assert stream is not None
+        stream.close()
+
+
+def test_a_child_that_holds_the_pipe_does_not_keep_the_job(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    child = None
+    try:
+        with _masked_output(Masker(["secret-value"])):
+            child = _child("os.write(2, b'!')\nsys.stdin.read()")
+            os.write(1, b"done\n")
+        assert child.poll() is None
+        assert capfd.readouterr().out == "done\n"
+    finally:
+        if child is not None:
+            _end(child)
+
+
+def test_a_child_that_writes_for_ever_does_not_keep_the_job(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    log = tmp_path / "step.log"
+    child = None
+    try:
+        with _masked_output(Masker(["secret-value"]), log):
+            os.write(1, b"done\n")
+            # Its writes end in the middle of a line, so the mark lands in one.
+            child = _child(
+                "os.write(1, b'child\\n')\nos.write(2, b'!')\n"
+                "while True:\n    os.write(1, b'more\\nand ')"
+            )
+        assert child.poll() is None
+        out = capfd.readouterr().out
+        assert out.startswith("done\nchild\n")
+        assert "skein" not in out
+        assert log.read_text() == out
+    finally:
+        if child is not None:
+            _end(child)
+
+
+def test_output_dropped_at_a_full_sink_is_said_in_the_log(tmp_path: Path) -> None:
+    log = tmp_path / "step.log"
+    read_end, write_end = os.pipe()  # the console, which nobody reads
+    script = (
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "from skein.env.masking import Masker\n"
+        "from skein.worker.__main__ import _masked_output\n"
+        "with _masked_output(Masker(['secret-value']), Path(sys.argv[1]), limit=2):\n"
+        "    os.write(1, (b'x' * 99 + b'\\n') * 1200)\n"
+    )
+    child = subprocess.Popen([sys.executable, "-c", script, str(log)], stdout=write_end)
+    try:
+        assert child.wait(timeout=30) == 0
+        lines = log.read_text().splitlines()
+        assert lines[-1].startswith("skein worker: output of this step was dropped")
+        assert set(lines[:-1]) == {"x" * 99}
+    finally:
+        child.kill()
+        for end in (read_end, write_end):
             os.close(end)
