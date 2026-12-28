@@ -25,7 +25,7 @@ The first public tag of this repository is `0.11.0`.
 - Half a surrogate pair in the message of an error no longer ends the job without an answer.
 - `Skein.triggers()` masks secrets in the errors and problems of a trigger writer.
 - Secrets are masked in the problem of a driver, a service or a step that raises while it is imported: those of the project that are known, and the variables of its bindings.
-- When a store plugin raises something else than `StoreError`, `runs`, `show`, `export` and `once` give a short masked error with its type and place. For a run that is on this machine, the masked traceback is in its `skein.log`.
+- What a store plugin raises besides `StoreError` is a `StoreError` now, with a masked text that has its type and place, and a command ends without a traceback: `run`, `resume` and `rerun` with exit status 4. For a run that is on this machine, `show` and `export` put the masked traceback in its `skein.log`.
 - `skein once done` and `skein once forget` that stop halfway say which records they changed.
 - `skein catalog --format json` escapes control characters, as `--json` does.
 - The probe of a driver and the errors of the run store mask the secret variables that the driver contract declares.

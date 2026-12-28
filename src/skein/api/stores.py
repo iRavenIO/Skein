@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import traceback
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -113,30 +113,23 @@ class Stores:
 
     @contextmanager
     def asking(self, run_id: str | None = None) -> Iterator[None]:
-        """Around requests to the store. A plugin may raise more than `StoreError`, and its text
-        may hold a secret: that becomes a short `ValueError` with the type and the place, and the
-        masked traceback goes to the log of the run `run_id` when this machine has that run.
-        `StoreError` and a `ValueError` without a secret pass."""
+        """Around requests to the store for the run `run_id`. When the plugin failed and this
+        machine has that run, the masked traceback goes to its log, and the error says where."""
         try:
             yield
-        except StoreError:
-            raise
-        except Exception as error:
-            mask = Masker(self.store_secrets()).mask
-            text = mask(str(error))
-            if isinstance(error, ValueError):
-                if text == str(error):
-                    raise
-                raise ValueError(text) from None
-            place = traceback.extract_tb(error.__traceback__)[-1]
-            said = f"{type(error).__name__}: {text} (at {place.filename}:{place.lineno})"
-            if run_id is not None and (self.runs_dir() / run_id / "run.json").is_file():
-                store = open_store(f"file://{self.runs_dir()}", run_id)
-                log = RunLayout(run_id, store).core_log
-                with suppress(OSError):
-                    append_log(store, log, "".join(traceback.format_exception(error)), mask)
-                    said += f"; the traceback is in {store.root / log}"
-            raise ValueError(f"the run store {self.store_url} cannot be read: {said}") from None
+        except StoreError as error:
+            cause = error.__cause__
+            folder = self.runs_dir() / str(run_id)
+            if run_id is None or cause is None or not (folder / "run.json").is_file():
+                raise
+            store = open_store(f"file://{self.runs_dir()}", run_id)
+            log = RunLayout(run_id, store).core_log
+            text = "".join(traceback.format_exception(error))
+            try:
+                append_log(store, log, text, Masker(self.store_secrets()).mask)
+            except OSError:
+                raise error from cause
+            raise StoreError(f"{error}; the traceback is in {store.root / log}") from cause
 
     def once_records_place(self) -> Records:
         """Where the records of `ONCE` are: beside the runs."""

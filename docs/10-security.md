@@ -18,6 +18,8 @@ Skein pipelines read content that nobody on the team wrote (a diff, an issue, a 
 | A secret that a driver makes itself is masked too. | A driver that gets a short-lived token for a key calls `self.secret(token)` before it uses it. From then on the token is masked everywhere in that job, in the same forms ([08](08-drivers.md#secrets-a-driver-makes)). |
 | Secrets do not reach the console. | The same masking is applied to log lines printed when a job ends. Live streaming is not implemented. |
 
+When a driver or a service cannot be loaded, no contract says which of its variables are secret, so in its error Skein masks the value of a variable only when the name tells of a secret (`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASS`, `PWD`, `CREDENTIAL`, `AUTH`, `DSN`, or a URL with user info) or the value looks like one (12 characters or more with letters and digits mixed in a word, and no date, path or URL).
+
 Masking by value is a safety net, not a proof: a step that transforms a secret before printing it defeats it. The real control is the declaration: review what each step declares in `env`.
 
 The URL-encoded form uses `urllib.parse.quote(value, safe="")`. Masking also covers dictionary keys.

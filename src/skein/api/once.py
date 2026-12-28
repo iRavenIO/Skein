@@ -35,11 +35,12 @@ def of_others(place: Records, which: str, project: str) -> int:
 
 
 class Halted(Exception):
-    """`forget` or `done` stopped after it had changed records; its cause says why."""
+    """`forget` or `done` stopped while it changed records; its cause says why. `made` are
+    changed, `at` may be changed in part."""
 
-    def __init__(self, action: str, made: list[str], named: int) -> None:
+    def __init__(self, action: str, made: list[str], named: int, at: str) -> None:
         super().__init__(action)
-        self.action, self.made, self.named = action, made, named
+        self.action, self.made, self.named, self.at = action, made, named, at
 
 
 def forget(place: Records, which: str, project: str, dry_run: bool = False) -> list[dict[str, Any]]:
@@ -50,9 +51,7 @@ def forget(place: Records, which: str, project: str, dry_run: bool = False) -> l
             try:
                 place.forget(record.hash)
             except Exception as error:
-                if not made:
-                    raise
-                raise Halted("forget", made, len(found)) from error
+                raise Halted("forget", made, len(found), record.hash) from error
             made.append(record.hash)
     return [_shown(record) for record in found]
 
@@ -80,9 +79,7 @@ def done(
                     found.append(once.finished(one, {}))
                     made.append(one.hash)
             except Exception as error:
-                if not made:
-                    raise
-                raise Halted("done", made, len(named)) from error
+                raise Halted("done", made, len(named), one.hash) from error
     return [_shown(record) for record in found]
 
 
