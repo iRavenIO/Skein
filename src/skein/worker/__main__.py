@@ -214,9 +214,12 @@ def _masked_output(
         yield
     finally:
         _blocking(write_end)  # a flush to a full non-blocking pipe would keep the text
-        for stream in (sys.stdout, sys.stderr):
-            with suppress(OSError, ValueError):  # the step may have closed 1 or 2
-                stream.flush()
+        _flush()
+        # A step may have closed 1 or 2, and what it printed is then still in the buffer. It
+        # goes through the relay too: the first flush after the line below would show it bare.
+        os.dup2(write_end, 1)
+        os.dup2(write_end, 2)
+        _flush()
         os.dup2(sink, 1)
         os.dup2(saved_err, 2)
         os.close(saved_err)
@@ -236,6 +239,12 @@ def _masked_output(
         if free:
             os.close(sink)
             writing.release()
+
+
+def _flush() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        with suppress(OSError, ValueError):  # the step may have closed it
+            stream.flush()
 
 
 def _blocking(descriptor: int) -> None:

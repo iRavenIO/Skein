@@ -305,6 +305,24 @@ def test_a_step_may_close_its_output(capfd: pytest.CaptureFixture[str]) -> None:
     assert capfd.readouterr().out == "done\n"
 
 
+def test_text_left_in_the_buffer_of_a_closed_output_is_masked(tmp_path: Path) -> None:
+    # In a process of its own: there stdout keeps the text back, as in a worker.
+    log = tmp_path / "step.log"
+    code = (
+        "import os, pathlib\n"
+        "from skein.env.masking import Masker\n"
+        "from skein.worker.__main__ import _masked_output\n"
+        f"with _masked_output(Masker(['secret-value']), pathlib.Path({str(log)!r})):\n"
+        "    print('the secret-value')\n"
+        "    os.close(1)\n"
+        "print('after')\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().split() == ["the", "***", "after"]
+    assert log.read_text(encoding="utf-8").split() == ["the", "***"]
+
+
 def test_a_step_may_point_its_output_elsewhere(
     tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
