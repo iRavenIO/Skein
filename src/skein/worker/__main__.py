@@ -36,8 +36,13 @@ NO_JOB = (
     "Check --store and --job, and that this machine reaches the store.",
 )
 
-# The seconds the output of a step may stand still at its end before the rest is dropped.
-STALL_LIMIT = 10.0
+# The seconds the output of a step may stand still at its end before the rest is dropped, and
+# the seconds then given to the line that says so. A job that is cancelled is killed after
+# `KILL_GRACE_S`, so both together stay well below that.
+STALL_LIMIT = 3.0
+NOTE_WAIT = 0.5
+# The seconds the pipe has to end after the mark. Else another process still holds it.
+END_GRACE = 0.5
 
 
 def find_job(store: DirectoryStore, job_id: str) -> str:
@@ -69,7 +74,11 @@ def find_job(store: DirectoryStore, job_id: str) -> str:
 
 @contextmanager
 def _masked_output(
-    masker: Masker, copy: Path | None = None, may_grow: bool = False, limit: float = STALL_LIMIT
+    masker: Masker,
+    copy: Path | None = None,
+    may_grow: bool = False,
+    limit: float = STALL_LIMIT,
+    grace: float = END_GRACE,
 ) -> Iterator[None]:
     """Route this process's stdout and stderr, and those of its children, through the masker,
     and with `copy` also into that file. `may_grow`: a driver may add a secret later, so also
@@ -77,7 +86,9 @@ def _masked_output(
 
     At the end a mark goes into the pipe, and the relay is waited for until it has read it.
     All that was written before the mark comes out; a child that still holds the pipe does not
-    keep the job. Only when the relay stands still for `limit` seconds is output dropped."""
+    keep the job. Only when the relay stands still for `limit` seconds is output dropped.
+    When the pipe does not end within `grace` seconds after the mark, a last line without an
+    end may be cut in the middle of a secret, and is masked as such."""
     if not (masker or may_grow) and copy is None:
         yield
         return
@@ -88,7 +99,8 @@ def _masked_output(
     read_end, write_end = os.pipe()
     os.dup2(write_end, 1)
     os.dup2(write_end, 2)
-    os.close(write_end)
+    # `write_end` stays open, for the mark: a step may close or replace 1 and 2. No program
+    # that the step starts gets it.
 
     # Short enough that one write of it is never mixed with what a child writes.
     mark = f"skein-end-{secrets.token_hex(16)}\n".encode()
@@ -97,15 +109,20 @@ def _masked_output(
     writing = threading.Lock()
     steps = 0  # reads and writes of the relay that ended
     marked = False
+    complete = False  # all that was written before the mark is out
+    lost = False  # something was not written because the job stopped waiting
+    last = ""  # the line without an end before the mark
+    ending = threading.Lock()
     line_open = False  # what came out last has no end of line
 
     def emit(text: str) -> None:
-        nonlocal steps, line_open
+        nonlocal steps, line_open, lost
         data = text.encode()
         if not data:
             return
         with writing:
             if closed.is_set():
+                lost = True
                 return
             if copy is not None:
                 with copy.open("ab") as stream:
@@ -116,6 +133,7 @@ def _masked_output(
         while rest:
             with writing:
                 if closed.is_set():
+                    lost = True
                     return
                 written = os.write(sink, rest[:4096])
                 if copy is None:  # else the note goes to the copy
@@ -123,55 +141,86 @@ def _masked_output(
                 steps += 1
             rest = rest[written:]
 
+    def finish(cut: bool) -> None:
+        """Write the last line before the mark, once."""
+        nonlocal complete
+        with ending:
+            if ended.is_set():
+                return
+            try:
+                emit(masker.mask_cut(last) if cut else masker.mask(last))
+                complete = True
+            finally:
+                ended.set()
+
     def relay() -> None:
-        nonlocal steps, marked
+        nonlocal steps, marked, last
         # Whole lines only, so a secret split across two reads is still found.
         line = bytearray()
+        more = False  # something came after the mark: the last line may not be whole
+        timer = threading.Timer(grace, finish, args=(True,))
+        timer.daemon = True
         try:
             # Read on after the mark, so that a child is not stopped by a broken pipe.
             while chunk := os.read(read_end, 65536):
                 steps += 1
                 if marked:
+                    more = True
                     continue
                 start = max(0, len(line) - len(mark))
                 line += chunk
                 at = line.find(mark, start)
                 if at >= 0:
+                    more = len(line) > at + len(mark)
                     del line[at:]
                 if at >= 0 or b"\n" in chunk:
-                    *whole, last = bytes(line).split(b"\n")
+                    *whole, rest = bytes(line).split(b"\n")
                     for part in whole:
                         emit(masker.mask(part.decode(errors="replace") + "\n"))
-                    line = bytearray(last)
+                    line = bytearray(rest)
                 if at >= 0:
-                    # A child may be in the middle of a secret here.
-                    emit(masker.mask_cut(line.decode(errors="replace")))
-                    line.clear()
+                    last = line.decode(errors="replace")
                     marked = True
-                    ended.set()
-            if not marked:
+                    timer.start()
+            if marked:
+                timer.cancel()
+                finish(cut=more)  # no writer is left: the line is as it was written
+            else:
                 emit(masker.mask(line.decode(errors="replace")))
         finally:
-            ended.set()
+            if not marked:
+                ended.set()
             os.close(read_end)
 
-    def put_mark(end: int) -> None:
+    def put_mark() -> None:
         # A thread of its own: the pipe may be full for as long as the relay stands still.
+        rest = memoryview(mark)
         with suppress(OSError):
-            os.write(end, mark)
-        os.close(end)
+            while rest:
+                # The step or a child of it may have made the pipe non-blocking, and a write
+                # would then fail or take only a part of the mark.
+                _blocking(write_end)
+                try:
+                    written = os.write(write_end, rest)
+                except BlockingIOError:
+                    time.sleep(0.01)
+                    continue
+                # After a part the whole mark again: the part may have other text after it.
+                rest = rest[written:] if written == len(rest) else memoryview(mark)
+        os.close(write_end)
 
     threading.Thread(target=relay, daemon=True).start()
     try:
         yield
     finally:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        mark_end = os.dup(1)
+        _blocking(write_end)  # a flush to a full non-blocking pipe would keep the text
+        for stream in (sys.stdout, sys.stderr):
+            with suppress(OSError, ValueError):  # the step may have closed 1 or 2
+                stream.flush()
         os.dup2(sink, 1)
         os.dup2(saved_err, 2)
         os.close(saved_err)
-        threading.Thread(target=put_mark, args=(mark_end,), daemon=True).start()
+        threading.Thread(target=put_mark, daemon=True).start()
         seen, since = steps, time.monotonic()
         while not ended.wait(limit / 10):
             if steps != seen:
@@ -179,13 +228,19 @@ def _masked_output(
             elif time.monotonic() - since >= limit:
                 break
         closed.set()
-        # A relay that is stuck on a full sink holds the lock; the job must end all the same.
-        free = writing.acquire(timeout=min(limit, 1))
-        if not marked:
+        # A relay that is stuck on a full sink holds the lock; the job must end all the same,
+        # and must not wait a second time.
+        free = writing.acquire(blocking=False)
+        if lost or not complete:
             _say_dropped(copy if copy is not None else sink, line_open, limit)
         if free:
             os.close(sink)
             writing.release()
+
+
+def _blocking(descriptor: int) -> None:
+    with suppress(OSError, AttributeError):  # Windows has it from Python 3.12 on
+        os.set_blocking(descriptor, True)
 
 
 def _say_dropped(where: Path | int, line_open: bool, limit: float) -> None:
@@ -206,7 +261,7 @@ def _say_dropped(where: Path | int, line_open: bool, limit: float) -> None:
 
     thread = threading.Thread(target=write, daemon=True)
     thread.start()
-    thread.join(timeout=min(limit, 1))
+    thread.join(timeout=NOTE_WAIT)
 
 
 @contextmanager
