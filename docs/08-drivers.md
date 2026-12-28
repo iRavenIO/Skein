@@ -128,7 +128,7 @@ raise DriverError(f"the service answered {status}: {self.excerpt(body)}", kind="
 - It puts `***` in place of every secret and then shortens the text. The result has at most `limit` characters, and `...` after them when the text goes on. It never ends inside a `***` or inside an escape of JSON, so it may be a little shorter.
 - It always replaces the secret settings of the driver and what `self.secret` was given. Outside a job, as in a test or a script, it replaces only those.
 - In a job, the driver object that the worker gives to the step also replaces every secret that the job masks, in every form: those of all drivers and of the step, and those made during the run. The driver gets the result only, never the list of secrets.
-- A driver object that you build by hand inside another one replaces its own secrets only. Give it the outer methods: `inner.hide_with(self.secret)`, then `inner.job_excerpt = self.excerpt`.
+- A driver object that you build by hand inside another one replaces its own secrets only. Shorten the text with the `self.excerpt` of the outer driver.
 - Give it the whole text. It masks only as much of a long text as it needs.
 - A package that calls it names the first version of the core that has it in its dependencies: `skein-core>=0.11.3`. The interface version stays 1.
 
