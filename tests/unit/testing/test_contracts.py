@@ -14,6 +14,7 @@ import pytest
 from skein import Driver, capability
 from skein.env.config import ExecutorInstance
 from skein.executors.local import LocalExecutor
+from skein.registry.stores import StoreAccess
 from skein.sdk.settings import setting
 from skein.testing import (
     EchoService,
@@ -38,6 +39,8 @@ def plain() -> Any:
 
 
 TestStoreWithoutConditions = store_contract(plain)
+# The store as the core opens it: what the plugin raises is a `StoreError`.
+TestStoreAsOpened = store_contract(lambda: StoreAccess(URL).open({}))
 TestLocal = executor_contract(LocalExecutor)
 TestRemote = executor_contract(RemoteTestExecutor)
 

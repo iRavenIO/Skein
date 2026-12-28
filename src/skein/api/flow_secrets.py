@@ -4,6 +4,7 @@ machine has, so the same project gives the same files everywhere."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -88,14 +89,15 @@ def declared_secrets(
 ) -> list[str]:
     """The values of the secrets that the project declares, as far as they are known, to mask a
     text of other code. A binding or a service that could not be loaded has no contract to say
-    which of its variables are secret, so all of them count."""
+    which of its variables are secret: those count whose name or value tells of a secret."""
     found: set[str] = set()
+    unsure: list[tuple[str, str]] = []  # a variable and its name in the contract
     unknown: list[str] = []  # the addresses without a contract
     for name, binding in registry.config.drivers.items():
         found.update(_of_binding(registry, name))
         contract = registry.contracts.get(name)
         if name not in registry.bindings or contract is None:
-            found.update(binding.env_map.values())
+            unsure.extend((variable, key) for key, variable in binding.env_map.items())
             unknown.append(f"drivers.{name}")
             if binding.extends is not None:
                 unknown.append(f"drivers.{binding.extends}")
@@ -112,7 +114,18 @@ def declared_secrets(
         service = resolve_service(registry, name, environ, overrides)
         found.update(variable for variable, secret in service.variables.items() if secret)
     prefixes = tuple(f"{env_name(address)}__" for address in unknown)
-    found.update(variable for variable in environ if variable.startswith(prefixes))
+    unsure.extend(
+        (variable, variable.rpartition("__")[2])
+        for variable in environ
+        if variable.startswith(prefixes)
+    )
+    found.update(
+        variable
+        for variable, key in unsure
+        if _tells_secret(variable.rpartition("__")[2], key, environ.get(variable, ""))
+    )
+    for step in registry.sources.all():
+        found.update(e.removesuffix(":secret") for e in step.env if e.endswith(":secret"))
     for driver in registry.installed.values():
         found.update(e.removesuffix(":secret") for e in driver.env if e.endswith(":secret"))
     found.update(_variables(TRACING, resolve_tracing_service(registry, environ).defs))
@@ -121,3 +134,22 @@ def declared_secrets(
             if setting.secret:
                 found.add(env_name(".".join([PROJECT, *path])))
     return [environ[name] for name in sorted(found) if name in environ]
+
+
+_SECRET_NAME = re.compile(
+    r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|(^|_)(PASS|PWD|AUTH|DSN))($|_|\d)",
+    re.IGNORECASE,
+)
+_USER_IN_URL = re.compile(r"://[^/\s]*@")
+_NOT_A_SECRET = re.compile(r"\d{4}-\d\d-\d\d.*|[/~.].*|[A-Za-z]:.*|.*://.*", re.DOTALL)
+
+
+def _tells_secret(variable: str, key: str, value: str) -> bool:
+    """Whether the name of a variable or its value tells of a secret (docs/10 · Secrets). A
+    value of plain words, such as `eu-west-1`, mixes no letters and digits within a word."""
+    if _SECRET_NAME.search(variable) or _SECRET_NAME.search(key) or _USER_IN_URL.search(value):
+        return True
+    if len(value) < 12 or _NOT_A_SECRET.fullmatch(value):
+        return False
+    words = re.split(r"[\s_.,:;-]+", value)
+    return any(re.search(r"[A-Za-z]", w) and re.search(r"\d", w) for w in words)

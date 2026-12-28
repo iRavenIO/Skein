@@ -48,11 +48,13 @@ from skein.look.say import done
 from skein.look.screen import COLORS, emit, is_terminal, json_text, one_line, set_color
 from skein.model.controls import Stop
 from skein.model.plan import Problem
+from skein.model.stores import StoreError
 from skein.registry.catalog import catalog_json, catalog_markdown
 from skein.sdk.command import GROUP as COMMANDS
 from skein.sdk.command import Command
 from skein.storage.export import check_target
 from skein.storage.logs import Console
+from skein.storage.segments import JournalError
 
 MIGRATE = {"extension": extension, "flow": flow, "requires": requires, "with": with_binding}
 
@@ -287,6 +289,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except NoProject as error:
         look.failure(str(error), *reasons(str(error)))
         return 2
+    except (StoreError, JournalError) as error:  # no secret in it (registry/stores.py)
+        look.failure(
+            f"skein: the run store failed: {error}",
+            "The command could not go on without it.",
+            "Check that the store can be reached, then run the command again.",
+        )
+        return 4
 
 
 def _main(argv: Sequence[str] | None) -> int:

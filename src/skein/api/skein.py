@@ -55,10 +55,10 @@ class Skein(Resuming):
         cause = error.__cause__
         text = Masker(self.store_secrets()).mask(str(cause))
         what = "forgot" if error.action == "forget" else "set to done"
+        made = f" ({', '.join(error.made)})" if error.made else ""
         return ValueError(
-            f"{what} {len(error.made)} of {error.named} records ({', '.join(error.made)}), "
-            f"then stopped: {type(cause).__name__}: {text}; the one it stopped at may be changed "
-            "in part (skein once list)"
+            f"{what} {len(error.made)} of {error.named} records{made}, then stopped: "
+            f"{type(cause).__name__}: {text}; {error.at} may be changed in part (skein once list)"
         )
 
     def once_records(self, flow: str | None = None) -> list[dict[str, Any]]:
@@ -120,8 +120,12 @@ class Skein(Resuming):
         files written. Raises `ValueError` for an unknown run or part, and for a target that
         is not empty unless `force`."""
         shown = self.show(run_id)
-        store = self.open_run(shown.run_id)
-        return export_run(shown, Path(self.root), Path(dir), include, archive, force, store)
+        try:
+            with self.asking(shown.run_id):
+                store = self.open_run(shown.run_id)
+                return export_run(shown, Path(self.root), Path(dir), include, archive, force, store)
+        except StoreError as error:
+            raise self.store_error(error) from None
 
     def last_run(self) -> str | None:
         """The newest run in the run store, by id (`last`)."""

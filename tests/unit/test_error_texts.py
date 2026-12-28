@@ -4,15 +4,18 @@ catalog."""
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import shutil
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from skein import Skein
 from skein.cli import main
 from skein.registry.catalog import catalog_json
+from skein.registry.stores import StoreAccess
 from skein.sdk.triggers import ProjectInfo, StartLine
 from skein.testing.stores import MemoryRoot, MemoryStore
 
@@ -48,7 +51,7 @@ class Box(Driver):
 
 class HttpBox(Box):
     class Config(Settings):
-        key: str | None = setting(None, secret=True, doc="A key.")
+        token: str | None = setting(None, secret=True, doc="A token.")
 
     def who(self) -> str:
         return "nobody"
@@ -62,7 +65,7 @@ def remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MemoryRoot:
     (tmp_path / "boxes.py").write_text(BOXES, encoding="utf-8")
     flow = "FLOW: f\n  THEN mail hello\n    AS [first]\n    ONCE\n"
     project(tmp_path, monkeypatch, toml, flow)
-    monkeypatch.setenv("SKEIN_DRIVERS__BOX__KEY", SECRET)
+    monkeypatch.setenv("SKEIN_DRIVERS__BOX__TOKEN", SECRET)
     return MemoryStore.root(URL)
 
 
@@ -93,11 +96,10 @@ def test_a_fault_of_a_store_is_short_and_masked(
 def test_the_traceback_is_in_the_log_of_the_run(
     remote: MemoryRoot, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    run = Skein(".").run("flows/f.skein", executor="inline")
+    run = Skein(".").run("flows/f.skein")
     assert run.status == "passed", run.explain()
     monkeypatch.setattr(MemoryRoot, "get", broken)
-    assert main(["show", str(run.id)]) == 2
-    assert "the traceback is in" in said(capsys)
+    assert main(["show", str(run.id)]) == 0  # what is here can still be read
     log = next(Path(".runs").glob(f"{run.id}/**/skein.log")).read_text(encoding="utf-8")
     assert "Traceback" in log and "in broken" in log and SECRET not in log
 
@@ -117,7 +119,7 @@ def test_once_that_stops_halfway_says_what_was_changed(
     lines = [f"  THEN mail {word}\n    AS [{word}]\n    ONCE\n" for word in ("hello", "bye")]
     flow = "FLOW: f\n" + "".join(lines)
     Path("flows/f.skein").write_text(flow, encoding="utf-8")
-    first_run = Skein(".").run("flows/f.skein", executor="inline")
+    first_run = Skein(".").run("flows/f.skein")
     assert first_run.status == "passed", first_run.explain()
     found = Skein(".").once_records()
     assert len(found) == 2
@@ -215,3 +217,153 @@ def test_the_json_catalog_escapes_control_characters() -> None:
     text = catalog_json([{"doc": "a\x9bb\u202ec"}])
     assert "\x9b" not in text and "\u202e" not in text
     assert "a\\u009bb\\u202ec" in text
+
+
+def test_export_masks_the_error_of_a_store_that_does_not_open(
+    remote: MemoryRoot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = Skein(".").run("flows/f.skein")
+    assert run.status == "passed", run.explain()
+    opened = MemoryStore.open
+    times: list[None] = []
+
+    def second_fails(self: MemoryStore, url: str, settings: Mapping[str, Any]) -> object:
+        times.append(None)
+        if len(times) > 1:  # `show` opens the store first, then `export` itself
+            broken()
+        return opened(self, url, settings)
+
+    monkeypatch.setattr(MemoryStore, "open", second_fails)
+    assert main(["export", str(run.id), str(tmp_path / "out")]) != 0
+    text = said(capsys)
+    assert len(times) > 1 and "refused with ***" in text and SECRET not in text
+
+
+@pytest.mark.parametrize("method", ["get", "put", "delete", "list"])
+@pytest.mark.parametrize("command", ["run", "resume", "rerun"])
+def test_a_fault_of_a_store_ends_a_run_command_without_the_secret(
+    remote: MemoryRoot,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    method: str,
+) -> None:
+    run = Skein(".").run("flows/f.skein")
+    assert run.status == "passed", run.explain()
+    shutil.rmtree(".runs")  # so that `resume` and `rerun` read the run from the store
+    said(capsys)
+    asked: list[str] = []
+
+    def fails(*_: object, **__: object) -> None:
+        asked.append(method)
+        broken()
+
+    monkeypatch.setattr(MemoryRoot, method, fails)
+    words = {
+        "run": ["run", "flows/f.skein"],
+        "resume": ["resume", str(run.id)],
+        "rerun": ["rerun", str(run.id), "--from", "2"],
+    }[command]
+    status = main(words)
+    text = said(capsys)
+    logs = "".join(p.read_text(encoding="utf-8") for p in Path(".runs").glob("*/skein.log"))
+    assert SECRET not in text + logs and "Traceback (most recent" not in text
+    assert status in (0, 1, 2, 4), text  # docs/11: nothing ends as an uncaught error
+    if command == "resume" and method in ("get", "list"):
+        assert status == 2 and "R006" in text and "refused with ***" in text, text
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
+def test_an_interrupt_in_a_store_passes(
+    remote: MemoryRoot, monkeypatch: pytest.MonkeyPatch, stop: type[BaseException]
+) -> None:
+    def interrupted(*_: object, **__: object) -> None:
+        raise stop
+
+    monkeypatch.setattr(MemoryRoot, "list", interrupted)
+    with pytest.raises(stop):
+        StoreAccess(URL).open({}).list("")
+
+
+def test_check_masks_a_secret_that_a_step_declares(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    toml = '[project]\nname = "shop"\n'
+    project(tmp_path, monkeypatch, toml, "FLOW: f\n  THEN mail hello\n")
+    (tmp_path / "steps/t.py").write_text(
+        'import os\n\nraise RuntimeError("no login with " + os.environ["MAIL_KEY"])\n',
+        encoding="utf-8",
+    )
+    assert main(["check", "--json"]) == 2
+    text = said(capsys)
+    assert "no login with ***" in text and SECRET not in text
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "masked"),
+    [
+        ("REGION", "eu-west", False),
+        ("VERBOSE", "true", False),
+        ("FORMAT", "json", False),
+        ("STARTED", "2026-12-28T10:00:00", False),
+        ("HOME_FOLDER", "/srv/app2/cache", False),
+        ("ENDPOINT", "https://api2.example.com/v1", False),
+        ("AUTHOR", "somebody else", False),
+        ("API_KEY", "abcd", True),
+        ("LOGIN_PWD", "letmein", True),
+        ("ENDPOINT", "https://ann:pw@example.com", True),
+        ("SEED", "q7Xb29kLm4Rt", True),
+    ],
+)
+def test_without_a_contract_the_name_or_the_value_tells_of_a_secret(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+    masked: bool,
+) -> None:
+    module = f"apis_{tmp_path.name}".replace("-", "_").replace("[", "_").replace("]", "_")
+    toml = f'[drivers.api]\nuse = "{module}:Api"\nenv = {{{variable} = "{variable}"}}\n'
+    project(tmp_path, monkeypatch, toml, "FLOW: f\n  THEN mail hello\n")
+    (tmp_path / f"{module}.py").write_text(
+        f'import os\n\nraise RuntimeError("<" + os.environ["{variable}"] + ">")\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(variable, value)
+    assert main(["check", "--json"]) == 2
+    text = said(capsys)
+    assert ("<***>" if masked else f"<{value}>") in text, text
+
+
+@pytest.mark.parametrize(("action", "method"), [("forget", "delete"), ("done", "put")])
+def test_once_that_stops_in_the_first_record(
+    remote: MemoryRoot,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+    method: str,
+) -> None:
+    run = Skein(".").run("flows/f.skein")
+    assert run.status == "passed", run.explain()
+    (found,) = Skein(".").once_records()
+    if action == "done":
+        for key in remote.list("once/"):
+            if key.endswith(".json"):
+                data = json.loads(remote.get(key)) | {"state": "started", "lost": True}
+                remote.put(key, json.dumps(data).encode())
+    real = getattr(MemoryRoot, method)
+
+    def fails_after(self: MemoryRoot, key: str, *args: object, **named: object) -> None:
+        real(self, key, *args, **named)
+        if found["hash"] in key:
+            broken()
+
+    monkeypatch.setattr(MemoryRoot, method, fails_after)
+    assert main(["once", action, found["key"][0], "--yes"]) == 2
+    text = said(capsys)
+    assert f"{found['hash']} may be changed in part" in text, text
+    assert "cannot be read" not in text and SECRET not in text
