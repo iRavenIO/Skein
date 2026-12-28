@@ -12,6 +12,7 @@ The `skein` command line: the output of `check`, `plan`, `run`, `runs`, `scope`,
 | `test_extension.py` | Only `.skein` files are accepted. `skein migrate extension` renames files, keeps the runs of renamed flows and changes nothing when a name is taken. |
 | `test_migrate_v070.py` | `skein migrate with` and `skein migrate requires`. |
 | `test_once.py` | `skein once`: the records of a project. |
+| `test_option_places.py` | An option before, between and after the arguments of every command. |
 | `test_problems_end.py` | The line after the problems of a flow: how many, in how many files, and nothing new in a pipe. |
 | `test_reasons.py` | Each reason of a failure belongs to a text that the code still has. |
 | `test_remote_views.py` | `skein runs`, `show`, `export` and `config` with a run store that is not a folder. |

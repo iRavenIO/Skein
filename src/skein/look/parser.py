@@ -46,6 +46,17 @@ class Parser(argparse.ArgumentParser):
         self.groups: Sequence[tuple[str, Mapping[str, str]]] = ()
         self.told: Mapping[str, tuple[str, str]] = {}
 
+    def _match_arguments_partial(
+        self, actions: Sequence[argparse.Action], arg_strings_pattern: str
+    ) -> list[int]:
+        """How many words each argument takes. Before an option, one that would take none waits
+        for the words after it, as from Python 3.12: on 3.11 it would count as empty."""
+        counts: list[int] = super()._match_arguments_partial(actions, arg_strings_pattern)
+        if arg_strings_pattern[sum(counts) :].startswith("O"):
+            while counts and not counts[-1]:
+                counts.pop()
+        return counts
+
     def add_color(self, default: str = argparse.SUPPRESS) -> None:
         """`--color`, unless a command package has an option of this name."""
         if "--color" not in self._option_string_actions:
