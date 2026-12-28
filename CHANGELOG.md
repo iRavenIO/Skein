@@ -15,6 +15,7 @@ The first public tag of this repository is `0.11.0`.
 ### Security
 
 - The probe of a driver and the errors of the run store mask the secret variables that the driver contract declares.
+- `skein once` and the `Skein` methods for the records of `ONCE` give a short, masked error when the run store refuses a request.
 - A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
 - Each line of 8 or more characters of a secret with several lines is masked in the same JSON forms.
 - Places of secrets that overlap, with each other or themselves, are masked whole. A mask does not leave half an escape of JSON behind.

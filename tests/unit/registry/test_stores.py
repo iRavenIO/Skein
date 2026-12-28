@@ -1,8 +1,9 @@
 """Store plugins and their settings (docs/18 · Store packages)."""
 
 import os
+import traceback
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 import pytest
 
 from skein import Skein
+from skein.cli import main
 from skein.registry.stores import store_access
 from skein.sdk import RemoteRoot, RemoteStore, StoreError
 from skein.sdk.stores import GROUP, load_store
@@ -200,3 +202,62 @@ def test_an_error_of_the_store_has_no_secret_variable_of_its_contract(
     [problem] = sk.store_problems()
     assert "refused *** in made-up-region" in problem.message
     assert "made-up-value-77" not in str(sk.store_error(StoreError("got made-up-value-77")))
+
+
+class Refusing(Root):
+    """A store that opens, and then refuses every request with a text that holds secrets."""
+
+    def _refuse(self, *args: Any, **kwargs: Any) -> Any:
+        said = f"refused {os.environ['BOX_KEY']} and {os.environ['SKEIN_DRIVERS__BOX__KEY']}"
+        raise StoreError(said)
+
+    get = put = list = delete = download = upload = _refuse
+
+
+def refusing_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    class Opens(Store):
+        def open(self, url: str, settings: Mapping[str, Any]) -> RemoteRoot:
+            return Refusing()
+
+    register(monkeypatch, Opens)
+    (tmp_path / "kept.py").write_text(KEPT)
+    (tmp_path / "skein.toml").write_text(
+        '[store]\nurl = "box://bucket"\n[drivers.box]\nuse = "kept:Files"\n'
+    )
+    monkeypatch.setenv("SKEIN_DRIVERS__BOX__KEY", "made-up-setting-12")
+    monkeypatch.setenv("BOX_KEY", "made-up-value-77")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["once list", "once done abcdef", "once forget abcdef", "once forget abcdef --yes", "runs"],
+)
+def test_a_request_that_the_store_refuses_is_a_short_masked_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    refusing_project(tmp_path, monkeypatch)
+    assert main(command.split()) == 2
+    said = "".join(capsys.readouterr())
+    assert "the run store box://bucket cannot be read: refused *** and ***" in said
+    assert "made-up" not in said and "Traceback" not in said
+
+
+def test_the_records_of_once_raise_the_masked_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sk = Skein(refusing_project(tmp_path, monkeypatch))
+    calls: tuple[Callable[[], object], ...] = (
+        sk.once_records,
+        lambda: sk.forget_once("abcdef"),
+        lambda: sk.done_once("abcdef"),
+        lambda: sk.once_of_others("abcdef"),
+    )
+    for call in calls:
+        with pytest.raises(ValueError, match="cannot be read") as raised:
+            call()
+        assert "made-up" not in "".join(traceback.format_exception(raised.value))

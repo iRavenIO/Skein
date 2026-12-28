@@ -335,12 +335,18 @@ def _main(argv: Sequence[str] | None) -> int:
 
 def _once(sk: Skein, args: argparse.Namespace) -> int:
     """`skein once`, and how many records of other projects it has left."""
-    status = listing.once(sk, args)
-    if args.action == "list" or sk.store_problems():
-        return status
-    if left := sk.once_of_others(args.which):
-        what = "1 record of another project is" if left == 1 else f"{left} records of others are"
-        look.err().write(f"{what} left as it is; name one by its hash (skein once list)")
+    try:
+        status = listing.once(sk, args)
+        if args.action == "list" or sk.store_problems():
+            return status
+        if left := sk.once_of_others(args.which):
+            what = (
+                "1 record of another project is" if left == 1 else f"{left} records of others are"
+            )
+            look.err().write(f"{what} left as it is; name one by its hash (skein once list)")
+    except ValueError as error:  # the store refuses a request
+        refused(error)
+        return 2
     return status
 
 

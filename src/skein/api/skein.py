@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+import contextlib
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +18,13 @@ from skein.api.triggers import TriggerFiles, trigger_files
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.model.protocols import Executor
+from skein.model.stores import StoreError
 from skein.planner.plan import as_read
 from skein.planner.scope import Scope, scope_at
 from skein.sdk.driver import Driver, ProbeRow
 from skein.storage.export import export_run
 from skein.storage.logs import Console
+from skein.storage.once_remote import Records
 from skein.storage.show import Shown
 
 
@@ -33,22 +36,34 @@ class Skein(Resuming):
         when there was none."""
         return cache.clear(self.runs_dir())
 
+    @contextlib.contextmanager
+    def _once_place(self) -> Iterator[Records]:
+        """Where the records of `ONCE` are. A request that the store refuses is the `ValueError`
+        of every command that reads the store, with the secrets masked."""
+        try:
+            yield self.once_records_place()
+        except StoreError as error:
+            raise self.store_error(error) from None
+
     def once_records(self, flow: str | None = None) -> list[dict[str, Any]]:
         """The records of `ONCE` in the run store, the oldest first, or those of the flow with
         this name (docs/09 · Once records). Each has its `hash` besides the fields of its file."""
-        return once.records(self.once_records_place(), flow)
+        with self._once_place() as place:
+            return once.records(place, flow)
 
     def forget_once(self, which: str, dry_run: bool = False) -> list[dict[str, Any]]:
         """Remove the records that `which` names, so that a later run does the thing again: the
         start of a hash (6 characters or more), one part of a key, or a whole key with ` / `
         between its parts. One part names only records of this project. Returns them; with
         `dry_run` nothing is removed."""
-        return once.forget(self.once_records_place(), which, self.config.name, dry_run)
+        with self._once_place() as place:
+            return once.forget(place, which, self.config.name, dry_run)
 
     def once_of_others(self, which: str) -> int:
         """How many records of other projects in the run store have `which` as a part of their
         key. `forget_once` and `done_once` leave them."""
-        return once.of_others(self.once_records_place(), which, self.config.name)
+        with self._once_place() as place:
+            return once.of_others(place, which, self.config.name)
 
     def done_once(self, which: str, dry_run: bool = False) -> list[dict[str, Any]]:
         """Say that the things that `which` names were done, so that no later run does them: for
@@ -59,7 +74,8 @@ class Skein(Resuming):
         def ended() -> set[str]:
             return {str(run["id"]) for end in ("passed", "failed") for run in self.list_runs(end)}
 
-        return once.done(self.once_records_place(), which, self.config.name, dry_run, ended)
+        with self._once_place() as place:
+            return once.done(place, which, self.config.name, dry_run, ended)
 
     def show(
         self, run_id: str = "last", stop: str | None = None, pass_: int | None = None
