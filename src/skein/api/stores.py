@@ -13,7 +13,7 @@ from skein.env.masking import Masker
 from skein.model.plan import Problem
 from skein.model.stores import RemoteRoot, StoreError
 from skein.registry.stores import StoreAccess, store_access
-from skein.storage.layout import RunLayout
+from skein.storage.layout import RunLayout, new_run_id
 from skein.storage.logs import append_log
 from skein.storage.mirror import MirroredStore, StoreSettings
 from skein.storage.once import FOLDER, LocalOnce
@@ -91,6 +91,24 @@ class Stores:
         if is_folder(url):
             return None
         return store_access(self.registry, self.environment, self.settings, url)
+
+    def claim_run(self) -> str:
+        """The id of a new run, with its folder made here. An id ends in four random characters,
+        so two runs that begin in the same second can draw the same one. The second would then
+        append to the journal of the first and take its results for its own, and its steps
+        would not run."""
+        for _ in range(100):
+            run_id = new_run_id()
+            folder = self.runs_dir() / run_id
+            try:
+                folder.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                if folder.exists():
+                    continue
+            except OSError:
+                pass  # the start of the run says what is wrong with the folder
+            return run_id
+        raise RuntimeError(f"no free run id in {self.runs_dir()}")
 
     def open_run(self, run_id: str) -> DirectoryStore:
         """The files of one run. Raises `StoreError` when the remote store cannot be opened."""

@@ -43,7 +43,7 @@ from skein.registry import Registry
 from skein.registry.remote import Remote
 from skein.sdk.driver import Driver
 from skein.storage.journal import Journal
-from skein.storage.layout import RunLayout, new_run_id
+from skein.storage.layout import RunLayout
 from skein.storage.lock import RunLock
 from skein.storage.logs import Console
 from skein.storage.mirror import MirroredStore
@@ -170,7 +170,7 @@ def rerun(
         if isinstance(prepared, Run):
             return prepared
         built, registry = prepared.plan, prepared.registry
-        new_id = new_run_id()
+        new_id = sk.claim_run()
         store = sk.open_run(new_id)
         new_lock = RunLock(RunLayout(new_id, store))
         if (answer := refused(new_lock, new_id, store.root, console, secrets)) is not None:

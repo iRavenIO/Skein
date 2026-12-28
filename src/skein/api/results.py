@@ -164,6 +164,7 @@ class Run:
                     "step": record["step"],
                     "failure": record["failure"],
                     "status": record.get("status"),
+                    "why": record.get("why"),  # why the step did not help
                 }
                 line["ended"] = record.get("ts")
                 if record["number"] is not None:
@@ -206,6 +207,8 @@ class Run:
             lines.append(f"failure: {self.failure.reason}: {self.failure.message}")
         if self.reason is not None:
             lines.append(f"skipped: {self.reason}")
+        for execution in self.executions:
+            lines += _not_helped(execution)
         # What an OTHERWISE settled is not why a run is as it is.
         settled = self.status == "passed" and bool(self.settled)
         failing = next(
@@ -225,6 +228,20 @@ class Run:
                     lines.append(f"log of {log.parent.parent.name}:")
                     lines += ["  " + text for text in log.read_text(encoding="utf-8").splitlines()]
         return "\n".join(lines)
+
+
+def _not_helped(execution: dict[str, Any]) -> list[str]:
+    """Each step under an `OTHERWISE` of this line that failed, and why. A step whose job ended
+    before its first line, as when its worker crashed, shows nowhere else."""
+    lines: list[str] = []
+    found = execution["otherwise"]
+    while found:
+        if found.get("why"):
+            why = found["why"]
+            said = f"{found['step']} failed: {why['reason']}: {why['message']}"
+            lines.insert(0, f"otherwise of line {execution['line']}: {said}")
+        found = found.get("before")
+    return lines
 
 
 @dataclass(frozen=True)

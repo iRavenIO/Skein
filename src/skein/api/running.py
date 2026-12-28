@@ -121,7 +121,7 @@ class Running(Planning):
             registry,
             chosen,
             found.resolved,
-            new_run_id(),
+            self.claim_run(),
             console,
             dry_run,
             cache=cache,

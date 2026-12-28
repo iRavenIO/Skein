@@ -79,7 +79,8 @@ def test_the_matrix(root: Path, kind: str, once: bool, end: str) -> None:
     if kept:
         assert later == (line, instead), second.explain()
     else:
-        assert later[0] > line and later[1] == 2 * instead, second.explain()
+        ran = f"first run {first.id}\n{second.explain()}"
+        assert later[0] > line and later[1] == 2 * instead, ran
 
     # The engine died when the step had started: a resume goes on with the step, not the line.
     at = [record["type"] for record in journal(first)].index("otherwise.started")
