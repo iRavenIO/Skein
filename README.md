@@ -199,7 +199,7 @@ make check
 
 ## Status
 
-The newest version is 0.11.2, with interface 1: a package of steps, drivers, executors or stores says that it is made for it ([what to change](https://github.com/iRavenIO/Skein/blob/main/docs/18-interface-and-packages.md#from-interface-0-to-1)). What each version brought is in the [changelog](https://github.com/iRavenIO/Skein/blob/main/CHANGELOG.md).
+The newest version is 0.11.3, with interface 1: a package of steps, drivers, executors or stores says that it is made for it ([what to change](https://github.com/iRavenIO/Skein/blob/main/docs/18-interface-and-packages.md#from-interface-0-to-1)). What each version brought is in the [changelog](https://github.com/iRavenIO/Skein/blob/main/CHANGELOG.md).
 
 This repository has the engine, the command line, the Python API, the local and the inline executor, and test helpers. Drivers for real services, more steps and other executors are packages of their own. The [roadmap](https://github.com/iRavenIO/Skein/blob/main/docs/14-roadmap.md) says what is not built yet.
 
