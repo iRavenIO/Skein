@@ -3,6 +3,8 @@
 import subprocess
 import sys
 
+import pytest
+
 import skein
 
 HEAVY = ("skein.api", "skein.planner", "skein.engine")
@@ -51,6 +53,18 @@ def imported_in(module: str) -> int:
     raise AssertionError(f"{module} is not in the report")
 
 
+def loaded_by(module: str) -> list[str]:
+    """The modules of a fresh interpreter that has imported one module."""
+    return python("-c", f"import sys, {module}\nprint(*sys.modules)").stdout.split()
+
+
+def test_the_worker_loads_less_than_the_api() -> None:
+    worker = loaded_by("skein.worker.execute")
+    assert len(worker) < len(loaded_by("skein.api"))
+    assert not [name for name in worker if name.startswith(HEAVY)]
+
+
+@pytest.mark.speed
 def test_worker_import_time() -> None:
     python("-c", "import skein.api, skein.worker.execute")  # compiled files are there
     # The faster of three, so another process on the machine does not decide the result.
