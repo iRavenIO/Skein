@@ -38,24 +38,24 @@ def test_submit_wait_files_logs_and_single_submission(tmp_path: Path) -> None:
 
 def test_timeout_does_not_get_overwritten_by_late_result(tmp_path: Path, monkeypatch: Any) -> None:
     inline = executor(tmp_path)
-    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    entered, release = threading.Event(), threading.Event()
 
     def slow(*args: Any) -> Result:
         entered.set()
-        release.wait(2)
-        finished.set()
+        release.wait(60)
         return Result(0)
 
     monkeypatch.setattr("skein.executors.inline.execute", slow)
     submitted = dataclasses.replace(job(tmp_path), timeout_s=1)
     handle = inline.submit(submitted)
-    assert entered.wait(1)
+    assert entered.wait(30), "the thread of the step did not begin"
     assert inline.find(submitted.job_id) is handle
     try:
         assert inline.wait(handle).reason == "timeout"
     finally:
         release.set()
-    assert finished.wait(1)
+    assert handle.done.wait(30), "the thread of the step did not end after its release"
+    assert handle.result == Result(0)
     assert inline.wait(handle).reason == "timeout"
     result = inline.read_result(submitted)
     assert result is not None

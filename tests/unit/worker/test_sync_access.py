@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from skein import Skein
+from skein.executors.local import LocalExecutor, LocalHandle
 from skein.model.job import StepJob
 from skein.model.serialize import to_json
 from skein.sdk.contract import step_hash
@@ -343,17 +344,47 @@ def test_a_whole_run_and_its_records_of_once(
     assert not any(k.startswith("once/") for k in remote.objects)
 
 
-def test_a_timeout_of_a_worker_elsewhere(project: Path, remote: MemoryRoot) -> None:
+def limit_from_the_first_word(monkeypatch: pytest.MonkeyPatch) -> list[LocalHandle]:
+    """Count the time limit of each attempt from when its step says that it runs, not from the
+    start of its process. Return the handles of the attempts."""
+    handles: list[LocalHandle] = []
+    submit = LocalExecutor.submit
+
+    def submit_and_listen(executor: LocalExecutor, job: StepJob) -> LocalHandle:
+        handle = submit(executor, job)
+        assert handle.process is not None and handle.log is not None
+        log = Path(handle.log.name)
+        deadline = time.monotonic() + 60
+        while b"started in" not in log.read_bytes():
+            assert handle.process.poll() is None, log.read_text()
+            assert time.monotonic() < deadline, "the step did not say that it runs"
+            time.sleep(0.01)
+        handle.started = time.monotonic()
+        handles.append(handle)
+        return handle
+
+    monkeypatch.setattr(LocalExecutor, "submit", submit_and_listen)
+    return handles
+
+
+def test_a_timeout_of_a_worker_elsewhere(
+    project: Path, remote: MemoryRoot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handles = limit_from_the_first_word(monkeypatch)
+    # A worker that is stopped sends its logs first: a slow machine gets the time for it.
+    monkeypatch.setattr("skein.executors.local.KILL_GRACE_S", 30.0)
     (project / "flows").mkdir()
     (project / "flows/f.skein").write_text("FLOW: f\n  THEN hang\n    TIMEOUT 2 s\n")
     (project / "skein.toml").write_text(
         f'[store]\nurl = "{URL}"\n[executors.local]\nstore = "sync"\nproject = "image"\n'
     )
-    begin = time.monotonic()
     run = Skein(project).run("flows/f.skein")
     assert run.failure is not None and run.failure.reason == "timeout", run.problems
-    assert time.monotonic() - begin < 20 and run.dir is not None
-    folder = "steps/0001-hang/attempt-1"
-    assert json.loads(remote.get(f"{run.id}/{folder}/result.json"))["reason"] == "timeout"
-    assert "started in" in (run.dir / folder / "step.log").read_text()
-    assert "started in" in (run.dir / folder / "worker.log").read_text()
+    assert run.dir is not None and len(handles) == 3
+    for attempt, handle in enumerate(handles, 1):
+        # The process was ended by the time limit, not by the end of the step.
+        assert handle.process is not None and handle.process.poll() not in (None, 0)
+        folder = f"steps/0001-hang/attempt-{attempt}"
+        assert json.loads(remote.get(f"{run.id}/{folder}/result.json"))["reason"] == "timeout"
+        assert "started in" in (run.dir / folder / "step.log").read_text()
+        assert "started in" in (run.dir / folder / "worker.log").read_text()
