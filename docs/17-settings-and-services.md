@@ -404,7 +404,7 @@ max_capture_bytes = 65536  # the most that is kept of a request, and of an answe
 
 The core has the tracer `file`, which writes the spans as JSON lines to `<run>/spans.jsonl`. Others come in packages ([18](18-interface-and-packages.md#tracer-packages)). A tracer's own settings have the address `services.tracing`: `config/services/tracing.yaml` first, then `SKEIN_SERVICES__TRACING__<NAME>`, then the other keys of `[tracing]`, then the default. A secret comes only from the environment. `skein config services.tracing` shows them.
 
-A setting that can never work, such as an address without `http://`, does not fail a run. A tracer that has the method [`problems`](18-interface-and-packages.md#tracer-packages) says so before: `skein check` reports it as a problem, and `skein run` warns before the first step.
+A setting that can never work, such as an address without `http://`, does not fail a run. A tracer that has the method [`problems`](18-interface-and-packages.md#tracer-packages) says so before: `skein check` reports it as a problem, and `skein run` warns before the first step. A tracer without the method costs nothing.
 
 ### Spans
 
@@ -445,7 +445,7 @@ With `full` the worker writes `calls/<span id>.json` beside `calls.jsonl`: `requ
 
 ### Who sends
 
-One process beside the engine, `python -m skein.tracing`, follows the journal and gives the tracer up to 100 spans at a time, at least once a second. **It never fails or slows a run**:
+One process beside the engine, `python -m skein.tracing`, follows the journal and gives the tracer up to 100 spans at a time, at least once a second. **It never fails or slows a run**. The [check of the settings](#tracing) is a process of its own too, and holds the start of a run for 10 s at most.
 
 - When an export fails, the same spans are tried again after 0.5 s, 1 s, 2 s and so on, at most 30 s. A span can so arrive twice; its id is the same.
 - A tracer can also say that some spans are lost for good, because its backend will never take them ([18](18-interface-and-packages.md#tracer-packages)). They are not tried again, and the next spans follow.

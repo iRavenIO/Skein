@@ -172,11 +172,47 @@ def export_run(url: str, run: str, given: Mapping[str, Any], ended: threading.Ev
     return done
 
 
+def said(error: BaseException) -> str:
+    """The type and the text of an error, or the type when it has no text to give."""
+    try:
+        return f"{type(error).__name__}: {error}"
+    except BaseException:
+        return type(error).__name__
+
+
+def check_settings(use: str) -> None:
+    """Answer what `problems` of the tracer says about the settings on stdin, and end. What the
+    tracer writes itself goes nowhere."""
+    given = json.loads(sys.stdin.readline())
+    answer = os.fdopen(os.dup(1), "w")
+    nowhere = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nowhere, 1)
+    os.dup2(nowhere, 2)
+    try:
+        tracer, reason = load_tracer(use)
+        if tracer is None:
+            raise RuntimeError(reason)
+        texts = getattr(tracer, "problems")(given)  # noqa: B009, not part of `Tracer`
+        if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
+            raise TypeError("problems must give a list of texts")
+        written = json.dumps(texts)
+    except BaseException as error:  # also `sys.exit`
+        written = json.dumps([f"it cannot check its settings: {said(error)}"])
+    answer.write(written)
+    answer.flush()
+    os._exit(0)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m skein.tracing")
-    parser.add_argument("--store", required=True, help="the address of the run store")
-    parser.add_argument("--run", required=True, help="the id of the run")
+    parser.add_argument("--store", help="the address of the run store")
+    parser.add_argument("--run", help="the id of the run")
+    parser.add_argument("--check", metavar="TRACER", help="only check the settings of a tracer")
     args = parser.parse_args(argv)
+    if args.check:
+        check_settings(args.check)
+    if not args.store or not args.run:
+        parser.error("give --store and --run")
     given = json.loads(sys.stdin.readline())
     ended = threading.Event()
 
