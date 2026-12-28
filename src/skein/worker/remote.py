@@ -15,12 +15,14 @@ from collections.abc import Iterator, Mapping, MutableMapping
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from skein.env.masking import Masker
 from skein.look.failures import failure
 from skein.model.job import StepJob
 from skein.model.result import Result
 from skein.model.serialize import from_json
 from skein.model.settings import with_secrets
 from skein.model.stores import RemoteRoot, StoreError
+from skein.sdk.guard import open_guarded
 from skein.sdk.stores import load_store, scheme_of
 from skein.storage.mirror import SETTINGS_VARIABLE, MirroredStore, StoreSettings
 from skein.storage.once import RECORD_ONCE_ID
@@ -38,12 +40,8 @@ def open_remote(url: str, environ: Mapping[str, str]) -> RemoteRoot:
     if plugin is None:
         raise StoreError(f"{url} cannot be opened: {reason}")
     given = StoreSettings.of(environ)
-    try:
-        return plugin.open(url, with_secrets(given.values, given.secret_env, environ))
-    except StoreError:
-        raise
-    except Exception as error:
-        raise StoreError(f"{url} cannot be opened: {type(error).__name__}: {error}") from error
+    mask = Masker(store_values(environ)).mask
+    return open_guarded(plugin, url, with_secrets(given.values, given.secret_env, environ), mask)
 
 
 def needs_store(job: StepJob) -> bool:

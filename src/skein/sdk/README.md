@@ -27,6 +27,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `fakes.py` | Builds a fake of any driver contract. |
 | `command.py` | `Command`: adds a command to `skein` through the group `skein.commands`. |
 | `sources.py` | `Source`: plugins for objects on remote storage, group `skein.sources`. |
+| `guard.py` | The opened store of a plugin, whose errors have no secret in their text. |
 | `stores.py` | `RemoteStore`, `RemoteRoot`: plugins for a run store that is no folder, group `skein.stores`. |
 | `tracers.py` | `Tracer` and `Span`: where the spans of a run go, group `skein.tracers`. |
 | `triggers.py` | `Trigger`, `StartLine`, `ProjectInfo`: writers of a platform's schedule or CI file, group `skein.triggers`. |

@@ -230,6 +230,7 @@ class Shown:
     away: str = ""  # where the run is in a remote store
     # Whether that store has a file of the run; None when it does not answer.
     stored: Callable[[str], bool | None] = lambda _: None
+    unreached: bool = False  # the store did not answer: this is what is here
 
     def step_text(self, step_id: str | None) -> str:
         """A project step as `<file>:<name>` (`steps/s.py:double`); any other id as it is."""
