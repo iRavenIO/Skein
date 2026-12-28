@@ -4,6 +4,10 @@ The first public tag of this repository is `0.11.0`.
 
 ## Unreleased
 
+### Fixed
+
+- On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works.
+
 ### Security
 
 - A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
