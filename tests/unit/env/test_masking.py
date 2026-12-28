@@ -500,7 +500,7 @@ def _is_json(text: str) -> bool:
 def _without_repr(secret: str) -> Masker:
     """A masker without the forms of `repr`, as before they were made."""
     masker = Masker([secret])
-    masker._parts = {}
+    masker._runs = masking._runs({})
     return masker
 
 
@@ -544,3 +544,23 @@ def test_bytes_of_a_secret_that_is_not_utf8_are_masked() -> None:
     assert masker.mask(repr(raw)) == "b'***'"
     assert masker.mask(base64.b64encode(raw).decode()) == "***"
     assert masker.mask(quote(raw, safe="")) == "***"
+
+
+def test_the_runs_of_the_lines_are_gathered_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    built: list[int] = []
+    gather = masking._runs
+
+    def counted(parts: dict[str, tuple[str, bool]]) -> masking._Runs:
+        built.append(1)
+        return gather(parts)
+
+    monkeypatch.setattr(masking, "_runs", counted)
+    lines = [f"made-up-line-number-{n:04d}" for n in range(100)]
+    masker = Masker(["\n".join(lines)])
+    assert len(built) == 2  # the empty one, then that of the secret
+    for text in ("C:\\temp\\file", repr(lines[7] + "\n")) * 3:
+        masker.mask(text)
+    masker.mask_json(["C:\\temp", "D:\\temp"])
+    assert len(built) == 2
+    masker.add("made-up \\ later")
+    assert len(built) == 3 and masker.mask(repr("made-up \\ later")) == "'***'"

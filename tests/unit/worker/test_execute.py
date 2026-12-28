@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import logging
 from pathlib import Path
 from typing import Any, cast
 
@@ -11,7 +12,7 @@ from skein.sdk.contract import step_hash
 from skein.sdk.fakes import fake
 from skein.sdk.loading import load_symbol
 from skein.storage.store import DirectoryStore
-from skein.worker.execute import execute
+from skein.worker.execute import _StoreLog, execute
 
 SOURCE = '''
 from skein import Driver, File, Result, Then, Wait, capability, then, watch
@@ -480,3 +481,10 @@ def test_half_a_surrogate_pair_in_a_call_does_not_fail_the_step(project: Path) -
     assert result.code == 0, result.message
     (path,) = (project / "run").rglob("calls.jsonl")
     assert json.loads(path.read_text(encoding="utf-8"))["extra"]["model"] == "made-up \\ud800"
+
+
+def test_the_log_of_a_step_takes_half_a_surrogate_pair(tmp_path: Path) -> None:
+    store = DirectoryStore(tmp_path)
+    handler = _StoreLog(store, "step.log", lambda text: text)
+    handler.emit(logging.makeLogRecord({"msg": "half \ud800"}))
+    assert store.read_bytes("step.log") == b"half \\ud800\n"
