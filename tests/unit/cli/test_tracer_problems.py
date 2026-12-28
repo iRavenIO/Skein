@@ -2,6 +2,13 @@
 packages)."""
 
 import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -19,6 +26,7 @@ def say(ctx, x):
 '''
 
 TRACER = """import os
+import subprocess
 import sys
 import time
 
@@ -44,8 +52,19 @@ class Remote:
     def problems(self, settings):
         endpoint, token = settings["endpoint"], settings.get("token", "")
         if endpoint == "never":
+            if os.environ.get("MARK"):
+                sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+                with open(os.environ["MARK"] + ".new", "w") as mark:
+                    mark.write(f"{os.getpid()} {sleeper.pid}")
+                os.replace(os.environ["MARK"] + ".new", os.environ["MARK"])
             while True:
                 time.sleep(1)
+        if endpoint == "huge":
+            return ["x" * 20_000_000]
+        if endpoint == "many":
+            return ["a text"] * 1_000_000
+        if endpoint == "cut":
+            return ["y" * 290 + token + "z" * 100]
         if endpoint == "exit":
             sys.exit(9)
         if endpoint == "gone":
@@ -290,3 +309,78 @@ def test_no_process_without_the_method(
         (root / "skein.toml").write_text("")
     assert checked(capsys, 0) == []
     assert main(["run", "flows/f.skein"]) == 0
+
+
+def waited(done: Callable[[], bool]) -> None:
+    limit = time.monotonic() + 600
+    while not done():
+        assert time.monotonic() < limit
+        time.sleep(0.05)
+
+
+def gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+CHECK = [sys.executable, "-m", "skein.tracing", "--check", "remote"]
+PARENT = """import os
+from skein.engine import exporter
+exporter.CHECK_WAIT_S = 600.0
+exporter.check_settings("remote", {"endpoint": "never"}, [], os.environ, ".")
+"""
+
+
+@pytest.mark.parametrize("ended", ["pipe", "parent"])
+def test_the_check_ends_with_its_parent(
+    ended: str, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mark = root / "mark"
+    monkeypatch.setenv("MARK", str(mark))
+    command = CHECK if ended == "pipe" else [sys.executable, "-c", PARENT]
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True)
+    pids: list[int] = []
+    try:
+        assert process.stdin is not None
+        if ended == "pipe":
+            given = {"settings": {"endpoint": "never"}, "secrets": []}
+            process.stdin.write((json.dumps(given) + "\n").encode())
+            process.stdin.flush()
+        waited(mark.exists)
+        pids = [int(pid) for pid in mark.read_text().split()]
+        if ended == "pipe":
+            process.stdin.close()
+        else:
+            process.kill()
+        assert process.wait(600) == -signal.SIGKILL
+        waited(lambda: all(map(gone, pids)))
+    finally:
+        for pid in [process.pid, *pids]:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        process.wait()
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "count", "last"),
+    [("huge", 1, "xxx..."), ("many", 21, "and 999980 more"), ("cut", 1, "")],
+)
+def test_the_answer_has_a_limit(
+    endpoint: str,
+    count: int,
+    last: str,
+    root: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+    traced(root, endpoint)
+    said = checked(capsys, 2)
+    assert len(said) == count and said[-1].endswith(last)
+    assert max(map(len, said)) < 350 and "made-up" not in "".join(said)
+    assert main(["run", "flows/f.skein"]) == 0
+    written = capsys.readouterr().out
+    assert len(written) < 10_000 and "made-up" not in written

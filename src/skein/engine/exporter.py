@@ -9,7 +9,7 @@ import os
 import signal
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -22,13 +22,18 @@ CHECK_WAIT_S = 10.0  # the longest wait for what a tracer says about its setting
 
 
 def check_settings(
-    use: str, settings: Mapping[str, Any], environ: Mapping[str, str], folder: str | Path
+    use: str,
+    settings: Mapping[str, Any],
+    secrets: Sequence[str],
+    environ: Mapping[str, str],
+    folder: str | Path,
 ) -> tuple[list[str], str]:
-    """What `problems` of the tracer says, asked in a process of its own, and why it could not
-    be asked. The settings go through a pipe."""
+    """What `problems` of the tracer says, masked and shortened, asked in a process of its own,
+    and why it could not be asked. The settings and secrets go through a pipe, whose end tells
+    the process that this one is gone."""
     command = [sys.executable, "-m", "skein.tracing", "--check", use]
     try:
-        given = (json.dumps(settings) + "\n").encode()
+        given = (json.dumps({"settings": settings, "secrets": list(secrets)}) + "\n").encode()
         process = subprocess.Popen(
             command,
             cwd=folder,
@@ -40,18 +45,23 @@ def check_settings(
         )
     except (OSError, TypeError, ValueError) as error:
         return [], f"the check did not start: {type(error).__name__}"
+    pipe, process.stdin = process.stdin, None  # `communicate` would close it
     try:
-        answer, _ = process.communicate(given, CHECK_WAIT_S)
+        assert pipe is not None
+        with suppress(OSError):  # it has ended already; its answer and status say why
+            pipe.write(given)
+            pipe.flush()
+        answer, _ = process.communicate(timeout=CHECK_WAIT_S)
     except subprocess.TimeoutExpired:
         return [], f"no answer within {CHECK_WAIT_S:g} s"
     finally:
         # Also what the tracer has started itself.
         with suppress(OSError):
             os.killpg(process.pid, signal.SIGKILL)
-        for pipe in (process.stdin, process.stdout):
-            if pipe is not None:
+        for end in (pipe, process.stdout):
+            if end is not None:
                 with suppress(OSError):
-                    pipe.close()
+                    end.close()
         process.wait()
     try:
         return [str(text) for text in json.loads(answer)], ""

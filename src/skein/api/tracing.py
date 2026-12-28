@@ -41,7 +41,7 @@ def unset_tracing_secrets(sk: Project) -> tuple[Problem, ...]:
 
 
 def tracer_problems(
-    tracing: Tracing, environ: Mapping[str, str], root: Path
+    tracing: Tracing, environ: Mapping[str, str], root: Path, more_secrets: Sequence[str] = ()
 ) -> tuple[list[str], str]:
     """What the method `problems` of the tracer says about its settings, and why it could not
     be asked, masked and one line each. It is not asked while the settings have a problem that
@@ -54,8 +54,9 @@ def tracer_problems(
     if tracer is None or getattr_static(tracer, "problems", None) is None:
         return [], ""
     settings = with_secrets(found.values, found.secret_env, environ)
-    texts, unchecked = check_settings(tracing.use, settings, environ, root)
-    mask = Masker([*tracing.secrets(environ), *_in_addresses(settings)]).mask
+    secrets = [*more_secrets, *tracing.secrets(environ), *_in_addresses(settings)]
+    texts, unchecked = check_settings(tracing.use, settings, secrets, environ, root)
+    mask = Masker(secrets).mask
 
     def line(text: str) -> str:
         return " ".join(mask(text).encode(errors="replace").decode().split())
@@ -113,7 +114,7 @@ def start_tracing(
     tracing = resolve_tracing_service(registry, environment, sk.settings)
     if not tracing.use:
         return
-    texts, unchecked = tracer_problems(tracing, environment, registry.root)
+    texts, unchecked = tracer_problems(tracing, environment, registry.root, secret_values)
     if unchecked:
         texts = [unchecked]
     if texts:
