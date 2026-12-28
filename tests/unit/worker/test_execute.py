@@ -328,3 +328,69 @@ def test_secrets_are_masked_as_values_not_as_json_text(project: Path, secret: st
     assert result.metrics == {"calls-token=***": 1}
     log = store.read_bytes("steps/0001-work/attempt-1/step.log").decode()
     assert "an output contained a secret value" in log
+
+
+MADE, OTHERS = "made-during-the-run-4f", 'of-the-step/"x" 9k'
+
+EXCERPTING = '''
+from skein import Driver, Result, capability, then
+
+class Answers(Driver):
+    @capability(read_only=True)
+    def show(self, text: str, made: str) -> list: ...
+
+class Excerpting(Answers):
+    def show(self, text: str, made: str) -> list:
+        self.secret(made)
+        self.shown = [self.excerpt(text, limit) for limit in range(20, 40)]
+        return self.shown
+
+@then("show {text} with {made}", drivers={"answers": ["show"]})
+def show(ctx, text, made):
+    """Show the answer of a service."""
+    ctx.drivers.answers.show(text, made)
+    return Result(0)
+'''
+
+
+@pytest.mark.parametrize("fast", [True, False])
+def test_an_excerpt_in_a_job_knows_the_secrets_of_the_job(project: Path, fast: bool) -> None:
+    from skein.env.masking import Masker, shorten
+
+    (project / "excerpt_steps.py").write_text(EXCERPTING)
+    cls: Any = load_symbol("excerpt_steps:show", project)
+    driver: Any = cast(type[Driver], load_symbol("excerpt_steps:Excerpting", project))()
+    masker = Masker([OTHERS])
+    text = f"{'.' * 20}{json.dumps(OTHERS)[1:-1]} {MADE} and more"
+    given = job(
+        project,
+        step="work",
+        params={"text": text, "made": MADE},
+        drivers={"answers": {"use": "unused", "capabilities": ["show"]}},
+    )
+    given = dataclasses.replace(
+        given, step="excerpt_steps:show", step_hash=step_hash(cls.to_def()), env={}
+    )
+    result = execute(
+        given,
+        project,
+        DirectoryStore(project / "run"),
+        {"answers": driver},
+        mask=masker.mask,
+        hide=masker.add,
+        excerpt=masker.excerpt if fast else None,
+        step_class=cls,
+    )
+    assert result.code == 0, result.message
+    full = f"{'.' * 20}*** *** and more"
+    assert driver.shown == [shorten(full, limit) for limit in range(20, 40)]
+    # The next job of the same object has no mask: it knows its own secrets only.
+    execute(
+        given,
+        project,
+        DirectoryStore(project / "second"),
+        {"answers": driver},
+        step_class=cls,
+    )
+    assert driver.job_excerpt is None
+    assert "of-the-step" in driver.shown[-1] and MADE not in driver.shown[-1]

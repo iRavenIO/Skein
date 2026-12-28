@@ -116,6 +116,21 @@ self.secret(token)              # before the token is used, printed or logged
 - A value of fewer than 4 characters is not masked, as for every secret.
 - `secret`, `hide_secret` and `hide_with` are names of `Driver`; the last two are for the worker. No contract may use them for a capability.
 
+## Text of a service in a message
+
+A driver often puts the answer of a service in an error or a log line, and shortens it first. Use `self.excerpt(text, limit=300)` for that, and do not cut the text yourself. Skein finds a secret only when all of it is there, so a cut must come after the mask.
+
+```python
+raise DriverError(f"the service answered {status}: {self.excerpt(body)}", kind="unavailable")
+```
+
+- It takes a `str` and returns a `str`. Decode bytes first.
+- It puts `***` in place of every secret and then shortens the text. The result has at most `limit` characters, and `...` after them when the text goes on. It never ends inside a `***` or inside an escape of JSON, so it may be a little shorter.
+- In a job it replaces every secret that the job masks, in every form: those of all drivers and of the step, and those made during the run. The driver gets the result only, never the list of secrets.
+- Outside a job, as in a test or a script, it replaces the secret settings of the driver and what `self.secret` was given.
+- Give it the whole text. It masks only as much of a long text as it needs.
+- A package that calls it names the first version of the core that has it in its dependencies: `skein-core>=0.11.3`. The interface version stays 1.
+
 ## Errors
 
 A driver raises `DriverError(message, retryable=None, kind=None, retry_after_s=None, data=None)`. A step may catch it and return a `Result`; if it does not, the line fails and its **reason is the kind** of the error:

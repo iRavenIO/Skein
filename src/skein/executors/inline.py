@@ -87,6 +87,7 @@ class InlineExecutor(BaseExecutor):
                     masker.mask,
                     environment,
                     masker.add,
+                    excerpt=masker.excerpt,
                 )
             except BaseException as error:
                 handle.result = Result(1, reason="error", message=str(error))

@@ -18,6 +18,7 @@ JSON_DEPTH = 4
 # From this many forms on, the long ones are found together in one pass over the text.
 INDEXED_FROM = 2000
 _KEY = 8  # the letters by which that pass knows a form
+GOES_ON = "..."  # ends an excerpt of a text that goes on
 OUTPUT_MASKED = "an output contained a secret value; it was replaced with ***"
 
 
@@ -29,6 +30,8 @@ _IN_ESCAPE = frozenset("\\u0123456789abcdefABCDEF")
 _CUT_UNICODE = re.compile(r"\\u[0-9a-fA-F]{0,3}\Z")
 # What may follow the quotation mark that closes a text in JSON.
 _AFTER_TEXT = re.compile(r"\s*(?:[,:}\]]|\Z)")
+# Up to the next character that is not a blank.
+_TO_NON_BLANK = re.compile(r"\s*\S")
 
 
 class _Form(NamedTuple):
@@ -222,7 +225,41 @@ def _whole_escape(text: str, start: int) -> int:
     return start - (count & -count)
 
 
+def _replaced(text: str, places: Iterable[tuple[int, int]], stop: int) -> str:
+    """The text up to `stop` with `***` at each place that begins before it."""
+    parts: list[str] = []
+    done = 0
+    for begin, end in places:
+        if begin >= stop:
+            break
+        parts += (text[done:begin] if begin > done else "", MASK)
+        done = end
+    parts.append(text[done:stop])
+    return "".join(parts)
+
+
+def shorten(masked: str, limit: int) -> str:
+    """At most `limit` characters of a text that is masked already, and `...` when it goes
+    on. The end is never inside a `***` or inside an escape of JSON: what would be cut is
+    left out whole, with the asterisks or backslashes that stand beside it."""
+    if len(masked) <= limit:
+        return masked
+    end, before = limit, -1
+    while end != before:
+        before = end
+        if end and masked[end] == "*":
+            while end and masked[end - 1] == "*":
+                end -= 1
+        cut = _CUT_UNICODE.search(masked, max(0, end - 5), end)
+        if cut:
+            end = cut.start()
+        while end and masked[end - 1] == "\\":
+            end -= 1
+    return masked[:end] + GOES_ON
+
+
 _Groups = list[tuple[tuple[str, ...], list[_Form]]]
+_Search = tuple[_Groups, _Groups, dict[str, list[tuple[int, _Form]]], int]
 
 
 class Masker:
@@ -245,8 +282,8 @@ class Masker:
         # forms. Per secret, as `(True, text)`: its URL and base64 forms.
         self._groups: dict[tuple[bool, str], tuple[tuple[str, ...], list[_Form]]] = {}
         # What `mask` reads: the groups that are searched one by one, those of them that a
-        # text without a backslash can hold, and the index.
-        self._search: tuple[_Groups, _Groups, dict[str, list[tuple[int, _Form]]]] = ([], [], {})
+        # text without a backslash can hold, the index, and the length of the longest form.
+        self._search: _Search = ([], [], {}, 0)
         self._extend(secret_values)
 
     def add(self, value: str) -> None:
@@ -293,7 +330,8 @@ class Masker:
             plain: _Groups = [
                 (("",), [f for _, group in alone for f in group if "\\" not in f.text])
             ]
-            self._search = (alone, plain, table)
+            longest = len(self.forms[0]) if self.forms else 0
+            self._search = (alone, plain, table, longest)
 
     def to_pass_on(self) -> list[str]:
         """What another process gets to build a masker that hides no less: each secret, its
@@ -311,9 +349,36 @@ class Masker:
         return bool(self.forms)
 
     def mask(self, text: str) -> str:
+        places = self._places(text, self._search)
+        return _replaced(text, places, len(text)) if places else text
+
+    def excerpt(self, text: str, limit: int) -> str:
+        """`shorten(self.mask(text), limit)`, without masking much more of a long text than
+        it shows. It masks a first part of the text. A place that the part does not hold
+        whole begins less than the longest form before its end, so no character of a secret
+        stands unmasked before that. Only that is shown; if it is too little, the part
+        grows."""
+        search = self._search
+        longest = search[3]
+        size = limit + longest + 256
+        while size < len(text):
+            # The part ends after a character that is not a blank: whether a quotation mark
+            # closes a text in JSON is read from the next such character.
+            more = _TO_NON_BLANK.match(text, size - 1)
+            if more is None or more.end() >= len(text):
+                break
+            part = text[: more.end()]
+            shown = _replaced(part, self._places(part, search), len(part) - longest)
+            if len(shown) > limit:
+                return shorten(shown, limit)
+            size = 2 * len(part)
+        return shorten(self.mask(text), limit)
+
+    def _places(self, text: str, search: _Search) -> list[tuple[int, int]]:
+        """Where `***` goes: begin and end of each place, in the order of the text."""
         # All places of all forms are found in the text as it came, and those that overlap
         # are masked together.
-        groups, plain, table = self._search
+        groups, plain, table, _ = search
         found: list[tuple[int, int]] = []
         run = ""
         if "\\" not in text:
@@ -329,10 +394,9 @@ class Masker:
         if table:
             found += _indexed_spans(text, table)
         if not found:
-            return text
+            return []
         found.sort()
-        parts: list[str] = []
-        done = 0
+        places: list[tuple[int, int]] = []
         start, end = found[0]
         for next_start, next_end in found[1:]:
             if next_start < end:
@@ -349,12 +413,10 @@ class Masker:
                 ):
                     end = next_end
             else:
-                begin = _whole_escape(text, start)
-                parts += (text[done:begin] if begin > done else "", MASK)
-                done, start, end = end, next_start, next_end
-        begin = _whole_escape(text, start)
-        parts += (text[done:begin] if begin > done else "", MASK, text[end:])
-        return "".join(parts)
+                places.append((_whole_escape(text, start), end))
+                start, end = next_start, next_end
+        places.append((_whole_escape(text, start), end))
+        return places
 
     def mask_json(self, obj: Any) -> tuple[Any, bool]:
         """Mask every string in a JSON value, keys included. Reports whether anything changed."""

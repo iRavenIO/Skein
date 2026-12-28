@@ -48,6 +48,7 @@ def probe(project: Planning, address: str) -> list[ProbeRow]:
                 driver.config = build_settings(config, found.values, secrets)
             driver.store, driver.metrics = DriverStore(folder, mask), Metrics()
             driver.hide_with(masker.add)
+            driver.job_excerpt = masker.excerpt
             driver.project_root, driver.log = registry.root, _ProbeLog(said)
             with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
                 rows = driver.probe()
