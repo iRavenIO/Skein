@@ -5,13 +5,16 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from skein.env.masking import Masker
+from skein.executors.local import KILL_GRACE_S
 from skein.model.job import StepJob
 from skein.model.serialize import to_json
 from skein.storage.store import DirectoryStore
+from skein.worker import __main__ as worker
 from skein.worker.__main__ import _masked_output, find_job, main
 
 STEPS = '''from skein import Result, then
@@ -176,15 +179,6 @@ def test_a_last_line_without_an_end_comes_out_as_written(
     assert log.read_bytes() == b"a ***\n\nthe end: ***"
 
 
-def test_a_secret_that_stops_in_the_middle_of_the_last_line_is_masked(
-    capfd: pytest.CaptureFixture[str],
-) -> None:
-    # A child that holds the pipe can be this far when the step ends.
-    with _masked_output(Masker(["secret-value"])):
-        os.write(1, b"token=secret-va")
-    assert capfd.readouterr().out == "token=***"
-
-
 def _child(script: str) -> subprocess.Popen[bytes]:
     """A child of the step that says on a pipe of its own that it is under way."""
     child = subprocess.Popen(
@@ -264,3 +258,126 @@ def test_output_dropped_at_a_full_sink_is_said_in_the_log(tmp_path: Path) -> Non
         child.kill()
         for end in (read_end, write_end):
             os.close(end)
+
+
+@pytest.mark.parametrize(
+    "start", [b"secret-va", b"p\\xe455wort-geh"], ids=["as written", "as ascii writes it"]
+)
+def test_a_secret_cut_off_while_a_child_holds_the_pipe_is_masked(
+    start: bytes, capfd: pytest.CaptureFixture[str]
+) -> None:
+    child = None
+    try:
+        with _masked_output(Masker(["secret-value", "p\xe455wort-geheim"]), grace=0.2):
+            child = _child("os.write(2, b'!')\nsys.stdin.read()")
+            os.write(1, b"token=" + start)
+        assert capfd.readouterr().out == "token=***"
+    finally:
+        if child is not None:
+            _end(child)
+
+
+def test_a_last_line_that_looks_like_the_start_of_a_secret_stays_without_a_child(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    with _masked_output(Masker(["test-key-99"]), grace=30):
+        os.write(1, b"run the test")
+    assert capfd.readouterr().out == "run the test"
+
+
+@pytest.mark.parametrize(
+    ("secrets", "text"),
+    [
+        (["abcd-1234-xyz-abcd"], "abcd-1234-xyz-abcd"),
+        (["hunter2-9911-pass", "passphrase-77"], "hunter2-9911-pass"),
+    ],
+)
+def test_a_whole_secret_that_ends_like_the_start_of_one_is_masked_whole(
+    secrets: list[str], text: str
+) -> None:
+    assert Masker(secrets).mask_cut(f"is {text}") == "is ***"
+
+
+def test_a_step_may_close_its_output(capfd: pytest.CaptureFixture[str]) -> None:
+    with _masked_output(Masker(["secret-value"])):
+        os.write(1, b"done\n")
+        os.close(1)
+    assert capfd.readouterr().out == "done\n"
+
+
+def test_a_step_may_point_its_output_elsewhere(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    own = tmp_path / "own"
+    with _masked_output(Masker(["secret-value"])), own.open("wb") as stream:
+        os.write(1, b"done\n")
+        os.dup2(stream.fileno(), 1)
+        os.write(1, b"mine\n")
+    assert own.read_bytes() == b"mine\n"
+    assert capfd.readouterr().out == "done\n"
+
+
+class _HeldMasker(Masker):
+    """Masks the line `last` only when the test lets it."""
+
+    def __init__(self) -> None:
+        super().__init__(["secret-value"])
+        self.go = threading.Event()
+
+    def mask(self, text: str) -> str:
+        if text.startswith("last"):
+            assert self.go.wait(timeout=30)
+        return super().mask(text)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no non-blocking pipes before 3.12")
+def test_a_full_non_blocking_pipe_still_takes_the_mark(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    masker = _HeldMasker()
+    release = threading.Timer(1, masker.go.set)  # how slow the relay is
+    with _masked_output(masker):
+        os.write(1, b"last\n")
+        os.set_blocking(1, False)
+        with pytest.raises(BlockingIOError):
+            while True:
+                os.write(1, b"x\n")
+        release.start()
+    out = capfd.readouterr().out
+    assert out.startswith("last\nx\n")
+    assert "skein" not in out
+
+
+def test_output_dropped_while_the_job_stops_waiting_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    masker = _HeldMasker()
+    before = set(threading.enumerate())
+
+    class Stop(threading.Event):
+        """The first one stops the writing: the relay then goes on and ends at once."""
+
+        first: threading.Event | None = None
+
+        def __init__(self) -> None:
+            super().__init__()
+            Stop.first = Stop.first or self
+
+        def set(self) -> None:
+            super().set()
+            if self is Stop.first:
+                masker.go.set()
+                for thread in set(threading.enumerate()) - before:
+                    thread.join(timeout=10)
+
+    names = {name: getattr(threading, name) for name in ("Lock", "Thread", "Timer")}
+    monkeypatch.setattr(worker, "threading", SimpleNamespace(Event=Stop, **names))
+    log = tmp_path / "step.log"
+    with _masked_output(masker, log, limit=0.5):
+        os.write(1, b"last\n")
+    assert log.read_text().startswith("skein worker: output of this step was dropped")
+    assert "last" not in capfd.readouterr().out
+
+
+def test_a_stuck_sink_ends_before_a_cancelled_job_is_killed() -> None:
+    assert worker.STALL_LIMIT + worker.NOTE_WAIT < 4 < KILL_GRACE_S

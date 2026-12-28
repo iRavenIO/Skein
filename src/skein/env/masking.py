@@ -488,7 +488,13 @@ class Masker:
         that is how a form of a secret begins, is masked too."""
         whole = text.rstrip("\ufffd")  # a character that was cut in two
         cut = len(whole)
-        for form in self.forms:
+        written = [
+            form
+            for secret in self.secrets
+            for part in (secret, *_lines(secret))
+            for form in _reprs(part)
+        ]
+        for form in [*self.forms, *written]:
             head = form[:MIN_SECRET_LENGTH]
             at = whole.find(head, max(0, len(whole) - len(form) + 1))
             while 0 <= at < cut:
@@ -496,7 +502,13 @@ class Masker:
                     cut = at
                     break
                 at = whole.find(head, at + 1)
-        return self.mask(text) if cut == len(whole) else self.mask(text[:cut]) + MASK
+        if cut == len(whole):
+            return self.mask(text)
+        # The places of the whole text: a secret may stand where another one begins.
+        places = self._places(text, self._searching(self._search, [text]))
+        start = min([cut, *(begin for begin, end in places if end > cut)])
+        places = [(begin, end) for begin, end in places if end <= start]
+        return _replaced(text, [*places, (start, len(text))], len(text))
 
     def excerpt(self, text: str, limit: int) -> str:
         """`shorten(clean(self.mask(text)), limit)`, without masking much more of a long text
