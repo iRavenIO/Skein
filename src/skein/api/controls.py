@@ -111,7 +111,8 @@ def _stored(sk: Skein, run_id: str, path: str) -> bool | None:
         if not isinstance(store, MirroredStore):
             return False
         key = store.key(path)
-        return key in store.remote.list(key)
+        with sk.asking(run_id):
+            return key in store.remote.list(key)
     except StoreError:
         return None
 

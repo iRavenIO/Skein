@@ -58,8 +58,9 @@ def plain(sk: Skein, run_id: str, value: Any) -> Any:
         if key in value:
             if value.get("root") == "uri":
                 return value[key]
-            store = sk.open_run(run_id)
-            return str(local_file(value, Path(sk.root), store, key))
+            with sk.asking(run_id):
+                store = sk.open_run(run_id)
+                return str(local_file(value, Path(sk.root), store, key))
     return {name: plain(sk, run_id, item) for name, item in value.items()}
 
 

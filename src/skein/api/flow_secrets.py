@@ -4,17 +4,19 @@ machine has, so the same project gives the same files everywhere."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING, Any
 
 from skein.env.settings import PROJECT, env_name
 from skein.model.plan import BoundLine, Plan, every_line
 from skein.model.settings import SettingDef, leaves
 from skein.registry import Registry
+from skein.registry.project import ProjectSettings
 from skein.registry.remote import Remote
 from skein.registry.secrets import config_paths, plan_secrets
 from skein.registry.services import address_of, resolve_service
 from skein.registry.settings import resolve_binding, resolve_tracing_service, used_bindings
+from skein.registry.variables import secret_variables
 from skein.sdk.stores import scheme_of
 from skein.services.tracing import ADDRESS as TRACING
 from skein.storage.store import is_folder
@@ -76,3 +78,46 @@ def _of_project(lines: Iterable[BoundLine], defs: tuple[SettingDef, ...]) -> Ite
             for path in secret:
                 if path[: len(read)] == read or read[: len(path)] == path:
                     yield env_name(".".join([PROJECT, *path]))
+
+
+def declared_secrets(
+    registry: Registry,
+    environ: Mapping[str, str],
+    overrides: Mapping[str, Any] | None,
+    project: ProjectSettings | None,
+) -> list[str]:
+    """The values of the secrets that the project declares, as far as they are known, to mask a
+    text of other code. A binding or a service that could not be loaded has no contract to say
+    which of its variables are secret, so all of them count."""
+    found: set[str] = set()
+    unknown: list[str] = []  # the addresses without a contract
+    for name, binding in registry.config.drivers.items():
+        found.update(_of_binding(registry, name))
+        contract = registry.contracts.get(name)
+        if name not in registry.bindings or contract is None:
+            found.update(binding.env_map.values())
+            unknown.append(f"drivers.{name}")
+            if binding.extends is not None:
+                unknown.append(f"drivers.{binding.extends}")
+            continue
+        resolved = resolve_binding(registry, name, environ, overrides)
+        held = secret_variables(resolved, contract.env)
+        found.update(held)
+        found.update(binding.env_map[one] for one in held if one in binding.env_map)
+    for name in registry.config.services:
+        if name not in registry.services:
+            unknown.append(address_of(name))
+            continue
+        found.update(_variables(address_of(name), registry.services[name].settings))
+        service = resolve_service(registry, name, environ, overrides)
+        found.update(variable for variable, secret in service.variables.items() if secret)
+    prefixes = tuple(f"{env_name(address)}__" for address in unknown)
+    found.update(variable for variable in environ if variable.startswith(prefixes))
+    for driver in registry.installed.values():
+        found.update(e.removesuffix(":secret") for e in driver.env if e.endswith(":secret"))
+    found.update(_variables(TRACING, resolve_tracing_service(registry, environ).defs))
+    if project is not None:
+        for path, setting in leaves(project.defs):
+            if setting.secret:
+                found.add(env_name(".".join([PROJECT, *path])))
+    return [environ[name] for name in sorted(found) if name in environ]

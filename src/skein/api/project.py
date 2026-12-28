@@ -11,9 +11,11 @@ from pathlib import Path
 from typing import Any, Self
 
 from skein.api.fetching import flow_of, run_states
+from skein.api.flow_secrets import declared_secrets
 from skein.api.naming import now_at
 from skein.api.stores import Inside, Stores
 from skein.env.config import DriverBinding, ExecutorInstance, load_config
+from skein.env.masking import Masker
 from skein.env.resolve import ResolvedEnv, resolve_env
 from skein.env.settings import Resolved
 from skein.executors.base import BaseExecutor
@@ -85,6 +87,21 @@ class Project(Stores):
         self.registry = Registry(self.config, self.root, self.origin)
         if self.project_settings is not None:
             self.registry.problems += self.project_settings.problems
+        self._mask_problems()
+
+    def _mask_problems(self) -> None:
+        """A problem may hold the text of an error that the code of a driver, a service or
+        a step raised while it was imported."""
+        problems = self.registry.problems
+        if not problems:
+            return
+        try:
+            environ: Mapping[str, str] = self.environment
+        except (OSError, ValueError):  # the env file cannot be read; a command says so later
+            environ = os.environ
+        settings, project = self.settings, self.project_settings
+        mask = Masker(declared_secrets(self.registry, environ, settings, project)).mask
+        problems[:] = [dataclasses.replace(one, message=mask(one.message)) for one in problems]
 
     def copy_of(self, data: Mapping[str, Any]) -> Self:
         """This project as the one in which the run of this `run.json` started: itself, or with

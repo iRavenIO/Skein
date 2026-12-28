@@ -1,9 +1,9 @@
 """The data behind list, describe and catalog."""
 
-import json
 from collections.abc import Mapping
 from typing import Any
 
+from skein.look.screen import json_text
 from skein.model.definitions import DriverDef, StepDef
 from skein.registry.sources import StepSources
 from skein.sdk.using import contracts_for
@@ -70,7 +70,7 @@ def _order(entry: dict[str, Any]) -> tuple[int, str, str]:
 
 
 def catalog_json(entries: list[dict[str, Any]]) -> str:
-    return json.dumps(entries, indent=2, ensure_ascii=False) + "\n"
+    return json_text(entries, indent=2, ensure_ascii=False) + "\n"
 
 
 def catalog_markdown(entries: list[dict[str, Any]]) -> str:

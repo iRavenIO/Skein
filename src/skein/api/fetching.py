@@ -41,7 +41,8 @@ def _there(sk: Project) -> set[str]:
     try:
         if (remote := sk.remote_root()) is None:
             return set()
-        keys = [key.split("/") for key in remote.list("")]
+        with sk.asking():
+            keys = [key.split("/") for key in remote.list("")]
     except StoreError as error:
         raise sk.store_error(error) from None
     return {parts[0] for parts in keys if len(parts) == 2 and parts[1] == "run.json"}
@@ -58,7 +59,8 @@ def run_states(sk: Project) -> Iterator[tuple[str, dict[str, Any]]]:
         if remote is not None and run_id in there and (data or {}).get("status") not in FINAL:
             key = f"{run_id}/run.json"
             try:
-                newer = _state(partial(remote.get, key))
+                with sk.asking(run_id):
+                    newer = _state(partial(remote.get, key))
             except StoreError as error:
                 raise sk.store_error(error) from None
             if data is None or (newer is not None and _finished(newer) >= _finished(data)):
@@ -90,9 +92,10 @@ def refresh(sk: Project, run_id: str) -> Path:
     if sk.store_access() is None:
         return folder
     try:
-        store = sk.open_run(run_id)
-        if isinstance(store, MirroredStore):
-            _refresh(store)
+        with sk.asking(run_id):
+            store = sk.open_run(run_id)
+            if isinstance(store, MirroredStore):
+                _refresh(store)
     except StoreError as error:
         if not (folder / "run.json").is_file():
             raise sk.store_error(error) from None
