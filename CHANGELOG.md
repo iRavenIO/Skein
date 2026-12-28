@@ -10,7 +10,7 @@ The first public tag of this repository is `0.11.0`.
 
 ### Fixed
 
-- On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works.
+- On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works. On every version, an option can stand inside a list: `skein lint a --json b` works.
 
 ### Security
 

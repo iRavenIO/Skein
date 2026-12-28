@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from skein.cli.arguments import parser_of
+from skein.look.parser import Parser
 
 PARSER = parser_of(lambda names: {})
 
@@ -49,7 +50,12 @@ def test_an_option_can_stand_in_each_place(name: str) -> None:
     actions = [one for one in COMMANDS[name]._actions if one.dest != "help"]
     options = [one for one in actions if one.option_strings]
     needed = [part for one in options if one.required for part in forms(one)[0]]
-    arguments = [word(one) for one in actions if not one.option_strings]
+    arguments = [
+        word(one)
+        for one in actions
+        if not one.option_strings
+        for _ in range(2 if one.nargs in ("*", "+") else 1)
+    ]
     least = sum(one.nargs not in ("?", "*") for one in actions if not one.option_strings)
     for count in range(least, len(arguments) + 1):
         given = arguments[:count]
@@ -76,6 +82,11 @@ def test_an_option_can_stand_in_each_place(name: str) -> None:
         ("runs summary --json a b", {"action": "summary", "ids": ["a", "b"]}),
         ("runs summary --flow f --flow=g a", {"ids": ["a"], "flow": "g"}),
         ("migrate with --root r folder", {"what": "with", "project": "folder", "root": "r"}),
+        ("lint a --json b", {"folder": ["a", "b"], "json": True}),
+        ("docs a --out o b", {"folder": ["a", "b"], "out": "o"}),
+        ("runs summary a --json b", {"ids": ["a", "b"], "json": True}),
+        ("lint a --json -- b", {"folder": ["a", "b"], "json": True}),
+        ("lint a --json b -- -c --", {"folder": ["a", "b", "-c", "--"], "json": True}),
         ("part start --input a=1 f --input=b=-2", {"flow": "f", "input": ["a=1", "b=-2"]}),
     ],
 )
@@ -91,6 +102,8 @@ def test_what_a_line_with_an_option_inside_says(line: str, values: dict[str, Any
         ("show last 4 --json 5", "5"),
         ("config a --json b", "b"),
         ("resume a --force b", "b"),
+        ("lint a --nope b", "--nope b"),
+        ("runs summary a --json b --nope", "b --nope"),
     ],
 )
 def test_a_word_that_no_command_takes_is_refused(
@@ -101,3 +114,17 @@ def test_a_word_that_no_command_takes_is_refused(
     assert end.value.code == 2
     shown = capsys.readouterr().err
     assert shown.startswith(f"skein: error: unrecognized arguments: {refused}\n")
+
+
+def test_a_word_after_an_option_is_read_like_the_others(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parser = Parser(prog="skein")
+    parser.add_argument("numbers", nargs="+", type=int, choices=(1, 2))
+    parser.add_argument("--flag", action="store_true")
+    assert parser.parse_args(["1", "--flag", "2"]).numbers == [1, 2]
+    for word in ("3", "x"):
+        with pytest.raises(SystemExit) as end:
+            parser.parse_args(["1", "--flag", word])
+        assert end.value.code == 2
+        assert capsys.readouterr().err.startswith("skein: error: argument numbers: invalid ")
