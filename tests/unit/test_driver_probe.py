@@ -61,6 +61,33 @@ class NamedImpl(PlaceImpl):
         return [ProbeRow("cut", True, 0.1, detail=self.excerpt(said, 10))]
 
 
+class Keyed(Driver):
+    env = ["PLACE_KEY:secret"]
+
+    @capability(read_only=True)
+    def where(self) -> str:
+        """The address in use."""
+        raise NotImplementedError
+
+
+class KeyedImpl(Keyed):
+    def where(self) -> str:
+        return "here"
+
+    def probe(self) -> list[ProbeRow]:
+        key = os.environ.get("PLACE_KEY") or os.environ["OTHER_KEY"]
+        if os.environ.get("PLACE_FAILS"):
+            raise RuntimeError(f"broken with {key}")
+        print(f"got {key}")
+        assert self.log is not None
+        self.log.info("asked with %s", key)
+        return [
+            ProbeRow(f"name {key}", True, 0.1, f"kind {key}", f"whole {key}"),
+            ProbeRow("json", True, 0.1, detail=json.dumps({"sent": key})),
+            ProbeRow("cut", True, 0.1, detail=self.excerpt("." * 8 + key + " and more", 10)),
+        ]
+
+
 class PlainImpl(Place):
     def where(self) -> str:
         return "here"
@@ -74,6 +101,9 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         '[drivers.other]\nextends = "place"\n'
         f'[drivers.named]\nuse = "{__name__}:NamedImpl"\n'
         f'[drivers.plain]\nuse = "{__name__}:PlainImpl"\n'
+        f'[drivers.keyed]\nuse = "{__name__}:KeyedImpl"\n'
+        f'[drivers.moved]\nuse = "{__name__}:KeyedImpl"\n'
+        'env = { PLACE_KEY = "OTHER_KEY" }\n'
     )
     (tmp_path / "flows").mkdir()
     monkeypatch.setenv("SKEIN_DRIVERS__PLACE__TOKEN", SECRET)
@@ -164,3 +194,53 @@ def test_an_excerpt_in_a_probe_knows_the_secret_variables(
     monkeypatch.setenv("PLACE_PASS", "pass-of-the-place-31d8")
     assert main(["config", "named", "--probe", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["probe"][0]["detail"] == "..........."
+
+
+# Has characters that JSON escapes.
+KEYED = 'made-up "key" \\ 77'
+
+
+@pytest.mark.parametrize(
+    ("address", "variables"),
+    [
+        ("keyed", ["PLACE_KEY"]),
+        ("moved", ["PLACE_KEY"]),  # the name that the contract declares
+        ("moved", ["OTHER_KEY"]),  # the name that `env` of the binding gives
+    ],
+)
+@pytest.mark.parametrize("options", [[], ["--json"]])
+def test_a_probe_knows_the_secret_variables_of_the_contract(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    address: str,
+    variables: list[str],
+    options: list[str],
+) -> None:
+    for variable in variables:
+        monkeypatch.setenv(variable, KEYED)
+    assert main(["config", address, "--probe", *options]) == 0
+    out, err = capsys.readouterr()
+    assert "made-up" not in out + err
+    assert err.splitlines() == ["got ***", "info: asked with ***"]
+    if options:
+        rows = json.loads(out)["probe"]
+        assert [rows[0][part] for part in ("name", "error_kind", "detail")] == [
+            "name ***",
+            "kind ***",
+            "whole ***",
+        ]
+        assert json.loads(rows[1]["detail"]) == {"sent": "***"}
+        assert rows[2]["detail"] == "..........."
+    else:
+        assert "whole ***" in out and '{"sent": "***"}' in out
+
+
+def test_the_error_of_a_probe_has_no_secret_variable_of_the_contract(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PLACE_KEY", KEYED)
+    monkeypatch.setenv("PLACE_FAILS", "yes")
+    assert main(["config", "keyed", "--probe"]) == 2
+    err = capsys.readouterr().err
+    assert "broken with ***" in err and "made-up" not in err

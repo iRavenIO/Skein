@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import traceback
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from skein.env.masking import Masker
 from skein.registry.settings import resolve_binding
+from skein.registry.variables import secret_variables
 from skein.sdk.driver import Driver, DriverStore, ProbeRow
 from skein.sdk.settings import Settings, build_settings
 from skein.worker.context import Metrics
@@ -36,8 +38,16 @@ def probe(project: Planning, address: str) -> list[ProbeRow]:
     if found.problems:
         raise ValueError("; ".join(problem.message for problem in found.problems))
     secrets = {path: environment[variable] for path, variable in found.secret_env.items()}
-    named = [environment[name] for name, secret in found.variables.items() if secret]
-    masker = Masker([*secrets.values(), *named])
+    contract, env_map = registry.contracts.get(name), registry.config.drivers[name].env_map
+    held = secret_variables(found, contract.env if contract is not None else ())
+    held += [env_map[variable] for variable in held if variable in env_map]
+    # The driver reads `os.environ`, which can differ from the environment of the project.
+    masker = Masker(
+        source[variable]
+        for source in (environment, os.environ)
+        for variable in held
+        if variable in source
+    )
     mask = masker.mask
     said = io.StringIO()  # what the driver prints and logs, shown masked on standard error
     with tempfile.TemporaryDirectory() as folder:

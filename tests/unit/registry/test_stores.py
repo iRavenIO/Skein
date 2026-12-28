@@ -1,5 +1,6 @@
 """Store plugins and their settings (docs/18 · Store packages)."""
 
+import os
 import warnings
 from collections.abc import Mapping
 from pathlib import Path
@@ -166,3 +167,36 @@ def test_a_store_that_cannot_be_opened(tmp_path: Path, monkeypatch: pytest.Monke
         store_access(sk.registry, environ, url="box://b").open(environ)
     with pytest.raises(StoreError, match="no installed package offers it"):
         store_access(sk.registry, environ, url="nope://b").open(environ)
+
+
+KEPT = DRIVER.replace(
+    '''    """Objects."""
+''',
+    '''    """Objects."""
+
+    env = ["BOX_KEY:secret", "BOX_REGION"]
+''',
+)
+
+
+@pytest.mark.parametrize("variable", ["BOX_KEY", "OTHER_KEY"])
+def test_an_error_of_the_store_has_no_secret_variable_of_its_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    class Telling(Store):
+        def open(self, url: str, settings: Mapping[str, Any]) -> RemoteRoot:
+            raise RuntimeError(f"refused {os.environ[variable]} in made-up-region")
+
+    register(monkeypatch, Telling)
+    moved = "" if variable == "BOX_KEY" else 'env = { BOX_KEY = "OTHER_KEY" }\n'
+    (tmp_path / "kept.py").write_text(KEPT)
+    (tmp_path / "skein.toml").write_text(
+        '[store]\nurl = "box://bucket"\n[drivers.box]\nuse = "kept:Files"\n' + moved
+    )
+    monkeypatch.setenv("SKEIN_DRIVERS__BOX__KEY", "made-up-setting-12")
+    monkeypatch.setenv("BOX_REGION", "made-up-region")
+    monkeypatch.setenv(variable, "made-up-value-77")
+    sk = Skein(tmp_path)
+    [problem] = sk.store_problems()
+    assert "refused *** in made-up-region" in problem.message
+    assert "made-up-value-77" not in str(sk.store_error(StoreError("got made-up-value-77")))

@@ -44,6 +44,7 @@ from skein.registry import Registry
 from skein.registry.remote import Remote
 from skein.registry.secrets import config_value, secrets_of
 from skein.registry.settings import default_capture
+from skein.registry.variables import secret_variables
 from skein.sdk.contract import step_hash
 from skein.sdk.driver import map_strings
 from skein.sdk.loading import PROJECT_MODULE
@@ -636,15 +637,12 @@ class EngineRuntime:
                 named[variable] = named.get(variable, False) or secret
             for variable in resolved.secret_env.values():
                 env[variable] = variable
-                secret_names.append(variable)
             for declared in contract.env:
                 original = declared.split(":")[0]
                 env[original] = binding.env_map.get(original, original)
-                if declared.endswith(":secret"):
-                    secret_names.append(original)
+            secret_names += secret_variables(resolved, contract.env)
         for_drivers = [variable for variable in named if variable not in env]
         env.update({variable: variable for variable in for_drivers})
-        secret_names += [variable for variable, secret in named.items() if secret]
 
         def files(value: Any) -> None:
             if isinstance(value, dict):
