@@ -8,6 +8,10 @@ The first public tag of this repository is `0.11.0`.
 
 - Drivers have `self.excerpt(text, limit=300)`: it masks secrets, then shortens the text, for an error or a log line ([docs/08](docs/08-drivers.md#text-of-a-service-in-a-message)).
 
+### Fixed
+
+- On Python 3.11, an option can stand between two arguments, as on 3.12 and 3.13: `skein show last --json 4` works.
+
 ### Security
 
 - A secret is masked in JSON that is nested in JSON, up to four deep, with `ensure_ascii` on or off.
