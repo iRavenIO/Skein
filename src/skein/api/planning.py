@@ -227,7 +227,9 @@ class Planning(Configuring):
                         )
                     )
         problems += together_problems(self, built)
-        problems += check_tracing(self)
+        wrong, unchecked = check_tracing(self)
+        problems += wrong
+        warnings.update(dict.fromkeys(unchecked))
         if strict:
             problems += check_step_imports(self.source_files())
         return problems, list(warnings)

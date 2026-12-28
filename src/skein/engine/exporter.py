@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -17,6 +18,52 @@ from skein.storage.store import DirectoryStore
 
 END_WAIT_S = 10.0  # the longest that the engine waits for the last spans
 REPORT = "tracing.json"  # in the run folder: what was sent, and the last fault
+CHECK_WAIT_S = 10.0  # the longest wait for what a tracer says about its settings
+
+
+def check_settings(
+    use: str, settings: Mapping[str, Any], environ: Mapping[str, str], folder: str | Path
+) -> tuple[list[str], str]:
+    """What `problems` of the tracer says, asked in a process of its own, and why it could not
+    be asked. The settings go through a pipe."""
+    command = [sys.executable, "-m", "skein.tracing", "--check", use]
+    try:
+        given = (json.dumps(settings) + "\n").encode()
+        process = subprocess.Popen(
+            command,
+            cwd=folder,
+            env=_environ(environ),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except (OSError, TypeError, ValueError) as error:
+        return [], f"the check did not start: {type(error).__name__}"
+    try:
+        answer, _ = process.communicate(given, CHECK_WAIT_S)
+    except subprocess.TimeoutExpired:
+        return [], f"no answer within {CHECK_WAIT_S:g} s"
+    finally:
+        # Also what the tracer has started itself.
+        with suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
+        for pipe in (process.stdin, process.stdout):
+            if pipe is not None:
+                with suppress(OSError):
+                    pipe.close()
+        process.wait()
+    try:
+        return [str(text) for text in json.loads(answer)], ""
+    except ValueError:
+        status = process.returncode
+        return [f"it cannot check its settings: its process ended with status {status}"], ""
+
+
+def _environ(environ: Mapping[str, str]) -> dict[str, str]:
+    """The environment of a process of tracing, which has this package on its path."""
+    paths = [environ.get("PYTHONPATH", ""), str(Path(__file__).resolve().parents[2])]
+    return {**environ, "PYTHONPATH": os.pathsep.join(path for path in paths if path)}
 
 
 class Exporter:
@@ -29,8 +76,7 @@ class Exporter:
         self, given: Mapping[str, Any], environ: Mapping[str, str], folder: str | Path
     ) -> None:
         """Start the process in `folder`. A run never fails for it."""
-        paths = [environ.get("PYTHONPATH", ""), str(Path(__file__).resolve().parents[2])]
-        env = {**environ, "PYTHONPATH": os.pathsep.join(path for path in paths if path)}
+        env = _environ(environ)
         run = self.store.root.name
         command = [sys.executable, "-m", "skein.tracing", "--store", self.store.url, "--run", run]
         try:

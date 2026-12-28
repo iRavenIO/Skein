@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from skein.cli import main
+from skein.engine import exporter
 
 STEP = '''from skein import Result, then
 
@@ -17,7 +18,16 @@ def say(ctx, x):
     return Result()
 '''
 
-TRACER = """from skein import Settings, setting
+TRACER = """import os
+import sys
+import time
+
+from skein import Settings, setting
+
+
+class Mute(Exception):
+    def __str__(self):
+        raise RuntimeError
 
 
 class Remote:
@@ -33,6 +43,19 @@ class Remote:
 
     def problems(self, settings):
         endpoint, token = settings["endpoint"], settings.get("token", "")
+        if endpoint == "never":
+            while True:
+                time.sleep(1)
+        if endpoint == "exit":
+            sys.exit(9)
+        if endpoint == "gone":
+            os._exit(9)
+        if endpoint == "mute":
+            raise Mute()
+        if endpoint == "prints":
+            print(token)
+            print(token, file=sys.stderr, flush=True)
+            os.write(1, token.encode())
         if endpoint == "boom":
             raise KeyError(token)
         if endpoint == "text":
@@ -40,6 +63,20 @@ class Remote:
         if endpoint.startswith("http://"):
             return []
         return [f"endpoint {endpoint!r} is not an address,\\nsent with {token!r}"]
+
+
+class Property(Remote):
+    @property
+    def problems(self):
+        raise LookupError("a faulty property")
+
+
+class Without:
+    name = "remote"
+    Config = Remote.Config
+
+    def export(self, spans, settings):
+        pass
 """
 
 TOKEN = "made-up-token-123"
@@ -60,8 +97,15 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.syspath_prepend(str(package))
     monkeypatch.setenv("PYTHONPATH", str(package))
     monkeypatch.delenv("SKEIN_SERVICES__TRACING__TOKEN", raising=False)
+    # No answer may be lost to a busy machine.
+    monkeypatch.setattr(exporter, "CHECK_WAIT_S", 600.0)
     monkeypatch.chdir(project)
     return project
+
+
+def installed(root: Path, name: str) -> None:
+    info = root.parent / "package/remote_tracer-1.dist-info"
+    (info / "entry_points.txt").write_text(f"[skein.tracers]\nremote = remote_tracer:{name}\n")
 
 
 def traced(root: Path, endpoint: str, more: str = "") -> None:
@@ -112,6 +156,12 @@ def test_a_secret_is_masked(
         "me:made-up-password@localhost:4318",
         "ftp://made-up-password@localhost",
         "localhost:4318?key=made-up-password&n=1",
+        "ftp://me:made-up/password@h",
+        "ftp://me:made-up#password@h",
+        "ftp://me:made-up?password@h",
+        "http:/me:made-up-password@h",
+        "ftp://h?made-up-password",
+        "ftp://h/#token=made-up-password",
     ],
 )
 def test_what_an_address_holds_is_masked(
@@ -119,7 +169,7 @@ def test_what_an_address_holds_is_masked(
 ) -> None:
     traced(root, endpoint)
     (said,) = checked(capsys, 2)
-    assert "***" in said and "made-up-password" not in said
+    assert "***" in said and "made-up" not in said and "password" not in said
 
 
 @pytest.mark.parametrize(
@@ -161,3 +211,82 @@ def test_run_warns_before_the_first_step_and_goes_on(
     assert TOKEN not in written
     (log,) = root.rglob("skein.log")
     assert "is not an address" in log.read_text() and TOKEN not in log.read_text()
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "said"),
+    [
+        ("exit", "SystemExit: 9"),
+        ("gone", "its process ended with status 9"),
+        ("mute", "it cannot check its settings: Mute"),
+    ],
+)
+def test_a_method_that_ends_wrong(
+    endpoint: str,
+    said: str,
+    root: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+    traced(root, endpoint)
+    (found,) = checked(capsys, 2)
+    assert said in found
+    assert main(["run", "flows/f.skein"]) == 0
+    assert said in capsys.readouterr().out
+
+
+def test_a_property_that_raises(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+    installed(root, "Property")
+    traced(root, "localhost:4318")
+    (found,) = checked(capsys, 2)
+    assert found.endswith("it cannot check its settings: LookupError: a faulty property")
+    assert main(["run", "flows/f.skein"]) == 0
+
+
+def test_a_method_that_never_ends(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(exporter, "CHECK_WAIT_S", 0.5)
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+    traced(root, "never")
+    assert main(["check", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)["problems"]
+    said = "its settings could not be checked: no answer within 0.5 s"
+    assert {p["severity"] for p in found} == {"warning"}
+    assert any(said in p["message"] for p in found)
+    assert main(["run", "flows/f.skein"]) == 0
+    assert said in capsys.readouterr().out
+
+
+def test_what_it_prints_is_thrown_away(
+    root: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+    traced(root, "prints")
+    assert main(["check", "--json"]) == 2
+    captured = capfd.readouterr()
+    assert json.loads(captured.out)["ok"] is False
+    assert TOKEN not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("use", ["", "Without"])
+def test_no_process_without_the_method(
+    use: str, root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SKEIN_SERVICES__TRACING__TOKEN", TOKEN)
+
+    def started(*args: object) -> None:
+        raise AssertionError("a process for the check")
+
+    monkeypatch.setattr("skein.api.tracing.check_settings", started)
+    if use:
+        installed(root, use)
+        traced(root, "localhost:4318")
+    else:
+        (root / "skein.toml").write_text("")
+    assert checked(capsys, 0) == []
+    assert main(["run", "flows/f.skein"]) == 0

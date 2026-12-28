@@ -280,7 +280,8 @@ class Span:
 - The text of an exception is masked and stands in the run log.
 - The class may have `problems(self, settings) -> list[str]`: what is wrong with these settings and can be known before a run, such as an address without `http://`. An empty list means nothing. `skein check` reports each text as a problem at `[tracing]` and ends with 2. `skein run` prints them in one line of warning before the first step, goes on, and keeps its exit status.
 - `problems` gets the values of `Config`, secrets too, and no `run_dir`. A secret without a value is not in them: say nothing about it. It is not called while the settings themselves have another problem. It sends nothing and does not wait for the network.
-- Every text is masked, with the password and the query values of an address. An error inside `problems` is a problem of the tracer, without a traceback. A tracer without the method works as before; the interface stays 1.
+- `problems` runs in a process of its own, which gets the settings through a pipe, and what it prints is thrown away. Anything but a list of texts, also an error or `sys.exit`, is the problem "it cannot check its settings: …". After 10 s the process is stopped: `skein check` then warns that it could not check, which is no problem, and `skein run` says so and goes on.
+- Every text is masked. In an address that is all before the last `@`, the query and the fragment. A tracer without the method works as before; the interface stays 1.
 
 Raise `SpansLost` only for an answer that would be the same the next time, such as a backend that took a part of the batch, or refused it as wrong or too large. For a backend that is away or busy, raise anything else:
 

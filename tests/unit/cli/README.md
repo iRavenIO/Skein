@@ -21,6 +21,7 @@ The `skein` command line: the output of `check`, `plan`, `run`, `runs`, `scope`,
 | `test_run_json.py` | `skein run --json` output for a passed run, a failed or refused run, and a run folder. |
 | `test_run_tail.py` | A run is named by the end of its id too. |
 | `test_runs_summary.py` | The rows of `skein runs summary`, and the error for wrong use. |
+| `test_tracer_problems.py` | What a tracer says about its settings in `check` and `run`: masked, and also when its method is faulty. |
 
 ## Test
 
