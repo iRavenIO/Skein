@@ -119,10 +119,15 @@ def test_timeout_kills_the_whole_group(project: Skein) -> None:
     _, job, executor = prepared(project, "hang with a child")
     job = dataclasses.replace(job, timeout_s=1.5)
     handle = executor.submit(job)
+    pid = Path(project.root) / "child.pid"
+    deadline = time.monotonic() + 30
+    while not (pid.exists() and pid.read_text()):
+        assert time.monotonic() < deadline, "the worker does not start"
+        time.sleep(0.05)
     started = time.monotonic()
     result = executor.wait(handle)
     assert result.reason == "timeout" and time.monotonic() - started < 30
-    child = int((Path(project.root) / "child.pid").read_text())
+    child = int(pid.read_text())
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and _alive(child):
         time.sleep(0.05)
