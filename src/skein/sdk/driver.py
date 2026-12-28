@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, TypeVar, cast, get_type_hints
 
-from skein.env.masking import Masker
+from skein.env.masking import MASK, Masker
 from skein.model.definitions import CapabilityDef, DriverDef
 from skein.model.result import DRIVER_KINDS
 from skein.model.settings import GROUP, SettingDef
@@ -370,9 +370,9 @@ class Driver:
         made = self.__dict__.setdefault("_made_secrets", [])
         if value in made:
             return
-        made.append(value)
         if self.hide_secret is not None:
             self.hide_secret(value)
+        made.append(value)  # only now: another call may rely on it being masked
 
     def hide_with(self, hide: Callable[[str], None]) -> None:
         """For the worker: give `hide` the secrets made so far, and every later one."""
@@ -384,18 +384,24 @@ class Driver:
         """A text to show, such as the answer of a service in an error: every secret is
         replaced with `***` first, and only then is the text shortened. The result has at
         most `limit` characters, and `...` after them when the text goes on. In a job every
-        secret that the job masks is replaced; outside a job the secret settings of this
-        driver and what `self.secret` was given."""
+        secret that the job masks is replaced, and also the secrets of this driver: its
+        secret settings and what `self.secret` was given. Outside a job only those."""
         if not isinstance(text, str):
             raise TypeError(f"excerpt() takes a str, not {type(text).__name__}")
         if limit < 0:
             raise ValueError("the limit of an excerpt cannot be negative")
-        if self.job_excerpt is not None:
-            return self.job_excerpt(text, limit)
-        own = list(self.__dict__.get("_made_secrets", ()))
         if self.config is not None:
-            own += _secret_texts(self.config, self.settings())
-        return Masker(own).excerpt(text, limit)
+            # An object with a `config` of its own may hold secrets that the job was not told.
+            for value in _secret_texts(self.config, self.settings()):
+                self.secret(value)
+        own = self.__dict__.get("_made_secrets", ())
+        if self.job_excerpt is None:
+            return Masker(own).excerpt(text, limit)
+        # The job's masker has the secrets of this driver too, so one pass finds them all.
+        # Without a way to tell it, two passes could leave half of a secret: show nothing.
+        if self.hide_secret is None and own and Masker(own).mask(text) != text:
+            return self.job_excerpt(MASK, limit)
+        return self.job_excerpt(text, limit)
 
     def usage(
         self,

@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 
-from skein import Driver
+from skein import Driver, Settings, setting
 from skein.model.job import StepJob
 from skein.sdk.contract import step_hash
 from skein.sdk.fakes import fake
@@ -394,3 +394,54 @@ def test_an_excerpt_in_a_job_knows_the_secrets_of_the_job(project: Path, fast: b
     )
     assert driver.job_excerpt is None
     assert "of-the-step" in driver.shown[-1] and MADE not in driver.shown[-1]
+
+
+# Each begins inside the other's end: two passes would leave half of one of them.
+JOBS, OWNS = "job-secret-AAAA-shared", "shared-BBBB-own-secret"
+
+
+@pytest.mark.parametrize("given_to_the_job", ["excerpt", "mask", "no hide"])
+def test_an_excerpt_masks_the_config_of_an_object_that_the_job_does_not_know(
+    project: Path, given_to_the_job: str
+) -> None:
+    from skein.env.masking import Masker
+
+    class Keyed(Settings):
+        key: str = setting(secret=True)
+
+    (project / "excerpt_steps.py").write_text(EXCERPTING)
+    cls: Any = load_symbol("excerpt_steps:show", project)
+    base: Any = load_symbol("excerpt_steps:Excerpting", project)
+
+    class Own(base):  # type: ignore[misc]
+        Config = Keyed
+
+    driver: Any = Own()
+    driver.config = Keyed(key=OWNS)
+    masker = Masker([JOBS])
+    joined = JOBS + OWNS.removeprefix("shared")
+    text = f"{'.' * 17}{joined} {OWNS} {JOBS} and more"
+    given = job(
+        project,
+        step="work",
+        params={"text": text, "made": MADE},
+        drivers={"answers": {"use": "unused", "capabilities": ["show"]}},
+    )
+    given = dataclasses.replace(
+        given, step="excerpt_steps:show", step_hash=step_hash(cls.to_def()), env={}
+    )
+    result = execute(
+        given,
+        project,
+        DirectoryStore(project / "run"),
+        {"answers": driver},
+        mask=masker.mask,
+        hide=None if given_to_the_job == "no hide" else masker.add,
+        excerpt=masker.excerpt if given_to_the_job == "excerpt" else None,
+        step_class=cls,
+    )
+    assert result.code == 0, result.message
+    for shown in driver.shown:
+        assert set(shown.removesuffix("...")) <= set(".* and more")
+    expected = "***" if given_to_the_job == "no hide" else f"{'.' * 17}*** *** *** and"
+    assert driver.shown[-1].startswith(expected)

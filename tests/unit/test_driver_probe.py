@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,15 @@ class PlaceImpl(Place):
         ]
 
 
+class NamedImpl(PlaceImpl):
+    class Config(PlaceImpl.Config):
+        given: list[str] = setting([], variables=True)
+
+    def probe(self) -> list[ProbeRow]:
+        said = "." * 8 + os.environ["PLACE_PASS"] + " and more"
+        return [ProbeRow("cut", True, 0.1, detail=self.excerpt(said, 10))]
+
+
 class PlainImpl(Place):
     def where(self) -> str:
         return "here"
@@ -62,6 +72,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "[skein]\n"
         f'[drivers.place]\nuse = "{__name__}:PlaceImpl"\n'
         '[drivers.other]\nextends = "place"\n'
+        f'[drivers.named]\nuse = "{__name__}:NamedImpl"\n'
         f'[drivers.plain]\nuse = "{__name__}:PlainImpl"\n'
     )
     (tmp_path / "flows").mkdir()
@@ -141,3 +152,15 @@ def test_a_token_the_driver_made_is_masked(
     assert main(["config", "place", "--probe"]) == 0
     out, err = capsys.readouterr()
     assert MADE not in out + err and "sent ***" in out and "got ***" in err
+
+
+def test_an_excerpt_in_a_probe_knows_the_secret_variables(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = project / "config" / "drivers"
+    folder.mkdir(parents=True)
+    (folder / "named.yaml").write_text("given: ['PLACE_PASS:secret']\n")
+    monkeypatch.setenv("SKEIN_DRIVERS__NAMED__TOKEN", SECRET)
+    monkeypatch.setenv("PLACE_PASS", "pass-of-the-place-31d8")
+    assert main(["config", "named", "--probe", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["probe"][0]["detail"] == "..........."

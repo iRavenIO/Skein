@@ -45,6 +45,7 @@ What was added since 0.9.0. A package that needs one of these depends on that ve
 | 0.11.0 | `Skein.parts` with `Parts` and `Part`; `skein part`; `[ci] together` in `skein.toml` | [a run in parts](21-run-controls.md#a-run-in-parts-skein-part) |
 | 0.11.0 | `skein.testing.parts_conformance` | [testing](12-testing.md#a-run-in-parts) |
 | 0.11.0 | `skein.look.command`: a command of `skein` as the person can run it | [command packages](11-config-cli-api.md#the-look-of-the-output) |
+| 0.11.3 | `Driver.excerpt` | [drivers](08-drivers.md#text-of-a-service-in-a-message) |
 
 ### What needs a new interface number
 

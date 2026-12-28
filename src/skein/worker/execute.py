@@ -151,6 +151,8 @@ def _drivers(
         driver.store = DriverStore(path, mask)
         if hide is not None:
             driver.hide_with(hide)
+        else:
+            driver.hide_secret = None  # not the masker of an earlier job
         driver.job_excerpt = excerpt  # an object serves several jobs: set it each time
         _configure(driver, binding, name, environ)
         settings = binding.get("settings", {})
@@ -214,6 +216,7 @@ def execute(
     values it sees are the ones `mask` was built from. `hide` adds to what
     `mask` replaces, for a secret that a driver makes. `excerpt` is `Masker.excerpt` of the
     same masker, for `Driver.excerpt`; without it a driver masks with `mask`, then cuts.
+    Without `hide`, a text with a secret that only the driver knows is shown as `***`.
     A line with `ONCE` first asks the record of its key. `step_class` is the step when the
     caller has it, else the job says where it is."""
 
