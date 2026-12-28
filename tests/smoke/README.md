@@ -12,7 +12,7 @@ Run the real CLI with the local executor and real worker processes. They cover w
 | `test_cli_run.py` | Exit statuses, folders and inputs of `skein run`. |
 | `test_config.py` | `skein config` and `skein list drivers` as a process. |
 | `test_example_outputs.py` | Every output that the root README and the READMEs of the examples show is that of a real run. |
-| `test_job_cost_flat.py` | A job costs the same in a run of 400 passes as in a run of one. |
+| `test_job_cost_flat.py` | A job costs the same in a run of 400 passes as in a run of one. It has the marker `speed`: only `make speed` runs it. |
 | `test_masking.py` | Secrets are masked in logs and outputs. |
 | `test_portable_job.py` | A job is self-contained. |
 | `test_processes.py` | Timeouts, crashes and undeclared environment variables. |

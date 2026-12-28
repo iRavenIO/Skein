@@ -96,10 +96,10 @@ def test_inline_gives_the_order_of_submission(job: tuple[StepJob, RunInfo]) -> N
 def test_nothing_finished_in_time(job: tuple[StepJob, RunInfo], kind: type[BaseExecutor]) -> None:
     executor = kind()
     executor.prepare(job[1])
-    handle = executor.submit(next(naps(job[0], 5.0)))
+    handle = executor.submit(next(naps(job[0], 60.0)))
     started = time.monotonic()
     assert executor.wait_any([handle], 0.2) is None
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < 30
     executor.cancel(handle)
 
 

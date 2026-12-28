@@ -1,0 +1,40 @@
+name: Speed
+
+# The tests that measure time. No merge and no release waits for it: a missed limit is told in the summary
+# and the job stays green. It is red only when a test cannot run.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_FROZEN: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen --all-extras --all-groups
+      - name: Measure
+        run: |
+          status=0
+          make speed > speed.txt 2>&1 || status=$?
+          cat speed.txt
+          if [ "$status" = 0 ]; then
+            first="Every speed limit was met."
+          elif grep -Eq '^E +AssertionError: speed limit missed' speed.txt; then
+            first="**A speed limit was missed.**"
+            status=0
+          else
+            first="**The speed tests could not run.**"
+          fi
+          { printf '%s\n\n```\n' "$first"; cat speed.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

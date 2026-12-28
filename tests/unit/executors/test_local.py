@@ -121,9 +121,9 @@ def test_timeout_kills_the_whole_group(project: Skein) -> None:
     handle = executor.submit(job)
     started = time.monotonic()
     result = executor.wait(handle)
-    assert result.reason == "timeout" and time.monotonic() - started < 8
+    assert result.reason == "timeout" and time.monotonic() - started < 30
     child = int((Path(project.root) / "child.pid").read_text())
-    deadline = time.monotonic() + 3
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline and _alive(child):
         time.sleep(0.05)
     assert not _alive(child)

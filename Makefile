@@ -1,4 +1,4 @@
-.PHONY: check fmt
+.PHONY: check speed fmt
 
 check:
 	uv run ruff check .
@@ -7,6 +7,9 @@ check:
 	uv run mypy tests
 	uv run lint-imports
 	uv run pytest -q
+
+speed:
+	uv run pytest -q -m speed -rfEP
 
 fmt:
 	uv run ruff format .

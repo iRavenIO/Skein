@@ -31,7 +31,7 @@ uv run pytest tests/features -q
 uv run pytest tests/smoke -q
 ```
 
-`make check` runs them all with the other checks.
+`make check` runs them all with the other checks, except the tests with the marker `speed`. `make speed` runs those.
 
 ## Dependencies
 
@@ -43,6 +43,7 @@ uv run pytest tests/smoke -q
 - A bug fix starts with a test that fails on the current code.
 - Never weaken or delete a test to make it pass.
 - The marker `smoke` is for tests that run the real CLI and subprocesses.
+- The marker `speed` is for tests that measure time.
 
 ## Test
 

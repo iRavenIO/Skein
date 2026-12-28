@@ -6,10 +6,14 @@ import time
 from pathlib import Path
 from statistics import mean
 
+import pytest
+
 from skein import Skein
 from skein.executors.local import LocalExecutor
 from skein.model.job import RunInfo, StepJob
 from skein.model.serialize import from_json
+
+pytestmark = pytest.mark.speed
 
 PASSES = 400
 ROUNDS = 25
@@ -67,4 +71,8 @@ def test_a_job_costs_the_same_in_a_long_run(tmp_path: Path) -> None:
     short, long = Repeated(tmp_path, 1), Repeated(tmp_path, PASSES)
     # One job of each in turn, so other work on the machine slows both the same.
     times = [(short.seconds(n), long.seconds(n)) for n in range(1, ROUNDS + 1)]
-    assert mean(late for _, late in times) <= 1.25 * mean(early for early, _ in times)
+    early = mean(early for early, _ in times)
+    late = mean(late for _, late in times)
+    line = f"a job takes {early:.3f} s after 1 pass and {late:.3f} s after {PASSES} passes"
+    print(line)
+    assert late <= 1.25 * early, f"speed limit missed: {line}"

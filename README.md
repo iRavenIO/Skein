@@ -195,7 +195,7 @@ uv sync
 make check
 ```
 
-`make check` runs the linter, the type checks and every test. It needs no network.
+`make check` runs the linter, the type checks and every test except the speed test, which `make speed` runs. It needs no network.
 
 ## Status
 
