@@ -50,12 +50,33 @@ class Parser(argparse.ArgumentParser):
         self, actions: Sequence[argparse.Action], arg_strings_pattern: str
     ) -> list[int]:
         """How many words each argument takes. Before an option, one that would take none waits
-        for the words after it, as from Python 3.12: on 3.11 it would count as empty."""
+        for the words after it, as Python 3.12.7 does: on 3.11 it would count as empty."""
         counts: list[int] = super()._match_arguments_partial(actions, arg_strings_pattern)
         if arg_strings_pattern[sum(counts) :].startswith("O"):
             while counts and not counts[-1]:
                 counts.pop()
         return counts
+
+    def parse_known_args(  # type: ignore[override]
+        self, args: Sequence[str] | None = None, namespace: argparse.Namespace | None = None
+    ) -> tuple[argparse.Namespace, list[str]]:
+        """A list that an option splits gets the words after the option too."""
+        found, extras = super().parse_known_args(args, namespace)
+        named = [one for one in self._actions if not one.option_strings]
+        if not extras or not named or named[-1].nargs not in ("*", "+"):
+            return found, extras
+        end = extras.index("--") if "--" in extras else len(extras)
+        if any(word.startswith("-") for word in extras[:end]):
+            return found, extras
+        more: list[Any] = []
+        try:
+            for word in [*extras[:end], *extras[end + 1 :]]:
+                more.append(self._get_value(named[-1], word))
+                self._check_value(named[-1], more[-1])
+        except argparse.ArgumentError as mistake:
+            self.error(str(mistake))
+        setattr(found, named[-1].dest, [*getattr(found, named[-1].dest), *more])
+        return found, []
 
     def add_color(self, default: str = argparse.SUPPRESS) -> None:
         """`--color`, unless a command package has an option of this name."""
