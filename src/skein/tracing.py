@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -28,6 +29,8 @@ from skein.worker.remote import open_remote
 BATCH = 100  # the most spans of one export
 EVERY_S = 1.0  # how long a span waits for others
 POLL_S = 0.2  # how often the journal is read
+CHECK_TEXTS = 20  # of what a tracer says about its settings
+CHECK_CHARS = 300  # of one such text
 FIRST_WAIT_S, MOST_WAIT_S = 0.5, 30.0  # between two tries of a failed export
 LAST_S = 8.0  # how long the last spans are tried after the end of the run
 AHEAD = 10 * BATCH  # with so many spans that wait, the journal is not read further
@@ -180,10 +183,23 @@ def said(error: BaseException) -> str:
         return type(error).__name__
 
 
+def end_with_the_parent() -> None:
+    """Kill this process and what it has started when the pipe on stdin ends."""
+    while os.read(0, 4096):
+        pass
+    if os.getpgrp() == os.getpid():
+        os.killpg(0, signal.SIGKILL)  # this process too, maybe not at once
+    else:
+        os._exit(1)
+
+
 def check_settings(use: str) -> None:
     """Answer what `problems` of the tracer says about the settings on stdin, and end. What the
-    tracer writes itself goes nowhere."""
+    tracer writes itself goes nowhere. The answer is masked before it is cut, so no part of a
+    secret is left at a cut."""
     given = json.loads(sys.stdin.readline())
+    threading.Thread(target=end_with_the_parent, daemon=True).start()
+    mask = Masker(given["secrets"])
     answer = os.fdopen(os.dup(1), "w")
     nowhere = os.open(os.devnull, os.O_WRONLY)
     os.dup2(nowhere, 1)
@@ -192,13 +208,15 @@ def check_settings(use: str) -> None:
         tracer, reason = load_tracer(use)
         if tracer is None:
             raise RuntimeError(reason)
-        texts = getattr(tracer, "problems")(given)  # noqa: B009, not part of `Tracer`
+        texts = getattr(tracer, "problems")(given["settings"])  # noqa: B009, not in `Tracer`
         if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
             raise TypeError("problems must give a list of texts")
-        written = json.dumps(texts)
+        kept = [mask.excerpt(text, CHECK_CHARS) for text in texts[:CHECK_TEXTS]]
+        if len(texts) > CHECK_TEXTS:
+            kept.append(f"and {len(texts) - CHECK_TEXTS} more")
     except BaseException as error:  # also `sys.exit`
-        written = json.dumps([f"it cannot check its settings: {said(error)}"])
-    answer.write(written)
+        kept = [mask.excerpt(f"it cannot check its settings: {said(error)}", CHECK_CHARS)]
+    answer.write(json.dumps(kept))
     answer.flush()
     os._exit(0)
 
