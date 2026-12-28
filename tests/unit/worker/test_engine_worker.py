@@ -11,10 +11,12 @@ import pytest
 
 from skein import Skein
 from skein.api import engine_worker
+from skein.model.result import Result
 from skein.model.stores import StoreError
 from skein.storage.mirror import SETTINGS_VARIABLE, StoreSettings
 from skein.testing.stores import MemoryRoot
 from skein.worker import __main__ as worker
+from skein.worker import remote, snapshot
 
 DRIVER = '''from skein import Driver, capability
 
@@ -105,3 +107,44 @@ def test_a_worker_that_cannot_open_the_store_says_no_secret(
     assert worker.main([*args, "--job", "abc123/steps/0001-x/attempt-1"]) == 2
     said = "".join(capsys.readouterr())
     assert "refused *** and ***" in said and "made-up" not in said
+
+
+def test_settings_of_the_store_that_are_not_json_give_the_short_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _refusing(monkeypatch)
+    monkeypatch.setenv(SETTINGS_VARIABLE, "{")
+    args = ["--project", str(tmp_path), "--store", "box://bucket", "--access", "sync"]
+    assert worker.main([*args, "--job", "abc123/steps/0001-x/attempt-1"]) == 2
+    said = "".join(capsys.readouterr())
+    assert "cannot read the job" in said and "Traceback" not in said
+
+
+def test_a_result_that_cannot_be_written_back_says_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, value in _refusing(monkeypatch).items():
+        monkeypatch.setenv(name, value)
+
+    def push() -> None:
+        raise StoreError("refused made-up-setting-12 and made-up-value-77")
+
+    run = SimpleNamespace(
+        job=SimpleNamespace(env={}, secret_names=[]),
+        store=SimpleNamespace(root=tmp_path / "run", shared=None),
+        project=None,
+        folder=tmp_path,
+        logdir="steps/0001-x/attempt-1",
+        push=push,
+        close=lambda: None,
+    )
+    monkeypatch.setattr(remote, "SyncRun", lambda *args: run)
+    monkeypatch.setattr(remote, "is_engine", lambda job: True)
+    monkeypatch.setattr(remote, "run_engine", lambda *args: Result(0))
+    monkeypatch.setattr(worker, "is_service", lambda job: False)
+    monkeypatch.setattr(snapshot, "refused", lambda job, environ: None)
+    args = ["--project", str(tmp_path), "--store", "box://bucket", "--access", "sync"]
+    assert worker.main([*args, "--job", "abc123/steps/0001-x/attempt-1"]) == 3
+    said = "".join(capsys.readouterr())
+    assert "cannot be written to the store: refused *** and ***" in said
+    assert "made-up" not in said
