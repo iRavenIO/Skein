@@ -4,7 +4,7 @@ Variables of a binding)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Container, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -14,6 +14,14 @@ from skein.model.plan import Problem
 from skein.model.settings import SettingDef, leaves
 
 _ENTRY = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(:secret)?")
+
+
+def secret_variables(found: Resolved, declared: Iterable[str]) -> list[str]:
+    """The variables of a binding that hold a secret, for the masker of its job and of its probe:
+    those of its secret settings, those `declared` by its contract and those its settings name."""
+    contract = (entry.removesuffix(":secret") for entry in declared if entry.endswith(":secret"))
+    named = (name for name, secret in found.variables.items() if secret)
+    return list(dict.fromkeys([*found.secret_env.values(), *contract, *named]))
 
 
 def with_variables(

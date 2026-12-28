@@ -13,22 +13,26 @@ from skein.model.settings import with_secrets
 from skein.model.stores import RemoteRoot, StoreError
 from skein.registry import Registry
 from skein.registry.settings import resolve_binding
+from skein.registry.variables import secret_variables
 from skein.sdk.stores import load_store, scheme_of
 
 
 @dataclass(frozen=True)
 class StoreAccess:
     """How a store is opened. `settings` holds no secret: `secret_env` names, for the path of
-    each secret setting, the variable that has its value."""
+    each secret setting, the variable that has its value. `held` names every variable of the
+    binding that holds a secret, those that its contract declares too."""
 
     url: str
     settings: dict[str, Any] = field(default_factory=dict)
     secret_env: dict[str, str] = field(default_factory=dict)
     problems: tuple[Problem, ...] = ()
+    held: tuple[str, ...] = ()
 
     def secrets(self, environ: Mapping[str, str]) -> list[str]:
         """The secret values, to be masked."""
-        return [environ[name] for name in self.secret_env.values() if name in environ]
+        names = dict.fromkeys([*self.secret_env.values(), *self.held])
+        return [environ[name] for name in names if name in environ]
 
     def open(self, environ: Mapping[str, str]) -> RemoteRoot:
         """The opened store. `StoreError` when there is no plugin or the plugin fails."""
@@ -67,4 +71,7 @@ def store_access(
         )
         return StoreAccess(where, problems=(problem,))
     found = resolve_binding(registry, name, environ, overrides)
-    return StoreAccess(where, found.values, found.secret_env, found.problems)
+    contract, env_map = registry.contracts.get(name), config.drivers[name].env_map
+    held = secret_variables(found, contract.env if contract is not None else ())
+    held += [env_map[variable] for variable in held if variable in env_map]
+    return StoreAccess(where, found.values, found.secret_env, found.problems, tuple(held))
