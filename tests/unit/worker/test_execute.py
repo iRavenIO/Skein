@@ -445,3 +445,38 @@ def test_an_excerpt_masks_the_config_of_an_object_that_the_job_does_not_know(
         assert set(shown.removesuffix("...")) <= set(".* and more")
     expected = "***" if given_to_the_job == "no hide" else f"{'.' * 17}*** *** *** and"
     assert driver.shown[-1].startswith(expected)
+
+
+HALF = """
+from skein import Driver, Result, capability, then
+
+class Halves(Driver):
+    @capability(read_only=True)
+    def ask(self) -> str: ...
+
+class Half(Halves):
+    def ask(self) -> str:
+        self.usage(model="made-up \\ud800")
+        return "an answer \\ud800"
+
+@then("ask for half", drivers={"halves": ["ask"]})
+def ask(ctx):
+    \"\"\"Ask a service that answers with half a surrogate pair.\"\"\"
+    ctx.drivers.halves.ask()
+    return Result(0)
+"""
+
+
+def test_half_a_surrogate_pair_in_a_call_does_not_fail_the_step(project: Path) -> None:
+    (project / "half_steps.py").write_text(HALF)
+    cls: Any = load_symbol("half_steps:ask", project)
+    driver: Any = cast(type[Driver], load_symbol("half_steps:Half", project))()
+    given = job(project, step="work", drivers={"halves": {"use": "u", "capabilities": ["ask"]}})
+    given = dataclasses.replace(
+        given, step="half_steps:ask", step_hash=step_hash(cls.to_def()), params={}, env={}
+    )
+    store = DirectoryStore(project / "run")
+    result = execute(given, project, store, {"halves": driver}, step_class=cls)
+    assert result.code == 0, result.message
+    (path,) = (project / "run").rglob("calls.jsonl")
+    assert json.loads(path.read_text(encoding="utf-8"))["extra"]["model"] == "made-up \\ud800"

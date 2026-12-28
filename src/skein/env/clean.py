@@ -14,12 +14,15 @@ TURNS = r"\u202a-\u202e\u2066-\u2069"  # the signs that turn the direction of wr
 _SPACE = re.compile(rf"[\s\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff{TURNS}]+")
 # What a person does not see, or sees only as a gap between lines: the control and format
 # characters of Unicode, its line ends and surrogates. A secret is searched for without them.
-_UNSEEN = re.compile(
-    r"[\x00-\x1f\x7f-\x9f\xad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e"
-    r"\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ud800-\udfff\ufeff\ufff9-\ufffb"
-    r"\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a"
-    r"\U000e0001\U000e0020-\U000e007f]+"
+_NOT_BLANK = (
+    r"\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891"
+    r"\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ud800-\udfff\ufeff"
+    r"\ufff9-\ufffb\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3"
+    r"\U0001d173-\U0001d17a\U000e0001\U000e0020-\U000e007f"
 )
+_UNSEEN = re.compile(rf"[\t\n\r{_NOT_BLANK}]+")
+# The same, but tabs and line ends stay: a secret may hold them.
+_UNSEEN_BUT_BLANKS = re.compile(f"[{_NOT_BLANK}]+")
 
 
 def clean(text: str) -> str:
@@ -34,9 +37,13 @@ def encodable(text: str) -> str:
 
 
 def views(text: str) -> Iterator[tuple[str, list[int]]]:
-    """The text without what is unseen, and the text as `clean` shows it, each when it is not
-    the text itself. With each view comes, for each of its characters, the place in the text."""
-    for pattern, instead in ((_UNSEEN, ""), (_SPACE, " ")):
+    """The text without what is unseen, also with its tabs and line ends kept, and the text as
+    `clean` shows it, each when it is not the text itself. With each view comes, for each of its
+    characters, the place in the text."""
+    patterns = [(_UNSEEN, ""), (_SPACE, " ")]
+    if "\t" in text or "\n" in text or "\r" in text:
+        patterns.insert(1, (_UNSEEN_BUT_BLANKS, ""))
+    for pattern, instead in patterns:
         parts: list[str] = []
         places: list[int] = []
         done = 0

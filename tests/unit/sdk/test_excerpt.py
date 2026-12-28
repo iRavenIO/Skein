@@ -10,6 +10,7 @@ import pytest
 from skein import Driver
 from skein.env.clean import clean
 from skein.env.masking import MASK, Masker, shorten
+from skein.sdk.driver import _own_masker
 from skein.sdk.settings import Settings, build_settings, setting
 
 SECRET = 'Zq9"/<key> ß\\tail\nsecond-line-of-it'
@@ -253,3 +254,19 @@ def test_a_part_of_a_long_text_with_cut_secrets_gives_what_the_whole_gives(seed:
         whole = masker.excerpt(text, 10**9)
         assert secret not in whole and not set(whole) & set(FOREIGN) - {" "}
         assert masker.excerpt(text, limit) == shorten(whole, limit)
+
+
+@pytest.mark.parametrize("secret", ["made\tup-value", "made\nup-value", "made\r\nup-value"])
+def test_a_secret_with_a_tab_or_new_line_that_is_cut_is_masked(secret: str) -> None:
+    cut = secret.replace("value", "va\x00lue")
+    assert Masker([secret]).excerpt(f"got {cut} here", 100) == "got *** here"
+
+
+def test_outside_a_job_the_masker_is_kept_until_the_secrets_change() -> None:
+    driver = own_driver()
+    _own_masker.cache_clear()
+    driver.excerpt("one")
+    driver.excerpt("two")
+    assert _own_masker.cache_info().misses <= 1
+    driver.secret("made-later-77")
+    assert driver.excerpt("is made-later-77") == "is ***"

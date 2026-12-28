@@ -112,7 +112,8 @@ class CallLog:
             self._changed = self._changed or not read_only
             if error is not None:
                 self._errors.append(error)
-            append_bytes(self.store, self.path, line.encode())
+            # A half of a surrogate pair cannot be written: it becomes `\udc80` in the file.
+            append_bytes(self.store, self.path, line.encode("utf-8", "backslashreplace"))
 
     def _capture(
         self, binding: str, span_id: str, call: OpenCall, error: BaseException | None

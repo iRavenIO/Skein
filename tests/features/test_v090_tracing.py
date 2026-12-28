@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from skein import Skein
-from skein.api import Run
+from skein.api import Run, running
 from skein.cli import main
 from skein.engine import exporter
 from skein.model.controls import Stop
@@ -533,3 +533,21 @@ def test_the_exporter_ends_with_its_engine(project: Any) -> None:
     )
     assert ended.returncode == 0
     assert {span["kind"] for span in sent(paused)} == {"retry", "call", "attempt", "line"}
+
+
+def test_the_tracer_gets_no_form_of_the_masker(
+    project: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project('[tracing]\nuse = "file"\n')
+    steps = (root / "steps/s.py").read_text()
+    (root / "steps/s.py").write_text(
+        steps.replace('"value": str})\ndef ask', '"value": str}, env=["KEY:secret"])\ndef ask')
+    )
+    secret = 'made"up\\value'
+    monkeypatch.setenv("KEY", secret)
+    given: list[str] = []
+    monkeypatch.setattr(running, "start_tracing", lambda sk, rt, state, texts: given.extend(texts))
+    run(root)
+    assert secret in given
+    # Written twice in JSON is a form that the tracer makes itself.
+    assert json.dumps(json.dumps(secret)[1:-1])[1:-1] not in given
