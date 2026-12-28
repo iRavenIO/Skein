@@ -5,6 +5,7 @@ passes its own `_is_terminal`, which tests replace."""
 import argparse
 import contextlib
 import json
+import sys
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -343,6 +344,9 @@ def _show(args: argparse.Namespace) -> int:
     except ValueError as error:
         refused(error, "skein show")
         return 2
+    if shown.unreached:
+        said = "the run store did not answer; this is what this computer has"
+        emit(f"skein show: {said}", file=sys.stderr)
     if args.json:
         print(json_text(shown.json(), indent=2, ensure_ascii=False))
     elif look.out().person:

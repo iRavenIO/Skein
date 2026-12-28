@@ -114,16 +114,16 @@ def declared_secrets(
         service = resolve_service(registry, name, environ, overrides)
         found.update(variable for variable, secret in service.variables.items() if secret)
     prefixes = tuple(f"{env_name(address)}__" for address in unknown)
-    unsure.extend(
-        (variable, variable.rpartition("__")[2])
-        for variable in environ
-        if variable.startswith(prefixes)
-    )
     found.update(
         variable
         for variable, key in unsure
-        if _tells_secret(variable.rpartition("__")[2], key, environ.get(variable, ""))
+        if _tells_secret(variable, key, environ.get(variable, ""))
     )
+    for variable in environ:
+        for prefix in prefixes:
+            after = variable.removeprefix(prefix)  # without the name of the binding
+            if after != variable and _tells_secret(after, after, environ[variable]):
+                found.add(variable)
     for step in registry.sources.all():
         found.update(e.removesuffix(":secret") for e in step.env if e.endswith(":secret"))
     for driver in registry.installed.values():
@@ -137,7 +137,8 @@ def declared_secrets(
 
 
 _SECRET_NAME = re.compile(
-    r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|(^|_)(PASS|PWD|AUTH|DSN))($|_|\d)",
+    r"((KEY|TOKEN|SECRET)S?|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|CREDS|BEARER"
+    r"|(^|_)(PASS|PWD|AUTH|DSN))($|_|\d)",
     re.IGNORECASE,
 )
 _USER_IN_URL = re.compile(r"://[^/\s]*@")

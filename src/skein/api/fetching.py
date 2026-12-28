@@ -83,11 +83,12 @@ def _finished(data: dict[str, Any]) -> str:
     return str(data.get("finished") or "")
 
 
-def refresh(sk: Project, run_id: str) -> Path:
+def refresh(sk: Project, run_id: str, unreached: list[Exception] | None = None) -> Path:
     """Bring what the store has of a run and the local folder has not: its state, its journal,
     its context and the records of its steps, without the files that the steps made. A run that
     an engine on this machine works on is newer here, and stays. When the store does not answer,
-    what is here is all there is; `ValueError` when that is nothing. Returns the local folder."""
+    what is here is all there is, and the error goes into `unreached`; `ValueError` when that is
+    nothing. Returns the local folder."""
     folder = sk.runs_dir() / run_id
     if sk.store_access() is None:
         return folder
@@ -99,6 +100,8 @@ def refresh(sk: Project, run_id: str) -> Path:
     except StoreError as error:
         if not (folder / "run.json").is_file():
             raise sk.store_error(error) from None
+        if unreached is not None:
+            unreached.append(error)
     return folder
 
 

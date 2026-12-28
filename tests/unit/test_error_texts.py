@@ -3,6 +3,7 @@ catalog."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 from collections.abc import Mapping, Sequence
@@ -12,12 +13,14 @@ from typing import Any
 
 import pytest
 
-from skein import Skein
+from skein import Skein, tracing
 from skein.cli import main
 from skein.registry.catalog import catalog_json
 from skein.registry.stores import StoreAccess
 from skein.sdk.triggers import ProjectInfo, StartLine
+from skein.storage.mirror import StoreSettings
 from skein.testing.stores import MemoryRoot, MemoryStore
+from skein.worker.__main__ import main as worker
 
 URL = "memory://errors"
 SECRET = "made-up-secret-7Q"
@@ -367,3 +370,87 @@ def test_once_that_stops_in_the_first_record(
     text = said(capsys)
     assert f"{found['hash']} may be changed in part" in text, text
     assert "cannot be read" not in text and SECRET not in text
+
+
+@pytest.mark.parametrize(("method", "status"), [("get", 2), ("list", 2), ("put", 3)])
+def test_a_worker_that_syncs_says_that_the_store_failed(
+    remote: MemoryRoot,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    method: str,
+    status: int,
+) -> None:
+    run = Skein(".").run("flows/f.skein")
+    assert run.status == "passed", run.explain()
+    held = StoreSettings({}, {"token": "SKEIN_DRIVERS__BOX__TOKEN"}).env()
+    for name, value in held.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(MemoryRoot, method, broken)
+    job = f"{run.id}/steps/0001-first/attempt-1"
+    words = ["--store", URL, "--access", "sync", "--job", job, "--project", "."]
+    assert worker(words) == status
+    text = said(capfd)
+    assert "refused with ***" in text and SECRET not in text and "Traceback" not in text
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "SKEIN_DRIVERS__API__AUTH__VALUE",
+        "SKEIN_DRIVERS__API__API_KEYS",
+        "SKEIN_DRIVERS__API__TOKENS",
+        "SKEIN_DRIVERS__API__SECRETS__FIRST",
+        "SKEIN_DRIVERS__API__PASSPHRASE",
+        "SKEIN_DRIVERS__API__CREDS",
+        "SKEIN_DRIVERS__API__BEARER",
+    ],
+)
+def test_every_part_of_a_variable_name_can_tell_of_a_secret(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variable: str,
+) -> None:
+    module = f"apis_{variable}"
+    project(tmp_path, monkeypatch, f'[drivers.api]\nuse = "{module}:Api"\n', "FLOW: f\n")
+    (tmp_path / f"{module}.py").write_text(
+        f'import os\n\nraise RuntimeError("<" + os.environ["{variable}"] + ">")\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(variable, "shortword")
+    assert main(["check", "--json"]) == 2
+    text = said(capsys)
+    assert "<***>" in text and "shortword" not in text, text
+
+
+@pytest.mark.parametrize("method", ["get", "list"])
+def test_show_says_that_the_store_did_not_answer(
+    remote: MemoryRoot,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    method: str,
+) -> None:
+    run = Skein(".").run("flows/f.skein")
+    assert run.status == "passed", run.explain()
+    assert main(["show", str(run.id), "--json"]) == 0
+    before = capsys.readouterr()
+    assert before.err == ""
+    monkeypatch.setattr(MemoryRoot, method, broken)
+    assert main(["show", str(run.id), "--json"]) == 0
+    after = capsys.readouterr()
+    assert after.out == before.out
+    assert after.err.count("\n") == 1 and "did not answer" in after.err and SECRET not in after.err
+
+
+def test_the_tracer_process_shows_no_traceback_of_a_store(
+    remote: MemoryRoot,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    given = {"secrets": [SECRET], "folder": str(tmp_path / "run")}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(given) + "\n"))
+    monkeypatch.setattr(MemoryStore, "open", broken)
+    assert tracing.main(["--store", URL, "--run", "r"]) == 1
+    text = said(capsys)
+    assert "refused with ***" in text and SECRET not in text

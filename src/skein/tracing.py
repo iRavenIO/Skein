@@ -20,6 +20,7 @@ from typing import Any
 
 from skein.env.masking import Masker
 from skein.model.spans import Span
+from skein.model.stores import StoreError
 from skein.sdk.tracers import SpansLost, Tracer, load_tracer
 from skein.storage.mirror import MirroredStore, StoreSettings
 from skein.storage.spans import SpanReader, TracedRun, read_plan
@@ -239,7 +240,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         ended.set()
 
     threading.Thread(target=watch, daemon=True).start()
-    done = export_run(args.store, args.run, given, ended)
+    try:
+        done = export_run(args.store, args.run, given, ended)
+    except StoreError as error:  # the traceback would show what the store raised
+        print(f"skein tracing: {Masker(given['secrets']).mask(str(error))}", file=sys.stderr)
+        return 1
     # A thread that the tracer left behind does not keep the process.
     sys.stdout.flush()
     os._exit(0 if done else 1)

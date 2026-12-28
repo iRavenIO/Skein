@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -82,12 +82,15 @@ def show(
         if found is None:
             raise ValueError(f"no runs in {sk.runs_dir()}")
         run_id = found
+    unreached: list[Exception] = []
     try:
-        folder = refresh(sk, run_id)
+        folder = refresh(sk, run_id, unreached)
     except JournalError as error:  # to show a run, what is here will do
         folder = sk.runs_dir() / run_id
         if not (folder / "run.json").is_file():
             raise sk.store_error(error) from None
+        if isinstance(error.__cause__, StoreError):
+            unreached.append(error)
     if not (folder / "run.json").is_file():
         raise ValueError(f"no run {run_id!r} in {sk.runs_dir()}")
     line: int | None = None
@@ -99,7 +102,8 @@ def show(
             line = resolved[0]
         away = "" if sk.store_access() is None else f"{sk.store_url.rstrip('/')}/{run_id}"
         stored = partial(_stored, sk, run_id)
-        return read_run(folder, line, pass_, step_files(sk, folder), away, stored)
+        shown = read_run(folder, line, pass_, step_files(sk, folder), away, stored)
+        return replace(shown, unreached=bool(unreached))
     except (OSError, KeyError) as error:
         raise ValueError(f"run {run_id} cannot be read: {error}") from None
 
