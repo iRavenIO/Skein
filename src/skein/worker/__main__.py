@@ -145,7 +145,11 @@ def _encoded(result: Result) -> bytes:
 
 def _without_store_secrets(error: Exception) -> str:
     """The text of an error that may come from the store, before any job is known."""
-    return Masker(remote.store_values(os.environ)).mask(str(error))
+    try:
+        values = remote.store_values(os.environ)
+    except ValueError:  # the settings of the store are not JSON: that is the error
+        values = []
+    return Masker(values).mask(str(error))
 
 
 def _direct(args: argparse.Namespace, project: Path) -> int:
