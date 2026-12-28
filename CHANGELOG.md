@@ -23,6 +23,11 @@ The first public tag of this repository is `0.11.0`.
 - Control characters in the text of a service no longer reach the terminal. `Driver.excerpt` gives one line without them, and masks a secret that they cut in two. The commands show them in a visible form, such as `\x1b`, or as a space. What a step prints and the files of a run keep them ([docs/10](docs/10-security.md#control-characters)).
 - `--json` also escapes DEL, C1, U+2028, U+2029, the signs that turn the direction of writing and half a surrogate pair.
 - Half a surrogate pair in the message of an error no longer ends the job without an answer.
+- `Skein.triggers()` masks secrets in the errors and problems of a trigger writer.
+- Secrets are masked in the problem of a driver, a service or a step that raises while it is imported: those of the project that are known, and the variables of its bindings.
+- When a store plugin raises something else than `StoreError`, `runs`, `show`, `export` and `once` give a short masked error with its type and place. For a run that is on this machine, the masked traceback is in its `skein.log`.
+- `skein once done` and `skein once forget` that stop halfway say which records they changed.
+- `skein catalog --format json` escapes control characters, as `--json` does.
 - The probe of a driver and the errors of the run store mask the secret variables that the driver contract declares.
 - `skein once` and the `Skein` methods for the records of `ONCE` give a short, masked error when the run store refuses a request.
 - The engine on another instance masks the secret variables of the store's driver contract in the errors of the run store.

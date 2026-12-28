@@ -15,6 +15,7 @@ from skein.api.results import (
 from skein.api.resuming import Resuming
 from skein.api.texts import flow_path
 from skein.api.triggers import TriggerFiles, trigger_files
+from skein.env.masking import Masker
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.model.protocols import Executor
@@ -41,9 +42,24 @@ class Skein(Resuming):
         """Where the records of `ONCE` are. A request that the store refuses is the `ValueError`
         of every command that reads the store, with the secrets masked."""
         try:
-            yield self.once_records_place()
+            with self.asking():
+                try:
+                    yield self.once_records_place()
+                except once.Halted as error:
+                    raise self._halted(error) from None
         except StoreError as error:
             raise self.store_error(error) from None
+
+    def _halted(self, error: once.Halted) -> ValueError:
+        """What `forget` or `done` had changed when it stopped, and why it stopped."""
+        cause = error.__cause__
+        text = Masker(self.store_secrets()).mask(str(cause))
+        what = "forgot" if error.action == "forget" else "set to done"
+        return ValueError(
+            f"{what} {len(error.made)} of {error.named} records ({', '.join(error.made)}), "
+            f"then stopped: {type(cause).__name__}: {text}; the one it stopped at may be changed "
+            "in part (skein once list)"
+        )
 
     def once_records(self, flow: str | None = None) -> list[dict[str, Any]]:
         """The records of `ONCE` in the run store, the oldest first, or those of the flow with

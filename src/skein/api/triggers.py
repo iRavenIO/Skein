@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from skein.api.flow_secrets import flow_secrets
+from skein.api.flow_secrets import declared_secrets, flow_secrets
 from skein.api.last import start_params
 from skein.api.planning import Planning
+from skein.env.masking import Masker
 from skein.model.plan import BoundLine, Problem
 from skein.planner.checks import MISSING_INPUT
 from skein.sdk.triggers import EVERY_ID, ProjectInfo, StartLine, load_triggers
@@ -83,10 +85,23 @@ def trigger_files(sk: Planning, names: Collection[str] | None = None) -> Trigger
     return TriggerFiles(
         dict(sorted(files.items())),
         tuple(start for start, _ in refused),
-        tuple(problems),
+        tuple(_masked(sk, starts, problems)),
         {name: accepted[name] for name in asked if name in accepted},
         tuple(start for start, _ in starts),
     )
+
+
+def _masked(
+    sk: Planning, starts: list[tuple[StartLine, BoundLine]], problems: list[Problem]
+) -> list[Problem]:
+    """The problems without a secret in what a writer raised or gave."""
+    if not problems:
+        return problems
+    environ = sk.environment
+    known = declared_secrets(sk.registry, environ, sk.settings, sk.project_settings)
+    known += [environ[name] for start, _ in starts for name in start.secrets if name in environ]
+    mask = Masker(known).mask
+    return [replace(problem, message=mask(problem.message)) for problem in problems]
 
 
 def _starts(sk: Planning, problems: list[Problem]) -> list[tuple[StartLine, BoundLine]]:
