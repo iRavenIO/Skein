@@ -6,11 +6,14 @@ quiet: bold for what matters, dim for the rest, colour only on the word of a sta
 
 Much of what is shown comes from others: the error of a server, a file name, a value. `one_line`
 takes the control characters out of such a text, and each function here and in `say` calls it.
-`Screen.write` lets only the codes of `STYLES` through, whatever it is given."""
+`Screen.write` lets only the codes of `STYLES` through, whatever it is given. Where a program
+reads, it writes a control character in a visible form; `write_codes` writes a text as it is. A
+command writes with `emit` and `json_text` where it does not write on a `Screen`."""
 
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import sys
@@ -18,7 +21,7 @@ import unicodedata
 import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TextIO
+from typing import Any, TextIO
 
 from skein.look.command import command as as_started
 from skein.look.command import in_ci
@@ -75,6 +78,12 @@ SHELL = re.compile(r"^(?:<[\w -]+>(?= --|$)|\]>=|[^;|&$`()\\<>])*+[;|&$`()\\<>]"
 BREAKS = "/_-.,:"  # a word that is longer than its line goes on behind one of these
 # A word as a shell reads it: a space in quotes or behind a backslash does not end it.
 WORD = r"""(?:\$'(?:\\.|[^'\\])*'|\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^ '"\\])+"""
+# Words of some languages and joined emoji need these two, so they stay in a text.
+JOINERS = "\u200c\u200d"
+_TURNS = r"\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff"
+# What moves the cursor, hides a text or turns its direction. A line end and a tab stay.
+_HIDDEN = re.compile(rf"[\x00-\x08\x0b-\x1f\x7f-\x9f{_TURNS}]")
+_IN_JSON = re.compile(rf"[\x7f-\x9f{_TURNS}]")  # what `json.dumps` leaves as it is
 
 Part = tuple[int, int]  # where a part of a text begins and ends
 
@@ -195,8 +204,9 @@ class Screen:
         return self.paint(word, STATES.get(word))
 
     def write(self, text: str = "") -> None:
-        """One line, or several. For a person only with the codes of `STYLES`."""
-        write_codes(self, only_styles(text) if self.person else text)
+        """One line, or several. For a person only with the codes of `STYLES`; for a program
+        with each control character in a visible form."""
+        write_codes(self, only_styles(text) if self.person else visible(text))
 
     def gap(self) -> None:
         """For a person: one empty line before the next group, unless it is there already or
@@ -357,7 +367,8 @@ def err() -> Screen:
 
 
 def write_codes(screen: Screen, text: str) -> None:
-    """Write a text as it is. Only for text of the core itself, such as the mark of a section."""
+    """Write a text as it is. Only for text of the core itself, such as the mark of a section,
+    and for what a step prints where a program reads it."""
     if screen.person:
         if text and _above(screen.stream) == "group":
             screen.stream.write("\n")
@@ -379,14 +390,40 @@ def columns_of(text: str) -> int:
     if text.isascii():
         return len(text)
     return sum(
-        0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1
+        0
+        if unicodedata.combining(c) or c in JOINERS
+        else 2
+        if unicodedata.east_asian_width(c) in "WF"
+        else 1
         for c in text
     )
 
 
 def one_line(text: str) -> str:
     """The text without line ends and other control characters: a value cannot move the cursor."""
-    return "".join(c if c.isprintable() else " " for c in text)
+    return "".join(c if c.isprintable() or c in JOINERS else " " for c in text)
+
+
+def visible(text: str) -> str:
+    """The text with its lines, and with each other control character as `\\x1b` or `\\u202e`."""
+
+    def written(found: re.Match[str]) -> str:
+        char, code = found[0], ord(found[0])
+        named = {"\r": "\\r"}.get(char)
+        return named or (f"\\x{code:02x}" if code < 256 else f"\\u{code:04x}")
+
+    return _HIDDEN.sub(written, text.replace("\r\n", "\n"))
+
+
+def emit(text: str = "", *, end: str = "\n", file: TextIO | None = None) -> None:
+    """`print` for a line of a command: a text of others cannot reach the terminal in it."""
+    print(visible(text), end=end, file=file)
+
+
+def json_text(data: Any, **options: Any) -> str:
+    """`json.dumps` that also escapes what it would leave: DEL, C1, U+2028, U+2029, the signs of
+    direction and half a surrogate pair. They stand in strings only, so no value changes."""
+    return _IN_JSON.sub(lambda found: f"\\u{ord(found[0]):04x}", json.dumps(data, **options))
 
 
 def fold(text: str, room: int) -> list[str]:

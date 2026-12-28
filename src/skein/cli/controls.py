@@ -18,6 +18,7 @@ from skein.cli.reasons import refused
 from skein.look.codes import FAILURES
 from skein.look.failures import UNKNOWN
 from skein.look.say import Next, below, done, ended
+from skein.look.screen import emit, json_text
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.storage.journal import MAIN
@@ -48,7 +49,7 @@ def _after_stop(
     asked = False
     while run.stopped is not None and stop is not None and asking and is_terminal():
         if not look.out().person:  # else the view of the run has the line
-            print(_line_row(run, run.stopped, sk))
+            emit(_line_row(run, run.stopped, sk))
         answer = _answer(read)
         while answer == "s":
             _show_line(run, run.stopped, sk)
@@ -142,13 +143,13 @@ def _answer(read: Callable[[str], str]) -> str:
         try:
             answer = read(question(screen) + " ").strip().lower()
         except (EOFError, KeyboardInterrupt):
-            print()
+            emit()
             screen.end_group()
             return "q"
         screen.end_group()  # the question and its answer
         if answer in ("", "c", "s", "q"):
             return answer
-        print("answer with Enter, c, s or q")
+        emit("answer with Enter, c, s or q")
 
 
 def _line_row(run: Run, stopped: dict[str, Any], sk: Skein | None = None) -> str:
@@ -197,7 +198,7 @@ def _show_line(run: Run, stopped: dict[str, Any], sk: Skein) -> None:
         with contextlib.suppress(ValueError):
             views.show(sk.show(run.id, str(stopped["line"])), LOG_LINES)
             return
-    print(_line_text(run, stopped, sk))
+    emit(_line_text(run, stopped, sk))
 
 
 def _line_text(run: Run, stopped: dict[str, Any], sk: Skein | None = None) -> str:
@@ -343,11 +344,11 @@ def _show(args: argparse.Namespace) -> int:
         refused(error, "skein show")
         return 2
     if args.json:
-        print(json.dumps(shown.json(), indent=2, ensure_ascii=False))
+        print(json_text(shown.json(), indent=2, ensure_ascii=False))
     elif look.out().person:
         views.show(shown, 0 if args.log else LOG_LINES)
     else:
-        print(shown.text(0 if args.log else LOG_LINES), end="")
+        emit(shown.text(0 if args.log else LOG_LINES), end="")
     return 0
 
 

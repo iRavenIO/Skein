@@ -45,7 +45,7 @@ from skein.look.command import started
 from skein.look.failures import AGAIN, UNKNOWN
 from skein.look.parser import color_in
 from skein.look.say import done
-from skein.look.screen import COLORS, is_terminal, one_line, set_color
+from skein.look.screen import COLORS, emit, is_terminal, json_text, one_line, set_color
 from skein.model.controls import Stop
 from skein.model.plan import Problem
 from skein.registry.catalog import catalog_json, catalog_markdown
@@ -86,7 +86,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         status = _run_flows(args, parser, done)
     if done:
         data = {"exit_status": status, "runs": done} if args.all else done[0]
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+        print(json_text(data, indent=2, ensure_ascii=False))
     return status
 
 
@@ -383,7 +383,7 @@ def _of_project(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         elif look.out().person:
             views.catalog(entries)
         else:
-            print(catalog_markdown(entries), end="")
+            emit(catalog_markdown(entries), end="")
         _problems(sk.problems)
         return 2 if sk.problems else 0
     if args.command == "describe":
@@ -394,7 +394,7 @@ def _of_project(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         if look.out().person:
             views.describe(found.step, found.bindings)
         else:
-            print(found.markdown(), end="")
+            emit(found.markdown(), end="")
         return 0
     if args.command == "step":
         console = Console(failure_follows=True)
@@ -464,7 +464,7 @@ def _plan(sk: Skein, args: argparse.Namespace, parser: argparse.ArgumentParser) 
             _problems([Problem("P023", f"cannot write skein.lock: {error}", hint=hint)])
             return 2
         if args.json:
-            print(written, file=sys.stderr)
+            emit(written, file=sys.stderr)
         else:
             done("ok", written)
     return 0

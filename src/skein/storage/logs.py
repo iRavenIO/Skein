@@ -15,8 +15,8 @@ from typing import TextIO
 from skein.look.failures import near
 from skein.look.run import Row, RunView, time_of
 from skein.look.say import told
-from skein.look.screen import Screen
-from skein.look.trace import grouped
+from skein.look.screen import Screen, visible, write_codes
+from skein.look.trace import HEAD, grouped
 from skein.storage.store import RunStore
 
 Mask = Callable[[str], str]
@@ -142,11 +142,16 @@ class Console:
         """`root`: the folder of the project. A traceback is then one note of the view."""
         if self.view is not None and root is not None:
             self.view.root, lines = root, grouped(lines)
+        raised = False
         for line in lines:
             if self.view is not None:
                 self.view.note(key, self.mask(line))
             else:
-                self._write(f"{ref} | {self.mask(line)}")
+                # A traceback has the message of an error, which may be that of a service. Where
+                # its message ends nobody surely knows, so all that follows is made visible too.
+                raised = raised or line.endswith(HEAD)
+                line = self.mask(line)
+                write_codes(self.screen, f"{ref} | {visible(line) if raised else line}")
 
     def engine(self, message: str, key: Key | None = None, person: str = "") -> None:
         """A message about the row `key`; `person`: other words for the view, which has the name

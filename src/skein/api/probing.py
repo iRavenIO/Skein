@@ -11,6 +11,7 @@ import traceback
 from typing import TYPE_CHECKING
 
 from skein.env.masking import Masker
+from skein.look.screen import emit
 from skein.registry.settings import resolve_binding
 from skein.registry.variables import secret_variables
 from skein.sdk.driver import Driver, DriverStore, ProbeRow
@@ -66,7 +67,7 @@ def probe(project: Planning, address: str) -> list[ProbeRow]:
             text = mask(f"{type(error).__name__}: {error}")
             raise ValueError(f"drivers.{name}: the probe failed: {text}") from None
         finally:
-            print(mask(said.getvalue()), end="", file=sys.stderr)
+            emit(mask(said.getvalue()), end="", file=sys.stderr)
     return [
         ProbeRow(mask(row.name), row.works, row.seconds, mask(row.error_kind), mask(row.detail))
         for row in rows

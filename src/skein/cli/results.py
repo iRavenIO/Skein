@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -14,6 +13,7 @@ from skein.api import Run, Skein
 from skein.cli import views
 from skein.cli.common import _root, absolute, run_named
 from skein.cli.reasons import refused
+from skein.look.screen import emit, json_text
 from skein.storage.paths import local_file
 
 
@@ -113,7 +113,7 @@ def runs_summary(args: argparse.Namespace) -> int:
         refused(error)
         return 2
     if args.json:
-        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        print(json_text(rows, indent=2, ensure_ascii=False))
         return 0
     if look.out().person:
         views.summary(rows)
@@ -138,5 +138,5 @@ def runs_summary(args: argparse.Namespace) -> int:
         )
     widths = [max(len(cells[i]) for cells in table) for i in range(len(names))]
     for cells in table:
-        print("  ".join(c.ljust(w) for c, w in zip(cells, widths, strict=True)).rstrip())
+        emit("  ".join(c.ljust(w) for c, w in zip(cells, widths, strict=True)).rstrip())
     return 0

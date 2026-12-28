@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from functools import cache
@@ -15,6 +14,7 @@ from skein.api import Skein
 from skein.api.texts import flow_path, same_file
 from skein.cli import views
 from skein.cli.common import absolute
+from skein.look.screen import emit, json_text
 from skein.model.plan import Problem
 from skein.model.serialize import to_json
 
@@ -78,7 +78,7 @@ def print_problems(
 ) -> None:
     _lines.cache_clear()
     found = problems_object(problems, warnings, ok, text)
-    print(json.dumps(found, indent=2, ensure_ascii=False))
+    print(json_text(found, indent=2, ensure_ascii=False))
 
 
 def given_text(sk: Skein, flow: str, parser: argparse.ArgumentParser) -> tuple[Path, bytes]:
@@ -104,28 +104,28 @@ def scope(
 ) -> None:
     found = sk.scope_at(absolute(feature), line, column, text=text)
     if as_json:
-        print(json.dumps(to_json(found), indent=2, ensure_ascii=False))
+        print(json_text(to_json(found), indent=2, ensure_ascii=False))
         return
     if look.out().person:
         views.scope(found)
         return
     for given in found.needs:
-        print(f"{{{given}}}: input of the scenario")
+        emit(f"{{{given}}}: input of the scenario")
     for name in found.names:
         mark = "" if name.always else "?"
         for output, kind in name.outputs.items():
-            print(f"{{{name.name}.{output}{mark}}}: {kind}")
+            emit(f"{{{name.name}.{output}{mark}}}: {kind}")
         for code in name.codes:
-            print(f"[{code}]: code of {name.name}")
+            emit(f"[{code}]: code of {name.name}")
     for variable in found.loop_variables:
-        print(f"{{{variable.name}}}: PER variable")
+        emit(f"{{{variable.name}}}: PER variable")
         for field in variable.fields or ():
-            print(f"{{{variable.name}.{field}}}")
+            emit(f"{{{variable.name}.{field}}}")
     for item in found.inputs:
-        print(f"{{input.{item}}}")
+        emit(f"{{input.{item}}}")
     for key in found.config:
-        print(f"{{config.{key.name}}}: {key.type}")
+        emit(f"{{config.{key.name}}}: {key.type}")
     for scenario in found.scenarios:
-        print(f"[{scenario.name}]" + (": outline" if scenario.outline else ""))
+        emit(f"[{scenario.name}]" + (": outline" if scenario.outline else ""))
     if found.partial_from is not None:
-        print(f"not read from line {found.partial_from}: it has a syntax error")
+        emit(f"not read from line {found.partial_from}: it has a syntax error")

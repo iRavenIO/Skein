@@ -5,6 +5,7 @@ The `skein` command line: the output of `check`, `plan`, `run`, `runs`, `scope`,
 | File | What it tests |
 |---|---|
 | `test_arguments.py` | Every command and every option has a sentence; what `skein` alone says. |
+| `test_control_characters.py` | A text of others cannot move the cursor: `run`, `show`, `check`, `--json`, and what a step prints. |
 | `test_check_json.py` | `skein check --json`, `skein plan --json` and `skein scope`: problems, warnings and the catalog an editor needs. |
 | `test_ci_sections.py` | `skein run --ci-sections`: automatic detection, the off switch, and the GitHub and GitLab markers. |
 | `test_editor.py` | `check --text`, `scope --text` and the source of a step: what an editor asks while the text is not saved. |

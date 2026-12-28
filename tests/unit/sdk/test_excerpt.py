@@ -8,6 +8,7 @@ from urllib.parse import quote
 import pytest
 
 from skein import Driver
+from skein.env.clean import clean
 from skein.env.masking import MASK, Masker, shorten
 from skein.sdk.settings import Settings, build_settings, setting
 
@@ -55,6 +56,7 @@ def own_driver(key: str = SECRET, token: str | None = None) -> Implementation:
 def check(driver: Driver, text: str, limit: int, masked: str) -> str:
     """The excerpt is the start of the fully masked text, so it holds nothing more."""
     shown = driver.excerpt(text, limit)
+    masked = clean(masked)
     assert shown == shorten(masked, limit)
     if len(masked) <= limit:
         assert shown == masked
@@ -162,9 +164,11 @@ def test_a_part_of_a_long_text_gives_what_the_whole_gives(seed: int) -> None:
     pieces += [" ", " " * 400, "\n", '"', '",', "\\", "\\" * 9, "\\u00", "*", "ab", "x" * 90]
     for _ in range(60):
         text = "".join(rng.choice(pieces) for _ in range(rng.randrange(20, 120)))
-        masked = masker.mask(text)
+        # All of it, which is never masked in parts. A secret that a line end cuts in two,
+        # such as two halves with one between them, is masked here and not by `mask`.
+        whole = masker.excerpt(text, 10**9)
         for limit in (0, 1, 7, rng.randrange(400), rng.randrange(2000)):
-            assert masker.excerpt(text, limit) == shorten(masked, limit)
+            assert masker.excerpt(text, limit) == shorten(whole, limit)
 
 
 def test_long_secrets_shrink_the_text_and_the_part_grows() -> None:
@@ -172,13 +176,13 @@ def test_long_secrets_shrink_the_text_and_the_part_grows() -> None:
     masker = Masker([secret])
     text = (secret + " ") * 30 + "end " * 200
     for limit in (0, 50, 119, 120, 300):
-        assert masker.excerpt(text, limit) == shorten(masker.mask(text), limit)
+        assert masker.excerpt(text, limit) == shorten(clean(masker.mask(text)), limit)
 
 
 def test_a_part_that_ends_in_blanks_reads_a_quotation_mark_as_the_whole_does() -> None:
     masker = Masker(["abcdef", 'cdef"'])
     text = 'abcdef"' + " " * 2000 + "x"
-    assert masker.excerpt(text, 20) == shorten(masker.mask(text), 20)
+    assert masker.excerpt(text, 20) == shorten(clean(masker.mask(text)), 20)
 
 
 def test_a_driver_inside_another_one_uses_the_outer_methods() -> None:
@@ -188,3 +192,64 @@ def test_a_driver_inside_another_one_uses_the_outer_methods() -> None:
     text = "outer-key-123 inner-key-456"
     assert inner.excerpt(text) == "*** ***"
     assert outer.excerpt(text) == "*** ***"
+
+
+FOREIGN = "\x1b\x00\x07\x7f\x85\x9b\r\n\t\u2028\u2029\u202e\u2066\ud800"
+HIDES = [*FOREIGN, "\u200b", "\u200c", "\u200d", "\u200f", "\ufeff", "\xad"]
+
+
+def test_control_characters_become_one_space() -> None:
+    text = "a\x1b[31mred\x00b\x9bc\r\nd\u202ee\ud800f \t g\u2028h"
+    assert Implementation().excerpt(text) == "a [31mred b c d e f g h"
+
+
+def test_words_and_emoji_stay_readable() -> None:
+    text = "می\u200cخواهم क्\u200dष 👩\u200d💻 naïve 中文"
+    assert Implementation().excerpt(text) == text
+
+
+@pytest.mark.parametrize("between", HIDES, ids=ascii)
+def test_a_secret_cut_in_two_by_an_unseen_character_is_masked(between: str) -> None:
+    secret = "made-up-key-0123456789"
+    text = f"got {secret[:7]}{between}{secret[7:]} back"
+    assert own_driver(secret).excerpt(text) == f"got {MASK} back"
+    # As part of a long text, of which only the first part is masked.
+    long = text + " and more" * 500
+    assert own_driver(secret).excerpt(long, 40) == shorten(
+        f"got {MASK} back" + " and more" * 500, 40
+    )
+
+
+def test_a_secret_that_cleaning_would_put_together_is_masked() -> None:
+    secret = "four made up words"
+    assert own_driver(secret).excerpt("is four\r\n made\tup\x00words!") == f"is {MASK}!"
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_it_is_mask_then_clean_then_shorten(seed: int) -> None:
+    rng = random.Random(seed)
+    for _ in range(30):
+        secrets = ["".join(rng.choices("ABCDEF", k=rng.randint(4, 40))) for _ in range(3)]
+        pieces = [*secrets, *map(nested, secrets, [1, 2, 3], [True] * 3)]
+        pieces += ["xyz", '"', "\\", "*", " ", "}", *FOREIGN]
+        weights = [1] * len(secrets) * 2 + [2] * 6 + [rng.choice([1, 20])] * len(FOREIGN)
+        text = "".join(rng.choices(pieces, weights, k=rng.randint(0, 600)))
+        limit = rng.choice([0, 1, 7, 50, 300])
+        masker = Masker(secrets)
+        assert masker.excerpt(text, limit) == shorten(clean(masker.mask(text)), limit)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_part_of_a_long_text_with_cut_secrets_gives_what_the_whole_gives(seed: int) -> None:
+    rng = random.Random(seed)
+    for _ in range(30):
+        secret = "".join(rng.choices("ABCDEFGH", k=rng.randint(8, 30)))
+        cut = rng.randint(1, len(secret) - 1)
+        split = secret[:cut] + rng.choice(HIDES) * rng.choice([1, 400]) + secret[cut:]
+        pieces = [split, secret, "xyz ", *FOREIGN]
+        text = "".join(rng.choices(pieces, k=rng.randint(0, 80)))
+        limit = rng.choice([0, 7, 50, 300])
+        masker = Masker([secret])
+        whole = masker.excerpt(text, 10**9)
+        assert secret not in whole and not set(whole) & set(FOREIGN) - {" "}
+        assert masker.excerpt(text, limit) == shorten(whole, limit)
