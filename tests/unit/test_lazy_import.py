@@ -70,7 +70,9 @@ def test_worker_import_time() -> None:
     # The faster of three, so another process on the machine does not decide the result.
     worker = min(imported_in("skein.worker.execute") for _ in range(3))
     api = min(imported_in("skein.api") for _ in range(3))
-    assert worker < api
+    line = f"import of the worker: {worker} us, of the API: {api} us"
+    print(line)
+    assert worker < api, f"speed limit missed: {line}"
 
 
 def test_a_project_loads_no_test_tool() -> None:
