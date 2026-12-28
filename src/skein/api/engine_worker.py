@@ -29,7 +29,7 @@ from skein.model.result import Result
 from skein.model.serialize import from_json
 from skein.planner.reach import reachable_lines
 from skein.registry.remote import UNREADABLE
-from skein.registry.stores import StoreAccess
+from skein.registry.stores import StoreAccess, store_access
 from skein.storage.logs import Console
 from skein.storage.mirror import MirroredStore, StoreSettings
 
@@ -73,6 +73,9 @@ def work(
             origin=Origin.of(command),
             inside=inside,
         )
+        # The variables that the contract of the store holds secret, for `store_error`.
+        held = store_access(sk.registry, sk.environment, url=access.url).held
+        sk.inside = dataclasses.replace(inside, access=dataclasses.replace(access, held=held))
         with _stops_in_order():
             go = _resume if command["action"] == "resume" else _run
             run = go(sk, job.run_id, command)
