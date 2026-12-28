@@ -21,15 +21,17 @@ from skein.api.placing import placed
 from skein.api.results import Run
 from skein.api.skein import Skein
 from skein.api.stores import Inside
+from skein.env.masking import Masker
 from skein.model.controls import Stop
 from skein.model.job import StepJob
 from skein.model.origin import Origin
 from skein.model.plan import Problem
 from skein.model.result import Result
 from skein.model.serialize import from_json
+from skein.model.stores import StoreError
 from skein.planner.reach import reachable_lines
 from skein.registry.remote import UNREADABLE
-from skein.registry.stores import StoreAccess, store_access
+from skein.registry.stores import StoreAccess
 from skein.storage.logs import Console
 from skein.storage.mirror import MirroredStore, StoreSettings
 
@@ -62,9 +64,15 @@ def work(
     the job, which goes to the store."""
     command = job.params["command"]
     given = StoreSettings.of(environ)
-    access = StoreAccess(job.options["store"]["url"], given.values, given.secret_env)
+    url = job.options["store"]["url"]
+    access = StoreAccess(url, given.values, given.secret_env, held=given.held)
     inside = Inside(command["on"], access, folder, job.options["project"].get("snapshot"))
-    store = MirroredStore(folder / job.run_id, access.open(environ), access.url, given)
+    try:
+        remote = access.open(environ)
+    except StoreError as error:
+        text = Masker(access.secrets(environ)).mask(str(error))
+        raise StoreError(text) from None
+    store = MirroredStore(folder / job.run_id, remote, access.url, given)
     try:
         sk = Skein(
             project,
@@ -73,9 +81,6 @@ def work(
             origin=Origin.of(command),
             inside=inside,
         )
-        # The variables that the contract of the store holds secret, for `store_error`.
-        held = store_access(sk.registry, sk.environment, url=access.url).held
-        sk.inside = dataclasses.replace(inside, access=dataclasses.replace(access, held=held))
         with _stops_in_order():
             go = _resume if command["action"] == "resume" else _run
             run = go(sk, job.run_id, command)

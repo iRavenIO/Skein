@@ -143,6 +143,11 @@ def _encoded(result: Result) -> bytes:
     return (json.dumps(to_json(result), ensure_ascii=False) + "\n").encode()
 
 
+def _without_store_secrets(error: Exception) -> str:
+    """The text of an error that may come from the store, before any job is known."""
+    return Masker(remote.store_values(os.environ)).mask(str(error))
+
+
 def _direct(args: argparse.Namespace, project: Path) -> int:
     """The worker sees the run store as a folder."""
     try:
@@ -164,7 +169,7 @@ def _direct(args: argparse.Namespace, project: Path) -> int:
         store.fetch(job.inputs, store.root)
         store.shared = remote.shared_of(job, os.environ)
     except (OSError, ValueError) as error:
-        say(f"cannot read the job: {error}", *NO_JOB)
+        say(f"cannot read the job: {_without_store_secrets(error)}", *NO_JOB)
         return 2
     masker = _masker(job, remote.hide_settings(os.environ, job))
     with _masked_output(masker, may_grow=bool(job.drivers)):
@@ -181,7 +186,7 @@ def _sync(args: argparse.Namespace, project: Path) -> int:
     try:
         run = remote.SyncRun(args.store, run_id, f"{folder}/job.json", os.environ)
     except (OSError, ValueError) as error:
-        say(f"cannot read the job: {error}", *NO_JOB)
+        say(f"cannot read the job: {_without_store_secrets(error)}", *NO_JOB)
         return 2
     try:
         engine = remote.is_engine(run.job)
@@ -215,7 +220,8 @@ def _sync(args: argparse.Namespace, project: Path) -> int:
         return 128 + signal.SIGTERM
     except OSError as error:
         say(
-            f"the job ran, and what it made cannot be written to the store: {error}",
+            "the job ran, and what it made cannot be written to the store: "
+            f"{masker.mask(str(error))}",
             "The engine reads the result of a job from the run store.",
             "Check the store and its settings on this machine, then resume the run.",
         )

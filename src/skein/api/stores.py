@@ -94,7 +94,7 @@ class Stores:
         if access is None:
             return open_store(f"file://{self.runs_dir()}", run_id)
         folder = self.runs_dir() / run_name(run_id)
-        settings = StoreSettings(access.settings, access.secret_env)
+        settings = StoreSettings(access.settings, access.secret_env, access.held)
         return MirroredStore(folder, access.open(self.environment), access.url, settings)
 
     def remote_root(self) -> RemoteRoot | None:

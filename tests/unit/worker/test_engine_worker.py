@@ -1,6 +1,7 @@
 """The engine as a job: what it masks (docs/10 · Secrets)."""
 
 import json
+import traceback
 from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,8 +12,9 @@ import pytest
 from skein import Skein
 from skein.api import engine_worker
 from skein.model.stores import StoreError
-from skein.storage.mirror import SETTINGS_VARIABLE
+from skein.storage.mirror import SETTINGS_VARIABLE, StoreSettings
 from skein.testing.stores import MemoryRoot
+from skein.worker import __main__ as worker
 
 DRIVER = '''from skein import Driver, capability
 
@@ -58,7 +60,48 @@ def test_an_error_of_the_store_has_no_secret_variable_of_its_contract(
         params={"command": command},
         options={"store": {"url": "box://bucket"}, "project": {}},
     )
-    environ: dict[str, str] = {SETTINGS_VARIABLE: json.dumps({})}
+    # What the submitting side gives to the engine.
+    environ = Skein(project).open_run("abc123").worker_settings().env()  # type: ignore[attr-defined]
+    assert variable in json.loads(environ[SETTINGS_VARIABLE])["held"]
+    environ[variable] = "made-up-value-77"
     result = engine_worker.work(job, project, tmp_path / "work", tmp_path / "logs", environ)
     assert "got *** in made-up-region" in str(result.message)
     assert "made-up-value-77" not in str(result.message)
+
+
+def _refusing(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """A store that cannot be opened and says the secrets, and the variables of a worker."""
+
+    def open_(url: str, settings: Mapping[str, Any]) -> None:
+        raise RuntimeError(f"refused {settings['key']} and made-up-value-77")
+
+    opened = SimpleNamespace(scheme="box", open=open_)
+    entry = SimpleNamespace(name="box", dist=SimpleNamespace(name="package"), load=lambda: opened)
+    monkeypatch.setattr("skein.sdk.stores.entry_points", lambda group: [entry])
+    given = StoreSettings({}, {"key": "BOX_SETTING"}, ("BOX_KEY",))
+    return {**given.env(), "BOX_SETTING": "made-up-setting-12", "BOX_KEY": "made-up-value-77"}
+
+
+def test_an_engine_that_cannot_open_the_store_says_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environ = _refusing(monkeypatch)
+    job: Any = SimpleNamespace(
+        run_id="abc123",
+        params={"command": {"on": "far"}},
+        options={"store": {"url": "box://bucket"}, "project": {}},
+    )
+    with pytest.raises(StoreError, match=r"refused \*\*\* and \*\*\*") as raised:
+        engine_worker.work(job, tmp_path, tmp_path / "work", tmp_path / "logs", environ)
+    assert "made-up" not in "".join(traceback.format_exception(raised.value))
+
+
+def test_a_worker_that_cannot_open_the_store_says_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, value in _refusing(monkeypatch).items():
+        monkeypatch.setenv(name, value)
+    args = ["--project", str(tmp_path), "--store", "box://bucket", "--access", "sync"]
+    assert worker.main([*args, "--job", "abc123/steps/0001-x/attempt-1"]) == 2
+    said = "".join(capsys.readouterr())
+    assert "refused *** and ***" in said and "made-up" not in said
