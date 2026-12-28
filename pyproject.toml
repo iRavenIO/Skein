@@ -92,8 +92,10 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ['-m', 'not speed']
 markers = [
     "smoke: runs the real CLI and subprocesses",
+    "speed: measures time; make speed runs it, make check does not",
     "own_executor: about the result cache, the process of the test or files that jobs share; SKEIN_TEST_EXECUTOR leaves it as it is",
 ]
 [tool.importlinter]
