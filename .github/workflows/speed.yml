@@ -30,7 +30,8 @@ jobs:
           cat speed.txt
           if [ "$status" = 0 ]; then
             first="Every speed limit was met."
-          elif grep -Eq '^E +AssertionError: speed limit missed' speed.txt; then
+          elif missed=$(grep -Ec '^E +AssertionError: speed limit missed' speed.txt) &&
+            [ "$missed" = "$(grep -Ec '^(FAILED|ERROR) ' speed.txt)" ]; then
             first="**A speed limit was missed.**"
             status=0
           else

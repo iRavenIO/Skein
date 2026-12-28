@@ -17,13 +17,17 @@ from skein.model.result import Result
 from tests.unit.executors.test_local import prepared
 
 STEPS = '''import time
+from pathlib import Path
 
 from skein import Result, then
 
 
 @then("nap {seconds:float}", outputs={"slept": float})
 def nap(ctx, seconds):
-    """Sleep."""
+    """Sleep, and first wait while the test holds this job."""
+    deadline = time.monotonic() + 30
+    while Path(f"hold-{seconds}").exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
     time.sleep(seconds)
     return Result(0, outputs={"slept": seconds})
 '''
@@ -63,12 +67,24 @@ def order(executor: BaseExecutor, handles: list[Handle]) -> list[float]:
     return found
 
 
-def test_local_gives_the_first_that_finished(job: tuple[StepJob, RunInfo]) -> None:
+def test_local_gives_the_first_that_finished(job: tuple[StepJob, RunInfo], tmp_path: Path) -> None:
     executor = LocalExecutor()
     executor.prepare(job[1])
-    # The gaps are longer than the start of a worker differs on a busy machine.
-    handles = [executor.submit(one) for one in naps(job[0], 3.0, 0.1, 1.5)]
-    assert order(executor, list(handles)) == [0.1, 1.5, 3.0]
+    # A held job ends only when the test lets it go, so the speed of a start does not matter.
+    holds = [tmp_path / "hold-0.2", tmp_path / "hold-0.3"]
+    for hold in holds:
+        hold.touch()
+    handles: list[Handle] = [executor.submit(one) for one in naps(job[0], 0.3, 0.1, 0.2)]
+    found = []
+    while handles:
+        finished = executor.wait_any(handles, 30)
+        assert finished is not None
+        handle, result = finished
+        handles = [other for other in handles if other is not handle]
+        found.append(result.outputs["slept"])
+        if holds:
+            holds.pop(0).unlink()
+    assert found == [0.1, 0.2, 0.3]
 
 
 def test_local_kills_a_job_over_its_timeout(job: tuple[StepJob, RunInfo]) -> None:
