@@ -24,22 +24,27 @@ SETTINGS_VARIABLE = "SKEIN_STORE_SETTINGS"  # in the environment of a worker
 @dataclass(frozen=True)
 class StoreSettings:
     """What a worker needs to open the store itself: its settings, and for each secret one the
-    variable that has the value. A worker gets the first as text and the second by name."""
+    variable that has the value. A worker gets the first as text and the second by name. `held`
+    names every variable of the store's binding that holds a secret, to be masked."""
 
     values: dict[str, Any] = field(default_factory=dict)
     secret_env: dict[str, str] = field(default_factory=dict)
+    held: tuple[str, ...] = ()
 
     def env(self) -> dict[str, str]:
         """The variable with the settings; none when there is nothing to say."""
-        if not self.values and not self.secret_env:
+        if not self.values and not self.secret_env and not self.held:
             return {}
-        data = {"settings": self.values, "secret_settings": self.secret_env}
+        data: dict[str, Any] = {"settings": self.values, "secret_settings": self.secret_env}
+        if self.held:
+            data["held"] = self.held
         return {SETTINGS_VARIABLE: json.dumps(data, ensure_ascii=False)}
 
     @staticmethod
     def of(environ: Mapping[str, str]) -> StoreSettings:
         data = json.loads(environ.get(SETTINGS_VARIABLE) or "{}")
-        return StoreSettings(data.get("settings", {}), data.get("secret_settings", {}))
+        values, secret_env = data.get("settings", {}), data.get("secret_settings", {})
+        return StoreSettings(values, secret_env, tuple(data.get("held", ())))
 
 
 class _Gone:
@@ -88,7 +93,8 @@ class MirroredStore(DirectoryStore):
         """The settings for a worker. A store that lives in this process, as in a test, adds how
         another process reaches it."""
         more: dict[str, Any] = getattr(self.remote, "worker_settings", dict)()
-        return StoreSettings({**self.settings.values, **more}, self.settings.secret_env)
+        values = {**self.settings.values, **more}
+        return StoreSettings(values, self.settings.secret_env, self.settings.held)
 
     @property
     def url(self) -> str:

@@ -59,9 +59,10 @@ def shared_of(job: StepJob, environ: Mapping[str, str]) -> RemoteRoot | None:
 
 
 def store_values(environ: Mapping[str, str]) -> list[str]:
-    """The secret values of the store's settings, to be masked."""
+    """The secret values of the store's settings and of its driver contract, to be masked."""
     given = StoreSettings.of(environ)
-    return [environ[name] for name in given.secret_env.values() if name in environ]
+    names = dict.fromkeys([*given.secret_env.values(), *given.held])
+    return [environ[name] for name in names if name in environ]
 
 
 def hide_settings(environ: MutableMapping[str, str], job: StepJob) -> list[str]:
