@@ -50,7 +50,7 @@ SEEN = {
         r"^failed   <run 2> +flows/greet\.skein ",
     ),
     "once-list": (
-        r"^done     <?\w+>?  shop / Send a parcel once / parcel  \d{6}-[0-9a-f]{4}  \d+ \w{3} ",
+        r"^done     <?\w+>?  shop / Send a parcel once / parcel +\d{6}-[0-9a-f]{4}  \d+ \w{3} ",
         r"^ {19}/ ann$",
     ),
     "once-list-none": (r"^There are no records of ONCE\.$",),
