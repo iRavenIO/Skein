@@ -31,6 +31,7 @@ One module at a time, without processes where possible. See the [tests overview]
 | `test_cli_config.py` | `skein config`, and the settings in `skein list drivers`. |
 | `test_cli_lint.py` | Messages of `skein lint` for a wrong path. |
 | `test_cli_pause.py` | The prompt of `--pause` in a terminal: answers, end of input and Ctrl-C. |
+| `test_cli_uses.py` | `skein uses`: the document, its schema, `--strict`. |
 | `test_cli_plan.py` | `plan`, `check`, lock file and `list --json`. |
 | `test_docs_examples.py` | Every flow in docs/ parses. |
 | `test_editor_names.py` | The names of the core that the Editor reads. |

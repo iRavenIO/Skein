@@ -8,7 +8,7 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 
 | File | What it does |
 |---|---|
-| `__init__.py` | `main`: finds the command. `skein run`, `plan`, `check`, `describe`, `step`, `list`, the other commands that start no run, and the commands of packages. |
+| `__init__.py` | `main`: finds the command. `skein run`, `plan`, `check`, `uses`, `describe`, `step`, `list`, the other commands that start no run, and the commands of packages. |
 | `arguments.py` | The arguments and options of every command. |
 | `check.py` | JSON output of `check` and `plan`, and `skein scope` for editors. |
 | `ci.py` | Folded sections in CI logs for `skein run --ci-sections`. |

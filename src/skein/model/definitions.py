@@ -42,6 +42,11 @@ class DriverDef:
     name: str  # "module:Class" of the contract
     env: tuple[str, ...] = ()
     capabilities: tuple[CapabilityDef, ...] = ()
+    # What `skein uses` reads (docs/08 · What a project uses). The parameters of capabilities
+    # that name a host, and `config.<field>` for a setting that does; None: it does not say.
+    hosts: tuple[str, ...] | None = field(default=None, metadata={"omit_default": True})
+    # The parameters whose values a reader of the project wants by name, such as an action.
+    values: tuple[str, ...] = field(default=(), metadata={"omit_default": True})
 
     def capability(self, name: str) -> CapabilityDef | None:
         return next((c for c in self.capabilities if c.name == name), None)

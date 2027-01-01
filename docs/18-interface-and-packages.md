@@ -10,7 +10,7 @@ The **interface** is everything a package touches in the core. It has one number
 |---|---|
 | Steps | the keyword decorators and base classes, their fields ([05 · Fields](05-steps.md#fields)), parameter and output types, `Result`, `Skip`, `File`, `Retry`, the methods a kind allows |
 | `ctx` | every member in [05 · What ctx offers](05-steps.md#what-ctx-offers), with `StepLog` ([17](17-settings-and-services.md#the-api-steplog)) |
-| Drivers | `Driver`, `capability` and its flags, `DriverError`, `DriverStore`, the services (`config`, `log`, `metrics`, `project_root`), `Settings` and `setting` |
+| Drivers | `Driver`, `capability` and its flags, `DriverError`, `DriverStore`, the services (`config`, `log`, `metrics`, `project_root`), `host_parameters` and `contract_values` ([08](08-drivers.md#what-a-project-uses)), `Settings` and `setting` |
 | Protocols | what each other kind of package implements, with every method: `Kind` and the `Runtime` it gets, `Executor` and `Handle`, `RemoteStore` and `RemoteRoot`, `Source`, `Command`, `Service`, `Trigger`, `Tracer` |
 | Testing | `fake()`, the fake script format, `run_flow` and the `Run` it returns, and the contract suites ([12](12-testing.md)) |
 | Packaging | the entry point groups `skein.steps`, `skein.drivers`, `skein.kinds`, `skein.executors`, `skein.commands`, `skein.sources`, `skein.stores`, `skein.tracers` and `skein.triggers`, and `SKEIN_INTERFACE` (below) |

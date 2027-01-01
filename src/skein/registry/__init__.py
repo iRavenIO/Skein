@@ -106,6 +106,8 @@ class Registry:
                     implementation = self.bindings[name]
                     assert isinstance(implementation, type) and issubclass(implementation, Driver)
                     self.settings[name] = with_call_settings(implementation.settings())
+                    # With what the implementation says for `skein uses`; the rest is equal.
+                    self.contracts[name] = implementation.contract()
             except Exception as error:
                 self.problem(f"cannot bind driver {name}: {error}")
         self.services = load_services(config.services, self.root, self.problem)

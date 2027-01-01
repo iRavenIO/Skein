@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skein.iraven.io/schemas/uses-1.json",
+  "title": "What a project uses",
+  "description": "The document of `skein uses`. Every list is sorted, so the same project gives the same bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "flows", "drivers", "secrets", "hosts", "settings", "contracts", "unknown"],
+  "properties": {
+    "v": {"const": 1, "description": "The version of this document."},
+    "flows": {
+      "description": "The flows that were read, as paths from the project root.",
+      "$ref": "#/$defs/names"
+    },
+    "drivers": {
+      "description": "The driver bindings that a line of a flow uses, by their names in skein.toml.",
+      "$ref": "#/$defs/names"
+    },
+    "secrets": {
+      "description": "The variables of the environment that hold a secret which a run reads. Names only.",
+      "$ref": "#/$defs/names"
+    },
+    "hosts": {
+      "description": "The hosts that are written in a flow.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "from"],
+        "properties": {
+          "host": {"type": "string", "minLength": 1},
+          "from": {"$ref": "#/$defs/place"}
+        }
+      }
+    },
+    "settings": {
+      "description": "The settings that are read by name: a key of the project's settings, or the address of a driver's setting that names a host, such as drivers.gitlab.base_url.",
+      "$ref": "#/$defs/names"
+    },
+    "contracts": {
+      "description": "The driver contracts that the flows speak, and the values they give them by name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "values"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "values": {"$ref": "#/$defs/names"}
+        }
+      }
+    },
+    "unknown": {
+      "description": "What cannot be known before a run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "of", "from", "why"],
+        "properties": {
+          "what": {"enum": ["host", "value"]},
+          "of": {
+            "description": "For a host the driver binding, for a value the contract.",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {"$ref": "#/$defs/place"},
+          "why": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "place": {
+      "description": "A flow and a line: flows/review.skein:14.",
+      "type": "string",
+      "pattern": "^.+:[1-9][0-9]*$"
+    }
+  }
+}

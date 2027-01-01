@@ -247,6 +247,15 @@ def _not_helped(folder: Path) -> list[str]:
 
 
 @dataclass(frozen=True)
+class ProjectUses:
+    """What `Skein.uses` answers: the document (docs/11 · What a project uses), or the
+    problems that keep a flow from being read, and then no document."""
+
+    document: dict[str, Any] | None
+    problems: tuple[Problem, ...] = ()
+
+
+@dataclass(frozen=True)
 class Description:
     """What `Skein.describe` answers: the step's catalog entry, and for a line how each
     parameter is bound."""

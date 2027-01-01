@@ -375,7 +375,10 @@ def _of_project(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
     path = args.folder if args.command == "check" else getattr(args, "flow", None)
     if args.command == "check":
         path = path or args.text
-    sk = Skein(_root(path, args.root), env_file=getattr(args, "env", None))
+    given = args.root
+    if args.command == "uses" and args.project is not None:
+        given = args.project  # the folder of the project itself, as `--root` names it
+    sk = Skein(_root(path, given), env_file=getattr(args, "env", None))
     if args.command == "cache":
         removed = sk.clear_cache()
         done("ok", f"removed {removed}" if removed else "the result cache is empty")
@@ -426,6 +429,8 @@ def _of_project(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         if not problems:
             views.checked(len(warnings))
         return 2 if problems else 0
+    if args.command == "uses":
+        return _uses(sk, args.strict)
     if args.command == "scope":
         try:
             at = position(args.position)
@@ -445,6 +450,25 @@ def _of_project(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
     listing.show_list(sk, args.category, args.json)
     _problems(sk.problems)
     return 2 if sk.problems else 0
+
+
+def _uses(sk: Skein, strict: bool) -> int:
+    """`skein uses`: the document on the output. Status 2 when a flow cannot be read, and with
+    `--strict` when something cannot be known before a run."""
+    found = sk.uses()
+    if found.document is None:
+        stopped_by(found.problems)
+        return 2
+    print(json_text(found.document, indent=2, ensure_ascii=False))
+    unknown = len(found.document["unknown"])
+    if strict and unknown:
+        look.failure(
+            f"skein: {unknown} of what the project uses cannot be known before a run",
+            "A host or a value is built while a flow runs, or a driver does not name its hosts.",
+            "Read the list under unknown. Write the value in the flow or in a setting.",
+        )
+        return 2
+    return 0
 
 
 def _plan(sk: Skein, args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:

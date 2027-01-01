@@ -1,0 +1,18 @@
+exit: 0
+--- output
+usage: skein uses [-h] [--env ENV] [--strict] [--root FOLDER] [--color WHEN]
+                  [project]
+
+List what the flows of a project use, as JSON. Runs nothing.
+
+positional arguments:
+  project        its folder, instead of this one
+
+options:
+  -h, --help     show this help message and exit
+  --env ENV      a file with variables, one NAME=value in each line
+  --strict       fail when a host or a value cannot be known
+  --root FOLDER  the project root, instead of looking for it
+  --color WHEN   show colour: auto (in a terminal), always or never
+--- error stream
+--- end

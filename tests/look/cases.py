@@ -14,6 +14,7 @@ STOPPED = (*ORDERS, "--to", "orders")
 COMMANDS = (
     "run", "resume", "rerun", "export", "show", "config", "lint", "docs", "cache", "once", "runs",
     "plan", "migrate", "scope", "check", "catalog", "describe", "step", "list", "part",
+    "uses",
 )  # fmt: skip
 
 
@@ -155,6 +156,8 @@ CASES = (
     case("check-json", "check", "--json"),
     case("check-json-problem", "check", "broken", "--json"),
     case("check-no-secret", "check", "locked", "--root", "locked"),
+    case("uses", "uses"),
+    case("uses-strict", "uses", "--strict"),
     case("scope", "scope", "flows/orders.skein", "14"),
     case("scope-json", "scope", "flows/orders.skein", "14", "--json"),
     case("scope-bad-position", "scope", "flows/orders.skein", "here"),

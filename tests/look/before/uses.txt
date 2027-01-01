@@ -1,0 +1,38 @@
+exit: 0
+--- output
+{
+  "v": 1,
+  "flows": [
+    "flows/approve.skein",
+    "flows/by-hand.skein",
+    "flows/caught.skein",
+    "flows/desk.skein",
+    "flows/greet.skein",
+    "flows/orders.skein",
+    "flows/parcel.skein",
+    "flows/tea.skein",
+    "flows/together.skein"
+  ],
+  "drivers": [
+    "mail"
+  ],
+  "secrets": [],
+  "hosts": [],
+  "settings": [],
+  "contracts": [
+    {
+      "name": "post:Post",
+      "values": []
+    }
+  ],
+  "unknown": [
+    {
+      "what": "host",
+      "of": "mail",
+      "from": "flows/approve.skein:7",
+      "why": "the driver does not say"
+    }
+  ]
+}
+--- error stream
+--- end
