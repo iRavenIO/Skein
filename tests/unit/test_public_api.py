@@ -5,7 +5,15 @@ from pathlib import Path
 import skein.api
 from skein.api import Skein
 
-NAMES = ["ConfigEntry", "ConfigReport", "Description", "PlanResult", "Run", "Skein"]
+NAMES = [
+    "ConfigEntry",
+    "ConfigReport",
+    "Description",
+    "PlanResult",
+    "ProjectUses",
+    "Run",
+    "Skein",
+]
 METHODS = [
     "catalog",
     "check",
@@ -35,6 +43,7 @@ METHODS = [
     "step",
     "steps_of",
     "triggers",
+    "uses",
 ]
 
 

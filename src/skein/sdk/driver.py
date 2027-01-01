@@ -316,6 +316,11 @@ class Driver:
     # Optional features (docs/08 · Features): a contract lists the ones it knows, an
     # implementation the ones it offers. Not a capability: a step reads it freely.
     features: ClassVar[frozenset[str]] = frozenset()
+    # For `skein uses` (docs/08 · What a project uses): the parameters of capabilities that
+    # name a host, and `config.<field>` for a setting that does. None: the driver does not say.
+    host_parameters: ClassVar[tuple[str, ...] | None] = None
+    # The parameters whose literal values `skein uses` lists under the contract.
+    contract_values: ClassVar[tuple[str, ...]] = ()
     # True on the drivers `fake()` builds: their answers are scripted and no setting applies.
     scripted: ClassVar[bool] = False
     store: DriverStore | None = None
@@ -472,6 +477,8 @@ class Driver:
             f"{contract.__module__}:{contract.__qualname__}",
             tuple(contract.env),
             tuple(capabilities),
+            None if cls.host_parameters is None else tuple(cls.host_parameters),
+            tuple(cls.contract_values),
         )
 
     @classmethod

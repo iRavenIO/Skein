@@ -11,11 +11,13 @@ from typing import Any
 from skein.api.configuring import Configuring
 from skein.api.earlier import resolve_inputs
 from skein.api.fetching import flow_of
+from skein.api.flow_secrets import flow_secrets
 from skein.api.naming import _line_feature, none_found, now_at, renamed_problems
 from skein.api.placing import beside_engine_at, placed
 from skein.api.results import (
     Description,
     PlanResult,
+    ProjectUses,
 )
 from skein.api.starting import away_of, inputs_to_stage
 from skein.api.texts import flow_path, same_file
@@ -29,6 +31,7 @@ from skein.model.protocols import Executor
 from skein.planner.lock import check_lock, entries_of, write_lock
 from skein.planner.plan import plan as plan_flow
 from skein.planner.plan import steps_of
+from skein.planner.uses import uses as uses_of
 from skein.planner.validation import check_step_imports
 from skein.registry import Registry
 from skein.registry.remote import UNREADABLE, Remote
@@ -233,6 +236,31 @@ class Planning(Configuring):
         if strict:
             problems += check_step_imports(self.source_files())
         return problems, list(warnings)
+
+    def uses(self, folder: str | Path | None = None) -> ProjectUses:
+        """What the flows of the project use: drivers, secrets, hosts, settings and contracts
+        (`skein uses`). Nothing runs. The same project gives the same document everywhere: no
+        value of a setting or a secret is in it. A flow that cannot be read is a problem, and
+        then there is no document, so nothing is left out in silence."""
+        problems = list(self.problems)
+        features = self.flows(folder)
+        if not features:
+            problems.append(none_found(Path(self.root) / (folder or self.config.flows)))
+        plans: dict[str, Plan] = {}
+        secrets: set[str] = set()
+        for feature in features:
+            result = self._plan(feature, None, self.registry)
+            if result.plan is None:
+                problems += [p for p in result.problems if p not in problems]
+                continue
+            plans[Path(self.feature_key(feature)).as_posix()] = result.plan
+            secrets.update(flow_secrets(self, result.plan, result.remote))
+        if problems:
+            return ProjectUses(None, tuple(problems))
+        project = self.project_settings.defs if self.project_settings is not None else ()
+        document = uses_of(plans, self.registry, project)
+        document["secrets"] = sorted({*document["secrets"], *secrets})
+        return ProjectUses(document)
 
     def source_files(self) -> Sequence[Path]:
         return sorted(

@@ -1,0 +1,41 @@
+exit: 2
+--- output
+{
+  "v": 1,
+  "flows": [
+    "flows/approve.skein",
+    "flows/by-hand.skein",
+    "flows/caught.skein",
+    "flows/desk.skein",
+    "flows/greet.skein",
+    "flows/orders.skein",
+    "flows/parcel.skein",
+    "flows/tea.skein",
+    "flows/together.skein"
+  ],
+  "drivers": [
+    "mail"
+  ],
+  "secrets": [],
+  "hosts": [],
+  "settings": [],
+  "contracts": [
+    {
+      "name": "post:Post",
+      "values": []
+    }
+  ],
+  "unknown": [
+    {
+      "what": "host",
+      "of": "mail",
+      "from": "flows/approve.skein:7",
+      "why": "the driver does not say"
+    }
+  ]
+}
+--- error stream
+skein: 1 of what the project uses cannot be known before a run
+  A host or a value is built while a flow runs, or a driver does not name its hosts.
+  Read the list under unknown. Write the value in the flow or in a setting.
+--- end

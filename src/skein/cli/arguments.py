@@ -32,6 +32,7 @@ SENTENCES = {
     "migrate": "Bring a project of an older Skein to the forms of today.",
     "scope": "List the names that a line of a flow can use.",
     "check": "Check every flow of the project. Runs nothing.",
+    "uses": "List what the flows of a project use, as JSON. Runs nothing.",
     "catalog": "Write a page about every step of the project.",
     "describe": "Show one step: its values, its outputs and its drivers.",
     "step": "Run one line alone.",
@@ -67,6 +68,7 @@ GROUPS = (
         "project",
         {
             "config": "show each setting, and where it comes from",
+            "uses": "list what the flows use: drivers, secrets, hosts, settings",
             "once": "show or change the records of what is done only once",
             "cache": "remove the results that are kept for steps with a cache",
             "lint": "check a package of steps or drivers",
@@ -357,6 +359,12 @@ def _flows(commands: _Commands) -> None:
     check.add_argument("--env", help=ENV)
     check.add_argument("--strict", action="store_true", help="check what step files import too")
     check.add_argument("--json", action="store_true", help=PROBLEMS)
+    uses = commands.add("uses")
+    uses.add_argument("project", nargs="?", help="its folder, instead of this one")
+    uses.add_argument("--env", help=ENV)
+    uses.add_argument(
+        "--strict", action="store_true", help="fail when a host or a value cannot be known"
+    )
     catalog = commands.add("catalog")
     catalog.add_argument(
         "--format", choices=("md", "json"), default="md", help="Markdown, the default, or JSON"

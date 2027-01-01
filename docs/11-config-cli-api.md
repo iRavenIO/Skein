@@ -134,6 +134,7 @@ skein export <run-id|last> <dir> [--include <list>] [--archive] [--force]  # cop
 skein plan <flow> [--input k=v] [--env .env] [--lock] [--json] # print the plan; runs nothing
 skein check [folder] [--text <flow>] [--env .env] [--strict] [--json] # parse and plan every flow
 skein scope [--text] <flow> <line>[:<column>] [--env .env] [--json] # the names a reference may use there
+skein uses [project] [--env .env] [--strict]  # what the flows use, as JSON; runs nothing
 skein step "<line>" [--input k=v] [--input k=@file] [--env .env] # run one step alone
 skein list steps|drivers|kinds|executors [--json]   # drivers: the bound ones and the installed contracts (skein.drivers)
 skein describe "<line or step name>"   # with the whole docstring
@@ -471,6 +472,38 @@ Everything else is as if the text were saved at `<flow>`: the other flows, the p
 
 In Python: `Skein.check(text=(flow, text))` and `Skein.scope_at(flow, line, column, text=text)`. Both raise `ValueError` for a path that cannot be a flow of the project.
 
+### What a project uses
+
+`skein uses [project]` prints one JSON document: what the flows of the project use. It reads the plan of every flow and runs no step. A library that keeps projects reads this document and does not have to read the flow language.
+
+```json
+{ "v": 1,
+  "flows": ["flows/review.skein"],
+  "drivers": ["gitlab", "model"],
+  "secrets": ["GITLAB_TOKEN", "SKEIN_DRIVERS__MODEL__API_KEY"],
+  "hosts": [{"host": "gitlab.example.com", "from": "flows/review.skein:14"}],
+  "settings": ["drivers.gitlab.base_url", "gitlab_host", "model"],
+  "contracts": [{"name": "skein_drivers_gitlab.generated:GitLab", "values": ["review.post"]}],
+  "unknown": [{"what": "host", "of": "http", "from": "flows/fetch.skein:9", "why": "built from an input"}] }
+```
+
+| Key | Holds |
+|---|---|
+| `flows` | The flows that were read, as paths from the project root. |
+| `drivers` | The bindings of `skein.toml` that a line uses. |
+| `secrets` | The names of the variables that hold a secret which a run reads: those of the steps and the driver contracts, the secret settings of the bindings, of the project, of the services, the run store and the tracer. Never a value. |
+| `hosts` | Each host that is written in a flow, in lower case and without a port, with the flow and the line. |
+| `settings` | What is read by name: a key of the project's settings (`{config.gitlab_host}` gives `gitlab_host`), and the address of a driver's setting that names a host (`drivers.gitlab.base_url`). A host that is written as a setting is listed here, under the name of the setting, and is not unknown. |
+| `contracts` | The contract of each binding that a line uses, by its own name, and the literal values that the lines give to the parameters the contract lists. |
+| `unknown` | What cannot be known before a run, with its place and the reason. `what` is `host` or `value`; `of` is the binding for a host and the contract for a value. |
+
+- **Nothing is guessed and nothing is left out.** A host or a value that a flow builds while it runs is in `unknown`: `built from an input`, `built from the result of a line`, `built from a row`, `built while the flow runs`. A parameter that the line does not give is `the step gives it to the driver`. A driver whose contract does not name its host parameters gives one entry, at the first line that uses it: `the driver does not say`.
+- A driver says which of its parameters name a host, and which values are listed ([08](08-drivers.md#what-a-project-uses)). A host is read from a line when the step has a parameter with the same name as that parameter of a capability the step calls.
+- A text with references gives a host when the host stands before the first reference: `https://api.example.com/items/{input.id}`. When the host is exactly one setting, `https://{config.gitlab_host}/api`, the setting is listed.
+- Every list is sorted and the keys keep this order, so the same project gives the same bytes. The document holds no value of a setting.
+- Exit status 0, also with entries in `unknown`. `--strict` makes any of them an error: the document is still printed, and the status is 2. A flow that cannot be read, or a project with a problem of its own, gives the problems and no document, with status 2.
+- The document has a JSON schema: `src/skein/planner/uses.schema.json`. `v` changes when a reader of version 1 could no longer read it.
+
 ### Where each step is
 
 `skein list steps --json` gives each step `file` and `line`: the start of its function or class, its decorators included. A decorator that keeps the function (`functools.wraps`) is followed to it. `file` is relative to the project, or absolute for an installed package. Both are `null` when they cannot be known.
@@ -516,6 +549,7 @@ sk.parts("flows/route-new-mr.skein")   # Parts: one for each job of a CI, .whole
 sk.triggers()            # {"deploy/skein.crontab": "…"}, with .refused, .accepted, .starts and .problems (docs/18)
 sk.export(run.id, "out", include=("returns",), archive=False, force=False)  # the files written, as paths
 sk.catalog()             # the same data as `skein catalog --format json`
+sk.uses()                # ProjectUses: .document as `skein uses` prints it, or .problems
 sk.describe("classify")  # Description with step, bindings, problems and markdown()
 sk.step("THEN score the check tests")
 sk.list_runs(status="running")

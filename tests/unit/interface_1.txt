@@ -75,7 +75,7 @@ Tracer: name
 Tracer.export: spans settings
 
 # The classes that steps and drivers use
-Driver: call_retries call_retry_max_wait_s config env features log metrics once_key project_root store
+Driver: call_retries call_retry_max_wait_s config contract_values env features host_parameters log metrics once_key project_root store
 Driver.contract:
 Driver.contract_class:
 Driver.excerpt: text limit=300

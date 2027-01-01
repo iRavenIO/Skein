@@ -224,6 +224,41 @@ def structured(self, prompt, schema):
 - A line that passed (code 0) although one of its calls failed is marked `with driver errors` by [`skein show`](21-run-controls.md#skein-show-run-stop) and counted in the metric `driver_error_lines`. With `skein run --strict` such a run has exit status 5.
 - Secrets are masked in the records.
 
+## What a project uses
+
+`skein uses` lists the hosts a project reaches and the values it gives to a contract ([11](11-config-cli-api.md#what-a-project-uses)). Only the driver knows which of its parameters mean that, so it says so in two class attributes:
+
+```python
+class Http(Driver):
+    host_parameters = ("url",)          # these parameters of my capabilities name a host
+
+    @capability(read_only=True)
+    def get(self, url: str) -> str: ...
+
+
+class Tracker(Driver):
+    contract_values = ("action",)       # list the values of this parameter under the contract
+
+    @capability()
+    def act(self, action: str, subject: str) -> bool: ...
+
+
+class HostedTracker(Tracker):
+    host_parameters = ("config.base_url",)   # the host is this setting of the binding
+
+    class Config(Settings):
+        base_url: str = setting(doc="Where the tracker lives.")
+```
+
+| Attribute | Meaning |
+|---|---|
+| `host_parameters` | A tuple of names. A plain name is a parameter of a capability whose value is an address or a host. `config.<field>` is a setting of the implementation that holds one; it is listed as `drivers.<binding>.<field>`. `()` says that the driver reaches no host. `None`, the default, says nothing: `skein uses` then reports the binding as unknown. |
+| `contract_values` | A tuple of parameters of capabilities. The literal values that lines give them are listed under the name of the contract. Empty by default. |
+
+- A contract sets them for every implementation. An implementation may set its own, as `HostedTracker` does, because its settings are its own. A fake has those of its contract.
+- They are read from a line through the step: the step must have a parameter with the same name as the parameter of the capability. A step that gives the driver another value than the line gave it must not use that name.
+- They are not part of the contract that `implements` compares, and they change no hash.
+
 ## From capabilities to a safe step
 
 ```mermaid

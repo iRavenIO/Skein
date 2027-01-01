@@ -54,7 +54,16 @@ file = "skein.builtin.file_tracer:FileTracer"
 skein = "skein.testing.plugin"
 
 [dependency-groups]
-dev = ["pytest", "ruff", "mypy", "import-linter", "types-PyYAML", "skein-sample"]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+    "import-linter",
+    "types-PyYAML",
+    "jsonschema",
+    "types-jsonschema",
+    "skein-sample",
+]
 
 [tool.uv]
 # Python from uv itself. The one from python.org for macOS cannot load SQLite extensions.

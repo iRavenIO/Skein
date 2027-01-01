@@ -17,6 +17,7 @@ Helpers that several tests share. No tests live here. See the [tests overview](.
 | `resume.py` | Stop a finished run's journal early, as if the engine had died there. |
 | `rows.py` | Test support: large sources without skein-drivers. |
 | `runlog.py` | Helpers for the run-log tests. |
+| `uses.py` | Drivers that say which of their parameters name a host, and a project for `skein uses`. |
 | `sources.py` | A source plugin for `mem://` URIs, registered through fake entry points. |
 | `v021.py` | Test support: a small project whose steps need no drivers. |
 

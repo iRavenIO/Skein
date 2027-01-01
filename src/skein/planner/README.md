@@ -27,6 +27,8 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `inputs.py` | The paths a flow reads, checked before any job. |
 | `reach.py` | The lines a run can execute; settings are resolved for these only. |
 | `stops.py` | Stops and line hashes for run controls. |
+| `uses.py` | What the flows of a project use, for `skein uses`: drivers, secrets, hosts, settings, contracts, and what cannot be known. Pure: it reads plans. |
+| `uses.schema.json` | The JSON schema of that document. |
 | `lock.py` | Writes and compares `skein.lock`. |
 | `validation.py` | Validates project files and scans step imports without running them. |
 

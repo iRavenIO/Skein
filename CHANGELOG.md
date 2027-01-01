@@ -2,6 +2,13 @@
 
 The first public tag of this repository is `0.11.0`.
 
+## Unreleased
+
+### Added
+
+- `skein uses [project]` and `Skein.uses()` list what the flows of a project use, as one JSON document: drivers, secrets, hosts, settings and contracts. What a flow builds while it runs is listed as unknown, with its place; `--strict` makes that an error. The document has a JSON schema in `src/skein/planner/uses.schema.json` ([docs/11](docs/11-config-cli-api.md#what-a-project-uses))
+- A driver may say which parameters of its capabilities name a host (`host_parameters`) and which values are listed under its contract (`contract_values`) ([docs/08](docs/08-drivers.md#what-a-project-uses))
+
 ## 0.11.3 (28 December 2026)
 
 ### Added

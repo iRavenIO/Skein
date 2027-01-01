@@ -27,12 +27,12 @@ It is one package of the Skein core. The [overview of the packages](../README.md
 | `tracing.py` | Starts the process that sends the spans of a run to the tracer of the project. |
 | `triggers.py` | `Skein.triggers`: the files that the installed trigger writers make from the `START` lines. |
 | `flow_secrets.py` | The names of the variables that can hold a secret of a flow, for those writers. |
-| `planning.py` | `Planning`: plan, check, catalog, describe. |
+| `planning.py` | `Planning`: plan, check, uses, catalog, describe. |
 | `starting.py` | What a run needs before its first line: the names of its secrets, the hashes of its cached inputs. |
 | `running.py` | `Running`: run a flow. |
 | `resuming.py` | `Resuming`: resume a paused or interrupted run. |
 | `controls.py` | Run controls: `rerun`, `show`, `last_run`, `resolve_stop` (docs/21). |
-| `results.py` | What the API returns: `PlanResult`, `Run`, `ConfigReport`, `Description`. |
+| `results.py` | What the API returns: `PlanResult`, `Run`, `ConfigReport`, `Description`, `ProjectUses`. |
 | `earlier.py` | `run://<run>/<flow>/<name>` inputs: what an earlier run returned. |
 | `naming.py` | The `.skein` extension, and runs made before flows had it. |
 | `notes.py` | The end of a run: what the API returns, and what the summary says. |
