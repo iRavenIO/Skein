@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -20,12 +21,26 @@ class Try:
     kind: str | None  # of its DriverError, `error` for any other exception; None when it worked
 
 
+@dataclass(frozen=True)
+class CallTrace:
+    """Where a call stands in the trace of its run, for a service that keeps traces too."""
+
+    trace_id: str  # of the run: 32 hexadecimal digits
+    span_id: str  # of this call: 16 hexadecimal digits, as in its record
+
+    @property
+    def traceparent(self) -> str:
+        """The value of the W3C header of that name."""
+        return f"00-{self.trace_id}-{self.span_id}-01"
+
+
 @dataclass
 class OpenCall:
     """A call that is running, and what the driver told about it with `usage`."""
 
     driver: object
     capability: str
+    span_id: str = field(default_factory=lambda: secrets.token_hex(8))
     started: datetime = field(default_factory=lambda: datetime.now(UTC))
     clock: float = field(default_factory=time.monotonic)
     retries: int = 0

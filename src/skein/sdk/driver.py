@@ -21,7 +21,7 @@ from skein.env.masking import MASK, Masker
 from skein.model.definitions import CapabilityDef, DriverDef
 from skein.model.result import DRIVER_KINDS
 from skein.model.settings import GROUP, SettingDef
-from skein.sdk.calls import Recorder, Try, add_usage, current, recorded
+from skein.sdk.calls import CallTrace, Recorder, Try, add_usage, current, recorded
 from skein.sdk.settings import Settings, settings_defs
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -339,6 +339,7 @@ class Driver:
     hide_secret: Callable[[str], None] | None = None  # gives a secret to the job's masker
     job_excerpt: Callable[[str, int], str] | None = None  # masks and cuts as the job does
     recorder: Recorder | None = None  # gets every call when it ends (docs/08 · Call records)
+    line_trace: str | None = None  # the `traceparent` of the line that the job runs
     project_root: Path | None = None
     calls: list[tuple[str, dict[str, Any]]]
 
@@ -415,6 +416,14 @@ class Driver:
         if self.hide_secret is None and own and _own_masker(tuple(own)).mask(text) != text:
             return self.job_excerpt(MASK, limit)
         return self.job_excerpt(text, limit)
+
+    @property
+    def trace(self) -> CallTrace | None:
+        """The place of the running call in the trace of the run: `trace_id`, `span_id` and
+        `traceparent`. None outside a call, and outside a job."""
+        call = current(self)
+        parts = (self.line_trace or "").split("-")
+        return CallTrace(parts[1], call.span_id) if call and len(parts) == 4 else None
 
     def usage(
         self,

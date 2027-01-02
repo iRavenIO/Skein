@@ -76,8 +76,8 @@ OPEN = {"metrics", "outputs", "returns", "errors", "driver_errors", "inputs"}
 # What the core uses of these classes itself. No document names it, so it is not in the interface.
 OWN = {
     "allowed_methods", "calls", "fn", "from_json", "hide_secret", "hide_with", "job_excerpt",
-    "kind_name", "record_call", "recorder", "required_method", "scripted", "slot", "to_json",
-    "to_policy",
+    "kind_name", "line_trace", "record_call", "recorder", "required_method", "scripted", "slot",
+    "to_json", "to_policy",
 }  # fmt: skip
 Interface = dict[str, list[str]]
 

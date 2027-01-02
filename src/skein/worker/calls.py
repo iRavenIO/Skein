@@ -4,7 +4,6 @@ them (docs/08 · Call records)."""
 from __future__ import annotations
 
 import json
-import secrets
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -76,7 +75,6 @@ class CallLog:
     def _write(self, binding: str, call: OpenCall, error: BaseException | None) -> None:
         kind = error.kind if isinstance(error, DriverError) else "error" if error else None
         parts = (self.job.traceparent or "").split("-")
-        span_id = secrets.token_hex(8)
         read_only, idempotent = capability_flags(type(call.driver), call.capability)
         record = CallRecord(
             binding,
@@ -92,14 +90,14 @@ class CallLog:
             json_safe(call.extra),
             self.job.log_context.get("line"),
             self.job.branch if self.job.branch != MAIN else None,
-            span_id,
+            call.span_id,
             parts[2] if len(parts) == 4 else None,
             json_safe(error.data) if isinstance(error, DriverError) else {},
             [
                 {"started": _time(t.started), "duration_s": round(t.seconds, 6), "kind": t.kind}
                 for t in (call.tries if len(call.tries) > 1 else ())
             ],
-            self._capture(binding, span_id, call, error),
+            self._capture(binding, call, error),
             size(call.answer) if error is None else None,
             {"read_only": read_only, "idempotent": idempotent},
             self.job.options.get("once", {}).get("hash"),
@@ -115,9 +113,7 @@ class CallLog:
             # A half of a surrogate pair cannot be written: it becomes `\udc80` in the file.
             append_bytes(self.store, self.path, line.encode("utf-8", "backslashreplace"))
 
-    def _capture(
-        self, binding: str, span_id: str, call: OpenCall, error: BaseException | None
-    ) -> str | None:
+    def _capture(self, binding: str, call: OpenCall, error: BaseException | None) -> str | None:
         """Keep what was asked and answered, when the run is traced and the binding says `full`.
         A call never fails for this."""
         limit = self.job.options.get("capture_bytes")
@@ -127,7 +123,7 @@ class CallLog:
         )
         if limit is None or not wanted:
             return None
-        path = f"{self.path.removesuffix(FILE)}{FOLDER}/{span_id}.json"
+        path = f"{self.path.removesuffix(FILE)}{FOLDER}/{call.span_id}.json"
         try:
             write_capture(self.store, path, call, error, self.mask, limit)
         except Exception:
