@@ -1,6 +1,7 @@
 """Call records and `usage` (docs/08 · Call records)."""
 
 import json
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -195,3 +196,64 @@ def test_a_record_with_half_a_surrogate_pair_is_written(
     with recorded(asker, "ask", asker.recorder):
         asker.usage(request="half \ud800")
     assert written()[0]["extra"] == {"request": "half \ud800"}
+
+
+class Traced(Driver):
+    """Keeps the trace that each try sees, at its begin and its end."""
+
+    def __init__(self, gate: threading.Barrier | None = None) -> None:
+        self.gate = gate
+        self.seen: list[Any] = []
+
+    @capability(idempotent=True)
+    def ask(self, text: str) -> None:
+        self.seen.append((text, self.trace))
+        if self.gate is not None:
+            self.gate.wait(5)
+        self.seen.append((text, self.trace))
+        if text == "busy" and len(self.seen) < 4:
+            raise DriverError("too many", kind="rate_limit", retry_after_s=0)
+
+
+def traced(tmp_path: Path, driver: Traced, given: StepJob) -> CallLog:
+    log = CallLog(given, open_store(f"file://{tmp_path}", "r"), str)
+    driver.recorder, driver.line_trace = log.recorder("asker"), given.traceparent
+    return log
+
+
+def test_a_driver_knows_the_trace_of_its_call(tmp_path: Path) -> None:
+    driver = Traced()
+    log = traced(tmp_path, driver, job())
+    driver.call_retries = 2
+    assert driver.trace is None
+    driver.ask("busy")
+    assert driver.trace is None
+    (record,) = log.records
+    assert record.retries == 1 and len(driver.seen) == 4
+    for _, trace in driver.seen:
+        assert (trace.trace_id, trace.span_id) == ("a" * 32, record.span_id)
+        assert trace.traceparent == f"00-{'a' * 32}-{record.span_id}-01"
+
+
+def test_two_calls_at_the_same_time_have_their_own_trace(tmp_path: Path) -> None:
+    driver = Traced(threading.Barrier(2))
+    log = traced(tmp_path, driver, job())
+    threads = [threading.Thread(target=driver.ask, args=(text,)) for text in ("one", "two")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    spans: dict[str, set[str]] = {"one": set(), "two": set()}
+    for text, trace in driver.seen:
+        spans[text].add(trace.span_id)
+    assert len(spans["one"]) == len(spans["two"]) == 1
+    assert spans["one"] | spans["two"] == {record.span_id for record in log.records}
+    assert len(log.records) == 2 and spans["one"] != spans["two"]
+
+
+@pytest.mark.parametrize("given", [None, "", "not-a-trace"])
+def test_a_call_without_a_trace(tmp_path: Path, given: str | None) -> None:
+    driver = Traced()
+    traced(tmp_path, driver, replace(job(), traceparent=given))
+    driver.ask("hi")
+    assert {trace for _, trace in driver.seen} == {None}

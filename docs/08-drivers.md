@@ -185,6 +185,29 @@ Before a call, the core takes one of the binding's slots: a lock file `<run stor
 
 A driver should call no other limited binding inside a call: two such calls could wait for each other. A scripted fake has no limit.
 
+## The trace of a call
+
+A service behind a driver may keep traces of its own. `self.trace` tells it where a call stands in the trace of the run:
+
+```python
+def ask(self, text):
+    headers = {}
+    if self.config.send_trace and self.trace:
+        headers["traceparent"] = self.trace.traceparent
+    return self._post(text, headers)
+```
+
+| Field | Meaning |
+|---|---|
+| `trace_id` | the trace of the run |
+| `span_id` | this call, as in its [record](#call-records); all tries of one call have the same |
+| `traceparent` | both, as the value of the [standard header](https://www.w3.org/TR/trace-context/) |
+
+- `self.trace` is `None` outside a call and outside a job.
+- It works in the thread of the call. Two calls at the same time each see their own.
+- It does not ask whether the run is [traced](17-settings-and-services.md#tracing).
+- A driver sends it only when a setting says so, and the setting is off by default. The id of a run is nobody else's business.
+
 ## Call records
 
 Every capability call a step makes is one line in `calls.jsonl`, next to the `step.log` of the job:

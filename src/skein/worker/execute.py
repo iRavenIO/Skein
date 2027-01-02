@@ -333,6 +333,7 @@ def _execute(
             driver.metrics = ctx.metrics
             driver.once_key = ctx.once_key
             driver.recorder = calls.recorder(job.drivers[name].get("binding", name))
+            driver.line_trace = job.traceparent
             driver.project_root = project_root
         method = getattr(cls(), job.phase)
         signature = inspect.signature(method)
